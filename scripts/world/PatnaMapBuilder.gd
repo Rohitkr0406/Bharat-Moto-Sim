@@ -121,6 +121,32 @@ static func build(
 	if WorldBuilder.time_of_day == "dusk":
 		life_dir.set_dusk_mode(true)
 
+	# 11. Pre-built Phase 1 Step 1B vertical slice (daldali_park -> daldali_loha, ~209m)
+	#     with chunked MultiMesh, LOD0/1/2, occluders, splat road, <=5 decals/chunk,
+	#     Poly Haven CC0 props, rigged 3-4k Indian pedestrians & dusk shop lights!
+	const SLICE_PATH := "res://scenes/worlds/daldali_slice.scn"
+	if ResourceLoader.exists(SLICE_PATH):
+		var slice_ps := load(SLICE_PATH) as PackedScene
+		if slice_ps != null:
+			var slice_inst := slice_ps.instantiate() as Node3D
+			slice_inst.name = "DaldaliVerticalSlice"
+			root.add_child(slice_inst)
+			var is_dusk := (WorldBuilder.time_of_day == "dusk")
+			var d_lights := slice_inst.get_node_or_null("SliceDuskShopLights")
+			if d_lights != null:
+				d_lights.visible = is_dusk
+			for sn: Node in slice_inst.find_children("*", "MeshInstance3D", true, false):
+				var smi := sn as MeshInstance3D
+				if smi.material_override is ShaderMaterial:
+					(smi.material_override as ShaderMaterial).set_shader_parameter("dusk_lift", 1.0 if is_dusk else 0.0)
+			for mn: Node in slice_inst.find_children("*", "MultiMeshInstance3D", true, false):
+				var mmi := mn as MultiMeshInstance3D
+				if mmi.multimesh != null and mmi.multimesh.mesh != null:
+					for si: int in range(mmi.multimesh.mesh.get_surface_count()):
+						var mat := mmi.multimesh.mesh.surface_get_material(si)
+						if mat is StandardMaterial3D and mat.resource_name == "Mat_PatnaGlassSign":
+							(mat as StandardMaterial3D).emission_energy_multiplier = 1.35 if is_dusk else 0.08
+
 	var spawn := PatnaRoadGraph.get_spawn_transform(origin, "daldali_park", "daldali_kabiraj")
 	var checkpoints: Array[Vector3] = []
 	var turn_zones: Array[Dictionary] = []
@@ -607,7 +633,13 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	var win_xforms: Array[Transform3D] = []
 
 	# 1. Road-hugging urban canyon facades along every street & gali (leaving clean intersection gaps!)
+	const SLICE_NODES := ["daldali_park", "daldali_kabiraj", "daldali_janak", "daldali_loha"]
 	for s: Dictionary in segs:
+		# Skip legacy box canyon along Phase 1 Step 1B vertical slice (replaced by daldali_slice.scn!)
+		var s_from := str(s["from"])
+		var s_to := str(s["to"])
+		if (s_from in SLICE_NODES and s_to in SLICE_NODES):
+			continue
 		var a: Vector2 = s["a"]
 		var dir: Vector2 = s["dir"]
 		var right: Vector2 = s["right"]
