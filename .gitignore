@@ -1,6 +1,7 @@
 # Godot 4 editor & import cache
 .godot/
 .nomedia
+docs/**/*.import
 
 # Build outputs & signing credentials (NEVER commit keystores or APKs)
 build/

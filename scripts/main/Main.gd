@@ -112,6 +112,7 @@ var _handbook_layer: CanvasLayer
 var _debrief_layer: CanvasLayer
 var _quit_confirm_layer: CanvasLayer
 var _hud_preview_layer: CanvasLayer
+var _debug_stats: DebugStatsOverlay
 
 var _settings_panel: PanelContainer
 var _pause_panel: PanelContainer
@@ -187,6 +188,8 @@ var _card_cache: Dictionary = {}
 
 
 func _ready() -> void:
+	_debug_stats = DebugStatsOverlay.new()
+	add_child(_debug_stats)
 	if is_inside_tree():
 		get_tree().set_auto_accept_quit(false)
 		get_tree().set_quit_on_go_back(false)
@@ -244,6 +247,11 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		if _debug_stats != null:
+			_debug_stats.toggle()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if _handle_back_action():
 			get_viewport().set_input_as_handled()
@@ -1449,6 +1457,16 @@ func _build_settings_panel() -> void:
 			_hud.call("set_fps_overlay_visible", on)
 	)
 	tv.add_child(_fps_chk)
+
+	var dbg_chk := CheckButton.new()
+	dbg_chk.text = "Show Debug Perf Stats (DC / Tris / VRAM)"
+	dbg_chk.button_pressed = false
+	_apply_font(dbg_chk, _font_medium, 15, COL_WHITE)
+	dbg_chk.toggled.connect(func(on: bool):
+		if _debug_stats != null:
+			_debug_stats.set_overlay_enabled(on)
+	)
+	tv.add_child(dbg_chk)
 
 	var amb_chk := CheckButton.new()
 	amb_chk.text = "Ambient City Soundscape (Horns / Market / River)"
