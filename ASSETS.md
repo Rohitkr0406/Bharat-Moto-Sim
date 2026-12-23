@@ -28,11 +28,19 @@
 
 ---
 
-## 2. Verified External Assets (To Be Populated at Download Time — Phase 1+)
+## 2. Verified External Assets (Phase 1 Step 1A — Verified at Download Time)
+
+All 5 ambientCG source packs below were downloaded directly (`HTTP 200`), inspected for `Color`, `NormalGL`, `Roughness`, `AmbientOcclusion`, and `Metalness` PNGs, and verified as **CC0 1.0 Universal** on their asset pages on **2026-12-23**. They are composited via [`tools/textures/build_patna_trim_sheet.py`](tools/textures/build_patna_trim_sheet.py) into the single shared 2048×2048 modular trim-sheet atlas (with monsoon rain streaks, capillary dampness, moss splash, patched plaster revealing brick, rust drips, and bottom mud splash baked in).
 
 | Asset Name | Path in Repo | Source URL (Verified HTTP 200) | Author | Licence | Resolution / Tris | Date Verified |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| *(Pending Phase 1 download approval)* | — | — | — | — | — | — |
+| Plaster 001 (1K-PNG) | Composited into `assets/textures/modular/patna_trim_{albedo,normal,orm}.png` (Band 0 & flaking mix) | https://ambientcg.com/view?id=Plaster001 · https://ambientcg.com/get?file=Plaster001_1K-PNG.zip | ambientCG (Lennart Demes) | CC0 1.0 Universal | 1024×1024 source → 2048×2048 atlas (16.6 MB zip) | 2026-12-23 |
+| Painted Plaster 001 (1K-PNG) | Composited into `assets/textures/modular/patna_trim_{albedo,normal,orm}.png` (Band 1 upper wall, desaturated & tinted dusty ochre/cream) | https://ambientcg.com/view?id=PaintedPlaster001 · https://ambientcg.com/get?file=PaintedPlaster001_1K-PNG.zip | ambientCG (Lennart Demes) | CC0 1.0 Universal | 1024×1024 source → 2048×2048 atlas (16.0 MB zip) | 2026-12-23 |
+| Bricks 059 (1K-PNG) | Composited into `assets/textures/modular/patna_trim_{albedo,normal,orm}.png` (Band 2 brick + Band 0 exposed brick peel) | https://ambientcg.com/view?id=Bricks059 · https://ambientcg.com/get?file=Bricks059_1K-PNG.zip | ambientCG (Lennart Demes) | CC0 1.0 Universal | 1024×1024 source → 2048×2048 atlas (17.1 MB zip) | 2026-12-23 |
+| Corrugated Steel 005 (1K-PNG) | Composited into `assets/textures/modular/patna_trim_{albedo,normal,orm}.png` (Band 3 horizontal rolling shutter + Band 5 teal tin awning) | https://ambientcg.com/view?id=CorrugatedSteel005 · https://ambientcg.com/get?file=CorrugatedSteel005_1K-PNG.zip | ambientCG (Lennart Demes) | CC0 1.0 Universal | 1024×1024 source → 2048×2048 atlas (14.2 MB zip) | 2026-12-23 |
+| Concrete 034 (1K-PNG) | Composited into `assets/textures/modular/patna_trim_{albedo,normal,orm}.png` (Band 4 cornices, chhajja, coping, steps, pipes) | https://ambientcg.com/view?id=Concrete034 · https://ambientcg.com/get?file=Concrete034_1K-PNG.zip | ambientCG (Lennart Demes) | CC0 1.0 Universal | 1024×1024 source → 2048×2048 atlas (8.1 MB zip) | 2026-12-23 |
+| Procedural Utility Swatches + Glass/Signboard Atlas | `assets/textures/modular/patna_trim_{albedo,normal,orm}.png` (Band 5: iron, HDPE tank, wood) & `patna_glass_sign{,_emit}.png` | Project (`tools/textures/build_patna_trim_sheet.py`, invented Patna names: Verma Kirana, Sharma Hardware, Kadamkuan Medical, Gupta Stationers; Windows system font `NirmalaB.ttf` / `Nirmala.ttf` rasterized) | Project (Bharat Moto Sim) | MIT (Project) | 2048×2048 trim + 1024×512 glass/sign | 2026-12-23 |
+| Patna Modular Sample Kit (3 modules × 3 LODs) | `assets/models/modular/patna_{shopfront_a,upper_balcony_a,rooftop_tank_a}{,_lod1,_lod2}.glb` | Project (`tools/blender/build_patna_modules_sample.py`, Blender 5.3.1, lean GLBs w/ zero embedded PNG bloat) | Project (Bharat Moto Sim) | MIT (Project) | LOD0: 1,832 / 1,524 / 1,728 tris · LOD1: 144 / 384 / 744 tris · LOD2: 108 / 144 / 416 tris | 2026-12-23 |
 
 ---
 
