@@ -1,0 +1,72 @@
+{
+	"lesson_idx": 7,
+	"moods": {
+		"dusk": {
+			"fpp_mirrors_on": {
+				"avg_dc": 2665.875,
+				"avg_prim": 907629.625,
+				"max_dc": 2775,
+				"max_prim": 909699,
+				"vram_mb": 565.642990112305
+			}
+		},
+		"golden_hour": {
+			"fpp_mirrors_off": {
+				"avg_dc": 1817.4375,
+				"avg_prim": 576084.0,
+				"max_dc": 1824,
+				"max_prim": 576259,
+				"vram_mb": 565.644332885742
+			},
+			"fpp_mirrors_on": {
+				"avg_dc": 2511.1875,
+				"avg_prim": 902063.0,
+				"max_dc": 2545,
+				"max_prim": 903503,
+				"vram_mb": 565.642990112305
+			},
+			"life_30m": {
+				"actor_sample": [
+					"RiggedPed_0_2(9.3m)",
+					"RiggedPed_0_1(2.1m)",
+					"RiggedPed_0_0(10.2m)",
+					"@CharacterBody3D@4116(14.4m)",
+					"@CharacterBody3D@3723(26.4m)",
+					"@CharacterBody3D@3709(9.8m)"
+				],
+				"actors": 6,
+				"prop_sample": [
+					"PH_painted_wooden_chair_01#0(20.2m)",
+					"PH_trashbag#0(13.7m)",
+					"PH_compost_bags#0(7.3m)",
+					"PH_cardboard_box_01#0(2.5m)",
+					"PH_plastic_crate_01#0(6.8m)",
+					"PH_wooden_crate_01#0(13.2m)",
+					"pothole_patch(27.7m)",
+					"parked_scooter(17.0m)",
+					"vegetable_thela(1.9m)",
+					"pothole_patch(3.6m)",
+					"speed_breaker(6.8m)"
+				],
+				"props": 11
+			},
+			"tpp": {
+				"avg_dc": 1778.41666666667,
+				"avg_prim": 600653.5,
+				"max_dc": 1780,
+				"max_prim": 600667,
+				"vram_mb": 565.64567565918
+			}
+		},
+		"morning": {
+			"fpp_mirrors_on": {
+				"avg_dc": 2676.125,
+				"avg_prim": 910089.375,
+				"max_dc": 2703,
+				"max_prim": 913321,
+				"vram_mb": 565.640914916992
+			}
+		}
+	},
+	"tag": "before"
+}

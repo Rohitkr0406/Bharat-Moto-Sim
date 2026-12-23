@@ -44,9 +44,14 @@ func _run() -> void:
 	var wr: Node3D = built["root"]
 	root.add_child(wr)
 	var culled_markings: Array[String] = []
-	_check_markings(wr, culled_markings)
+	var unculled_bldg_chunks: Array[String] = []
+	_check_markings(wr, culled_markings, unculled_bldg_chunks)
 	if not culled_markings.is_empty():
 		printerr("Found culled road markings: " + str(culled_markings))
+		quit(1)
+		return
+	if not unculled_bldg_chunks.is_empty():
+		printerr("Found unculled legacy Patna building chunks: " + str(unculled_bldg_chunks))
 		quit(1)
 		return
 
@@ -60,12 +65,15 @@ func _run() -> void:
 	print("[PASS] PatnaRoadGraph + PatnaMapBuilder + zero-cull markings verified!")
 	quit(0)
 
-func _check_markings(n: Node, bad: Array[String]) -> void:
+func _check_markings(n: Node, bad_marks: Array[String], bad_bldgs: Array[String]) -> void:
 	if n is GeometryInstance3D:
 		var gi := n as GeometryInstance3D
 		var nm := str(n.name)
-		if (nm.contains("Dash") or nm.contains("PatnaWhite") or nm.contains("PatnaYellow") or nm.contains("Crosswalk") or nm.contains("PatnaBuildingsMM")):
+		if nm.contains("Dash") or nm.contains("PatnaWhite") or nm.contains("PatnaYellow") or nm.contains("Crosswalk"):
 			if gi.visibility_range_end > 0.0:
-				bad.append("%s(end=%.1f)" % [nm, gi.visibility_range_end])
+				bad_marks.append("%s(end=%.1f)" % [nm, gi.visibility_range_end])
+		elif nm.begins_with("PatnaBuildingsMM_C"):
+			if gi.visibility_range_end <= 0.0 or gi.visibility_range_end > 220.0:
+				bad_bldgs.append("%s(end=%.1f)" % [nm, gi.visibility_range_end])
 	for c: Node in n.get_children():
-		_check_markings(c, bad)
+		_check_markings(c, bad_marks, bad_bldgs)

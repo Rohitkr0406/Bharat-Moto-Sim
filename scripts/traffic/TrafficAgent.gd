@@ -131,11 +131,17 @@ func setup_vehicle(model_scene: PackedScene, p_type: String, p_waypoints: Array[
 	add_child(col)
 
 	if model_scene != null:
-		var inst := model_scene.instantiate()
+		var inst := model_scene.instantiate() as Node3D
 		add_child(inst)
 		_cache_model_headlights(inst)
 		_cache_wheels_and_lamps(inst)
 		_apply_random_paint_variant(inst, p_type)
+		var v_idx: int = abs(int(get_instance_id())) % 3
+		if StaticMeshBatcher.merge_subtree_into_single_mesh(inst, "veh|%s|%d" % [p_type, v_idx], false, 95.0, 1) != null:
+			_wheel_nodes.clear()
+			_model_headlights.clear()
+			_head_mats.clear()
+			_tail_mats.clear()
 
 	_ensure_contact_shadow(box_size)
 
@@ -200,14 +206,14 @@ func _apply_random_paint_variant(root_node: Node, p_type: String) -> void:
 	var palette: Array[Color] = []
 	match p_type:
 		"indian_car":
-			palette = [Color(0.90, 0.90, 0.92), Color(0.68, 0.71, 0.74), Color(0.76, 0.14, 0.14), Color(0.14, 0.24, 0.44), Color(0.20, 0.21, 0.24), Color(0.92, 0.72, 0.12)]
+			palette = [Color(0.90, 0.90, 0.92), Color(0.68, 0.71, 0.74), Color(0.76, 0.14, 0.14)]
 		"indian_bus":
-			palette = [Color(0.10, 0.34, 0.68), Color(0.78, 0.16, 0.16), Color(0.88, 0.88, 0.86), Color(0.14, 0.50, 0.28)]
+			palette = [Color(0.10, 0.34, 0.68), Color(0.78, 0.16, 0.16), Color(0.14, 0.50, 0.28)]
 		"moving_scooter", "wrong_side_scooter", "scooter":
-			palette = [Color(0.12, 0.13, 0.16), Color(0.72, 0.14, 0.16), Color(0.14, 0.38, 0.68), Color(0.84, 0.82, 0.76), Color(0.22, 0.46, 0.30)]
+			palette = [Color(0.12, 0.13, 0.16), Color(0.72, 0.14, 0.16), Color(0.14, 0.38, 0.68)]
 		_:
 			return
-	var chosen: Color = palette[randi() % palette.size()]
+	var chosen: Color = palette[abs(int(get_instance_id())) % palette.size()]
 	for mi_n in root_node.find_children("*", "MeshInstance3D", true, false):
 		var mi := mi_n as MeshInstance3D
 		var ln := mi.name.to_lower()

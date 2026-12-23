@@ -336,6 +336,10 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 		var m_start: float = float(PatnaRoadGraph.NODES[s["from"]].get("radius", 20.0)) if from_rb else 2.5
 		var m_end: float = float(PatnaRoadGraph.NODES[s["to"]].get("radius", 20.0)) if to_rb else 2.5
 
+		# Skip legacy road strip & yellow dashes on the 3 daldali_slice.scn edges (zero double lines / Z-fighting!)
+		if _is_slice_edge(s):
+			continue
+
 		# Dust / concrete drain apron outside carriageway (-0.035m)
 		var apron_hw: float = hw + (1.8 if tier == PatnaRoadGraph.TIER_ARTERIAL else 1.1)
 		_add_quad_xz(st_dust, a, b, right, apron_hw, -0.035, 0.25, 0.25)
@@ -825,6 +829,8 @@ static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats:
 	var banner_green: Array[Transform3D] = []
 
 	for s: Dictionary in segs:
+		if _is_slice_edge(s):
+			continue # Provided cleanly by daldali_slice.scn!
 		var a: Vector2 = s["a"]
 		var dir: Vector2 = s["dir"]
 		var right: Vector2 = s["right"]
@@ -1134,6 +1140,8 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 	var tree_count := 0
 
 	for s: Dictionary in segs:
+		if _is_slice_edge(s):
+			continue # Slice corridor dressed cleanly by daldali_slice.scn (zero overlapping legacy props!)
 		var a: Vector2 = s["a"]
 		var dir: Vector2 = s["dir"]
 		var right: Vector2 = s["right"]
@@ -1150,43 +1158,41 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			if chai_ps != null and chai_count < 24 and rng.randf() < 0.65:
 				var cp2: Vector2 = a + dir * (seg_len * rng.randf_range(0.22, 0.44)) + right * (side_a * (edge_off + 0.55))
 				if cp2.distance_to(Vector2(2.0, -24.0)) > 9.0:
-					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5), 1.0, false)
+					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5), 1.0, false, 68.0, 2)
 					chai_count += 1
 					if chair_ps != null:
 						var chp2: Vector2 = cp2 + dir * 2.1
-						_spawn_deco(parent, chair_ps, Vector3(chp2.x, 0.0, chp2.y), yaw, 0.95, false)
+						_spawn_deco(parent, chair_ps, Vector3(chp2.x, 0.0, chp2.y), yaw, 0.95, false, 56.0, 2)
 
-			# Parked scooter clusters outside market shops / coaching hubs
-			if scooter_ps != null and seg_len > 36.0:
-				var sp_base: Vector2 = a + dir * (seg_len * 0.62) + right * (-side_a * maxf(w * 0.5 - 0.30, 1.55))
-				for k: int in range(2):
-					var spk := sp_base + dir * (float(k) * 1.45)
-					_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), yaw + rng.randf_range(-0.35, 0.35), 1.0, false)
+			# Parked scooter (1 per longer shop segment to keep mobile draw calls lean)
+			if scooter_ps != null and seg_len > 48.0:
+				var spk: Vector2 = a + dir * (seg_len * 0.62) + right * (-side_a * maxf(w * 0.5 - 0.30, 1.55))
+				_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), yaw + rng.randf_range(-0.35, 0.35), 1.0, false, 40.0, 2)
 
 			# Sitting cows calmly resting beside drains
 			if sit_cow_ps != null and cow_count < 10 and rng.randf() < 0.32:
 				var cowp: Vector2 = a + dir * (seg_len * rng.randf_range(0.30, 0.75)) + right * (side_a * maxf(w * 0.5 - 0.15, 1.65))
 				if cowp.distance_to(Vector2(2.0, -24.0)) > 12.0:
-					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), yaw + rng.randf_range(-0.5, 0.5), 1.0, false)
+					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), yaw + rng.randf_range(-0.5, 0.5), 1.0, false, 68.0, 2)
 					cow_count += 1
 
 			# Colorful bunting festoons spanning narrow market galis
 			if bunting_ps != null and (tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI) and bunting_count < 28:
 				var bp: Vector2 = a + dir * (seg_len * 0.48)
-				var b_inst := _spawn_deco(parent, bunting_ps, Vector3(bp.x, 4.95, bp.y), yaw, clampf(w / 5.2, 0.85, 1.45), false)
+				var b_inst := _spawn_deco(parent, bunting_ps, Vector3(bp.x, 4.95, bp.y), yaw, clampf(w / 5.2, 0.85, 1.45), false, 68.0, 2)
 				if b_inst != null:
 					bunting_count += 1
 
 		# Coaching & commercial flex boards on main roads & chaurahas
 		if flex_ps != null and flex_count < 18 and seg_len > 34.0 and (tier == PatnaRoadGraph.TIER_ARTERIAL or bool(s["has_shops"])):
 			var fp: Vector2 = a + dir * (seg_len * 0.25) + right * ((w * 0.5 + 1.8) * (1.0 if flex_count % 2 == 0 else -1.0))
-			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5), 1.0, false)
+			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5), 1.0, false, 88.0, 2)
 			flex_count += 1
 
 		# Modern warm LED streetlights lining arterials & main connectors
 		if lamp_ps != null and lamp_count < 32 and seg_len > 42.0:
 			var lp: Vector2 = a + dir * (seg_len * 0.5) + right * (w * 0.5 + 0.9)
-			_spawn_deco(parent, lamp_ps, Vector3(lp.x, 0.0, lp.y), yaw + PI, 1.0, false)
+			_spawn_deco(parent, lamp_ps, Vector3(lp.x, 0.0, lp.y), yaw + PI, 1.0, false, 92.0, 2)
 			lamp_count += 1
 
 		# Multi-branch realistic neem / peepal / palm trees along corners & arterials
@@ -1195,7 +1201,7 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			if chosen_tree != null:
 				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + 3.2) * (1.0 if tree_count % 2 == 0 else -1.0))
 				if _inside_any_park(tp, -1.0) or _min_dist_to_roads(tp, segs) > 1.8:
-					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.88, 1.22), true)
+					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.88, 1.22), true, 115.0, 1)
 					tree_count += 1
 
 	# Rich multi-branch neem/peepal/palm clusters inside Subhash Park, Samaddar Park & JP Golambar
@@ -1204,7 +1210,7 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			var tp := park_center + Vector2(rng.randf_range(-16.0, 16.0), rng.randf_range(-16.0, 16.0))
 			var chosen: PackedScene = palm_ps if k % 3 == 0 else (peepal_ps if k % 2 == 0 else neem_ps)
 			if chosen != null:
-				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.95, 1.30), true)
+				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.95, 1.30), true, 115.0, 1)
 
 	# Circling pigeon flock high above Daldali / Subhash Park
 	if bird_ps != null:
@@ -1221,16 +1227,24 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 		parent.add_child(flock)
 
 
-static func _spawn_deco(parent: Node3D, ps: PackedScene, pos: Vector3, yaw: float, sc: float, cast_sh: bool) -> Node3D:
+static func _spawn_deco(parent: Node3D, ps: PackedScene, pos: Vector3, yaw: float, sc: float, cast_sh: bool, vis_end: float = 0.0, render_layer: int = 1) -> Node3D:
 	if ps == null:
 		return null
 	var inst := ps.instantiate() as Node3D
 	inst.position = pos
 	inst.rotation.y = yaw
 	inst.scale = Vector3.ONE * sc
-	if not cast_sh:
-		for mi in inst.find_children("*", "GeometryInstance3D", true, false):
-			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ck := ps.resource_path
+	if not ck.is_empty():
+		var merged := StaticMeshBatcher.merge_subtree_into_single_mesh(inst, "deco|" + ck, cast_sh, vis_end, render_layer)
+		if merged == null:
+			for mi in inst.find_children("*", "GeometryInstance3D", true, false):
+				var gi := mi as GeometryInstance3D
+				if not cast_sh:
+					gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if vis_end > 0.0:
+					gi.visibility_range_end = vis_end
+				gi.layers = render_layer
 	parent.add_child(inst)
 	return inst
 
@@ -1243,6 +1257,11 @@ static func _place_speed_breaker(parent: Node3D, load_model_cb: Callable, pos: V
 	if ps != null:
 		var inst := ps.instantiate() as Node3D
 		inst.scale = Vector3(clampf(width_m / 4.2, 0.78, 1.35), 1.0, 1.0)
+		for mi in inst.find_children("*", "GeometryInstance3D", true, false):
+			var gi := mi as GeometryInstance3D
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gi.visibility_range_end = 68.0
+			gi.layers = 2
 		holder.add_child(inst)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
@@ -1263,7 +1282,13 @@ static func _place_pothole(parent: Node3D, load_model_cb: Callable, pos: Vector3
 	holder.rotation_degrees.y = rot_y_deg
 	var ps := _load_scene(load_model_cb, "props/pothole_patch.glb")
 	if ps != null:
-		holder.add_child(ps.instantiate())
+		var inst := ps.instantiate() as Node3D
+		for mi in inst.find_children("*", "GeometryInstance3D", true, false):
+			var gi := mi as GeometryInstance3D
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gi.visibility_range_end = 58.0
+			gi.layers = 2
+		holder.add_child(inst)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
 	sb.add_to_group("surface_pothole")
@@ -1283,7 +1308,17 @@ static func _place_obstacle_prop(parent: Node3D, load_model_cb: Callable, rel_pa
 	holder.rotation_degrees.y = rot_y_deg
 	var ps := _load_scene(load_model_cb, rel_path)
 	if ps != null:
-		holder.add_child(ps.instantiate())
+		var inst := ps.instantiate() as Node3D
+		var is_scooter := rel_path.contains("scooter")
+		var vis_e := 42.0 if is_scooter else 68.0
+		var merged := StaticMeshBatcher.merge_subtree_into_single_mesh(inst, "prop|" + rel_path, false, vis_e, 2)
+		if merged == null:
+			for mi in inst.find_children("*", "GeometryInstance3D", true, false):
+				var gi := mi as GeometryInstance3D
+				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				gi.visibility_range_end = vis_e
+				gi.layers = 2
+		holder.add_child(inst)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
 	sb.add_to_group("world_obstacle")
@@ -1382,42 +1417,100 @@ static func _commit_surface_mesh(parent: Node3D, mname: String, st: SurfaceTool,
 	parent.add_child(mi)
 
 
+static func _is_slice_edge(s: Dictionary) -> bool:
+	const SLICE_NODES := ["daldali_park", "daldali_kabiraj", "daldali_janak", "daldali_loha"]
+	return str(s["from"]) in SLICE_NODES and str(s["to"]) in SLICE_NODES
+
+
+static func _chunk_vis_end_for_name(mm_name: String) -> float:
+	if mm_name.contains("Buildings") or mm_name.contains("RoofCaps"):
+		return 165.0
+	if mm_name.contains("Tree"):
+		return 145.0
+	if mm_name.contains("Median"):
+		return 150.0
+	return 105.0
+
+
 static func _add_multimesh(parent: Node3D, mm_name: String, mesh: Mesh, xforms: Array[Transform3D], cast_shadow: bool) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i: int in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-	var inst := MultiMeshInstance3D.new()
-	inst.name = mm_name
-	inst.multimesh = mm
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inst.visibility_range_end = 0.0
-	parent.add_child(inst)
+	# Spatial 110m chunking so legacy Patna geometry frustum- & distance-culls cleanly!
+	const CHUNK_SZ := 110.0
+	var vis_end := _chunk_vis_end_for_name(mm_name)
+	var render_layer := 1 if (mm_name.contains("Buildings") or mm_name.contains("RoofCaps") or mm_name.contains("Median")) else 2
+	var buckets: Dictionary = {}
+	for xf: Transform3D in xforms:
+		var cx := int(floor(xf.origin.x / CHUNK_SZ))
+		var cz := int(floor(xf.origin.z / CHUNK_SZ))
+		var key := Vector2i(cx, cz)
+		if not buckets.has(key):
+			var arr: Array[Transform3D] = []
+			buckets[key] = arr
+		(buckets[key] as Array[Transform3D]).append(xf)
+	for key: Vector2i in buckets.keys():
+		var list: Array[Transform3D] = buckets[key]
+		var origin := Vector3((float(key.x) + 0.5) * CHUNK_SZ, 0.0, (float(key.y) + 0.5) * CHUNK_SZ)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i: int in range(list.size()):
+			var xf_l := list[i]
+			xf_l.origin -= origin
+			mm.set_instance_transform(i, xf_l)
+		var inst := MultiMeshInstance3D.new()
+		inst.name = "%s_C%d_%d" % [mm_name, key.x, key.y]
+		inst.position = origin
+		inst.multimesh = mm
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.visibility_range_end = vis_end
+		inst.layers = render_layer
+		parent.add_child(inst)
 
 
 static func _add_colored_multimesh(parent: Node3D, mm_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: Array[Color], cast_shadow: bool, mat_override: StandardMaterial3D = null) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i: int in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, colors[i])
+	const CHUNK_SZ := 110.0
+	var vis_end := _chunk_vis_end_for_name(mm_name)
+	var render_layer := 1 if mm_name.contains("Buildings") else 2
 	var mat := mat_override
 	if mat == null:
 		mat = StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
 		mat.roughness = 0.84
-	var inst := MultiMeshInstance3D.new()
-	inst.name = mm_name
-	inst.multimesh = mm
-	inst.material_override = mat
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	inst.visibility_range_end = 0.0
-	parent.add_child(inst)
+	var buckets_xf: Dictionary = {}
+	var buckets_col: Dictionary = {}
+	for i: int in range(xforms.size()):
+		var xf := xforms[i]
+		var key := Vector2i(int(floor(xf.origin.x / CHUNK_SZ)), int(floor(xf.origin.z / CHUNK_SZ)))
+		if not buckets_xf.has(key):
+			var ax: Array[Transform3D] = []
+			var ac: Array[Color] = []
+			buckets_xf[key] = ax
+			buckets_col[key] = ac
+		(buckets_xf[key] as Array[Transform3D]).append(xf)
+		(buckets_col[key] as Array[Color]).append(colors[i])
+	for key: Vector2i in buckets_xf.keys():
+		var list_xf: Array[Transform3D] = buckets_xf[key]
+		var list_col: Array[Color] = buckets_col[key]
+		var origin := Vector3((float(key.x) + 0.5) * CHUNK_SZ, 0.0, (float(key.y) + 0.5) * CHUNK_SZ)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = list_xf.size()
+		for i: int in range(list_xf.size()):
+			var xf_l := list_xf[i]
+			xf_l.origin -= origin
+			mm.set_instance_transform(i, xf_l)
+			mm.set_instance_color(i, list_col[i])
+		var inst := MultiMeshInstance3D.new()
+		inst.name = "%s_C%d_%d" % [mm_name, key.x, key.y]
+		inst.position = origin
+		inst.multimesh = mm
+		inst.material_override = mat
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.visibility_range_end = vis_end
+		inst.layers = render_layer
+		parent.add_child(inst)
 
 
 # --- Spatial clearance helpers ---

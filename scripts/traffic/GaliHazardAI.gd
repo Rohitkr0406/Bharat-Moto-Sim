@@ -118,11 +118,18 @@ func setup_hazard(model_scene: PackedScene, p_kind: HazardKind, p_cross_dir: Vec
 		_model_root = inst as Node3D
 		if kind == HazardKind.CAR_DOOR:
 			_door_pivot = inst.find_child("RightFrontDoor", true, false) as Node3D
-		_leg_l = inst.find_child("Leg_L", true, false) as Node3D
-		_leg_r = inst.find_child("Leg_R", true, false) as Node3D
-		_arm_l = inst.find_child("Arm_L", true, false) as Node3D
-		_arm_r = inst.find_child("Arm_R", true, false) as Node3D
-		_head_node = inst.find_child("Head", true, false) as Node3D
+		elif StaticMeshBatcher.merge_subtree_into_single_mesh(inst as Node3D, "haz|%d" % int(kind), false, 85.0, 1) != null:
+			_leg_l = null
+			_leg_r = null
+			_arm_l = null
+			_arm_r = null
+			_head_node = null
+		else:
+			_leg_l = inst.find_child("Leg_L", true, false) as Node3D
+			_leg_r = inst.find_child("Leg_R", true, false) as Node3D
+			_arm_l = inst.find_child("Arm_L", true, false) as Node3D
+			_arm_r = inst.find_child("Arm_R", true, false) as Node3D
+			_head_node = inst.find_child("Head", true, false) as Node3D
 
 	if kind != HazardKind.CAR_DOOR:
 		_ensure_contact_shadow(box.size)

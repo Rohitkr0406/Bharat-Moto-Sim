@@ -191,7 +191,7 @@ func _create_mirror_viewport(vp_name: String, local_pos: Vector3, local_rot: Vec
 	var cam := Camera3D.new()
 	cam.fov = 62.0
 	cam.near = 0.25
-	cam.far = 140.0
+	cam.far = 36.0 # Crisp rear traffic view in narrow gali without distant city overhead
 	cam.cull_mask = 1 # Layer 1: roads & vehicles (skip micro-props on layer 2+)
 	cam.current = true
 	vp.add_child(cam)
