@@ -48,7 +48,8 @@ All 5 ambientCG source packs below were downloaded directly (`HTTP 200`), inspec
 | Compost Bags (1K glTF) | `assets/models/polyhaven/compost_bags/` | https://polyhaven.com/a/compost_bags | James Ray Cock | CC0 1.0 | 1K glTF PBR | 2026-12-23 |
 | Plastic Crate 01 (1K glTF) | `assets/models/polyhaven/plastic_crate_01/` | https://polyhaven.com/a/plastic_crate_01 | PierreB3D | CC0 1.0 | 1K glTF PBR | 2026-12-23 |
 | Painted Wooden Chair 01 (1K glTF) | `assets/models/polyhaven/painted_wooden_chair_01/` | https://polyhaven.com/a/painted_wooden_chair_01 | Kuutti Siitonen | CC0 1.0 | 1K glTF PBR | 2026-12-23 |
-| Kloofendal 48d Partly Cloudy Pure Sky (1K HDR) | `assets/textures/hdri/kloofendal_48d_puresky_1k.hdr` | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky · https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr | Poly Haven (Jarod Guest / Greg Zaal) | CC0 1.0 | 1K HDR (1.4 MB) | 2026-12-23 |
+| Rigged Indian Pedestrians (`kurta`, `saree`, `shirt`, `student`) | `assets/models/characters/ped_{kurta,saree,shirt,student}_rigged.glb` | Project (`tools/blender/build_rigged_indian_peds.py`, Blender 5.3.1, 15-bone `Skeleton3D` + `Idle`/`Walk`/`Talk` actions) | Project (Bharat Moto Sim) | MIT (Project) | 3,392 / 3,548 / 3,156 / 3,372 tris LOD0 (~135 KB each) | 2026-12-23 |
+| Hero Street Decals (`paan`, `oil`, `puddle`) | `assets/textures/decals/{paan_stain,oil_patch,puddle_grime}.png` | Project (procedural Python, `<= 6` live decals per chunk mesh) | Project (Bharat Moto Sim) | MIT (Project) | 256×256 RGBA | 2026-12-23 |
 
 ---
 
