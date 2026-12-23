@@ -132,6 +132,7 @@ static func build(
 			slice_inst.name = "DaldaliVerticalSlice"
 			root.add_child(slice_inst)
 			var is_dusk := (WorldBuilder.time_of_day == "dusk")
+			PatnaModularKit.set_dusk_mode(is_dusk)
 			var d_lights := slice_inst.get_node_or_null("SliceDuskShopLights")
 			if d_lights != null:
 				d_lights.visible = is_dusk
@@ -636,13 +637,20 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	var solar_xforms: Array[Transform3D] = []
 	var win_xforms: Array[Transform3D] = []
 
-	# 1. Road-hugging urban canyon facades along every street & gali (leaving clean intersection gaps!)
-	const SLICE_NODES := ["daldali_park", "daldali_kabiraj", "daldali_janak", "daldali_loha"]
+	# 1. Road-hugging MODULAR Blender urban canyon along EVERY street & gali in the Patna map!
+	#    Uses the exact 10-module x 3-LOD kit (open shops, HarfBuzz Hindi signs, balconies, chhajjas,
+	#    water tanks, weathered non-woody plaster) batched into 96m chunks with LOD0/1/2 culling!
+	var mod_chunk_batches: Dictionary = {}
+	var mod_bldg_count := 0
+	# Single shared StaticBody3D for all modular building wall colliders (prevents Jolt 10,240 body limit!)
+	var mod_col_body := StaticBody3D.new()
+	mod_col_body.name = "PatnaModBuildingColliders"
+	mod_col_body.collision_layer = 1
+	mod_col_body.add_to_group("world_obstacle")
+	parent.add_child(mod_col_body)
 	for s: Dictionary in segs:
-		# Skip legacy box canyon along Phase 1 Step 1B vertical slice (replaced by daldali_slice.scn!)
-		var s_from := str(s["from"])
-		var s_to := str(s["to"])
-		if (s_from in SLICE_NODES and s_to in SLICE_NODES):
+		# Skip only the 3 hero vertical-slice segments (already built with props/decals/peds in daldali_slice.scn!)
+		if _is_slice_edge(s):
 			continue
 		var a: Vector2 = s["a"]
 		var dir: Vector2 = s["dir"]
@@ -653,88 +661,64 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 		var tier: String = str(s["tier"])
 		var is_arterial: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL)
 
-		var yaw: float = atan2(dir.x, dir.y)
-		var basis_rot := Basis(Vector3.UP, yaw)
-		var step_z: float = 9.8 if is_arterial else 8.2
-		var start_margin: float = 8.5 if is_arterial else 5.8
-		var end_margin: float = 8.5 if is_arterial else 5.8
+		var step_d: float = 4.05 # Exact modular 4.0m bay width so facades stack seamlessly with no gaps!
+		var start_margin: float = 7.5 if is_arterial else 4.6
+		var end_margin: float = 7.5 if is_arterial else 4.6
 		if bool(s["dead_end"]):
-			end_margin = 9.5
+			end_margin = 7.8
 
-		var pos_d: float = start_margin
-		while pos_d + 3.2 < seg_len - end_margin:
+		var pos_d: float = start_margin + 2.0
+		while pos_d < seg_len - end_margin:
 			for side: float in [-1.0, 1.0]:
-				var depth: float = rng.randf_range(6.8, 10.2) if is_arterial else rng.randf_range(5.6, 8.8)
-				var b_len: float = rng.randf_range(6.0, step_z - 0.5)
-				var b_h: float = rng.randf_range(7.0, 14.5) if not is_arterial else rng.randf_range(10.0, 20.0)
-				var setback: float = 2.8 if is_arterial else 1.85
-				var center2: Vector2 = a + dir * pos_d + right * (side * (hw + setback + depth * 0.5))
+				var setback := rng.randf_range(0.65, 1.35) if is_arterial else rng.randf_range(-0.14, 0.34)
+				var dist_from_center := hw + 0.72 + setback
+				var bp2 := a + dir * pos_d + right * (side * dist_from_center)
+				var col_center2 := bp2 + right * (side * 2.0)
 
-				if _inside_any_park(center2, maxf(depth, b_len) * 0.5):
+				if _inside_any_park(col_center2, 2.2):
 					continue
-				if _is_too_close_to_other_road(center2, maxf(depth, b_len) * 0.56 + 1.2, segs, s):
+				if _is_too_close_to_other_road(col_center2, 2.55, segs, s):
 					continue
-				if _near_roundabout(center2, 26.5):
+				if _near_roundabout(col_center2, 26.0):
 					continue
-				if center2.x < -428.0 and absf(center2.y - 96.0) < 13.0:
+				if col_center2.x < -428.0 and absf(col_center2.y - 96.0) < 13.0:
 					continue
 
-				var sc_b := Basis.from_scale(Vector3(depth, b_h, b_len))
-				b_xforms.append(Transform3D(basis_rot * sc_b, Vector3(center2.x, b_h * 0.5, center2.y)))
-				b_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()])
+				var face_yaw := atan2(-right.x * side, -right.y * side)
+				var b_basis := Basis(Vector3.UP, face_yaw)
+				var is_open := has_shops and (mod_bldg_count % 3 != 0)
+				var sk := str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()]) if is_open else str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
+				var uk := str(PatnaModularKit.UPPER_KEYS[rng.randi() % PatnaModularKit.UPPER_KEYS.size()])
+				var rk := str(PatnaModularKit.ROOF_KEYS[rng.randi() % PatnaModularKit.ROOF_KEYS.size()])
+				var ti: int = rng.randi() % 3
+				var c_ix: int = int(floor(bp2.x / PatnaModularKit.CHUNK_SZ))
+				var c_iz: int = int(floor(bp2.y / PatnaModularKit.CHUNK_SZ))
+				var si: int = (ti + absi(c_ix) + absi(c_iz)) % 4
+				var floors: int = (3 if rng.randf() < 0.55 else 4) if is_arterial else (2 if rng.randf() < 0.45 else (3 if rng.randf() < 0.80 else 4))
+				var up_sc := rng.randf_range(0.95, 1.06)
+				var shop_h := 3.60 if sk == "patna_shopfront_open_a" else (3.50 if sk == "patna_shopfront_open_b" else 3.40)
+				var b_origin := Vector3(bp2.x, 0.0, bp2.y)
 
-				# Rooftop Sintex water tank on ~45% of Patna buildings + solar panels along Exhibition Rd
-				if rng.randf() < 0.45:
-					var tp2 := center2 + Vector2(rng.randf_range(-1.4, 1.4), rng.randf_range(-1.4, 1.4))
-					tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.68, 1.15, 0.68)), Vector3(tp2.x, b_h + 0.57, tp2.y)))
-				if is_arterial and rng.randf() < 0.35:
-					solar_xforms.append(Transform3D(basis_rot * Basis(Vector3.RIGHT, 0.25) * Basis.from_scale(Vector3(2.8, 0.08, 3.6)), Vector3(center2.x, b_h + 0.45, center2.y)))
+				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si, Transform3D(b_basis, b_origin))
+				var yt := shop_h
+				for _f: int in range(floors - 1):
+					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
+					yt += 3.20 * up_sc
+				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, rk, ti, -1, Transform3D(b_basis, Vector3(bp2.x, yt, bp2.y)))
+				mod_bldg_count += 1
 
-				# Ground-floor shop shutter + corrugated awning + commercial fascia board facing the road
-				var face2: Vector2 = a + dir * pos_d + right * (side * (hw + setback - 0.08))
-				if has_shops and rng.randf() < 0.88:
-					var sh_sc := Basis.from_scale(Vector3(0.18, 2.55, b_len * 0.68))
-					shutter_xforms.append(Transform3D(basis_rot * sh_sc, Vector3(face2.x, 1.28, face2.y)))
-
-					var awn_off := right * (-side * 0.72)
-					var awn_p := face2 + awn_off
-					var awn_tilt := Basis(Vector3.FORWARD, side * 0.16)
-					var awn_sc := Basis.from_scale(Vector3(1.55, 0.10, b_len * 0.82))
-					awn_xforms.append(Transform3D(basis_rot * awn_tilt * awn_sc, Vector3(awn_p.x, 3.05, awn_p.y)))
-					awn_colors.append(PALETTE_AWNINGS[rng.randi() % PALETTE_AWNINGS.size()])
-
-					if rng.randf() < 0.65:
-						var fas_p := face2 + right * (-side * 0.14)
-						var fas_sc := Basis.from_scale(Vector3(0.16, 0.78, b_len * 0.76))
-						fascia_xforms.append(Transform3D(basis_rot * fas_sc, Vector3(fas_p.x, 3.62, fas_p.y)))
-						fascia_colors.append(PALETTE_FASCIAS[rng.randi() % PALETTE_FASCIAS.size()])
-
-				# Upper-floor dark window band + projecting concrete chhajja sunshades
-				var floors: int = clampi(int(b_h / 3.4) - 1, 1, 4)
-				for fl: int in range(floors):
-					var wy: float = 4.6 + float(fl) * 3.1
-					if wy + 1.1 > b_h:
-						break
-					var win_sc := Basis.from_scale(Vector3(0.14, 1.15, b_len * 0.62))
-					win_xforms.append(Transform3D(basis_rot * win_sc, Vector3(face2.x, wy, face2.y)))
-					var ch_p := face2 + right * (-side * 0.34)
-					var ch_sc := Basis.from_scale(Vector3(0.68, 0.14, b_len * 0.70))
-					chhajja_xforms.append(Transform3D(basis_rot * ch_sc, Vector3(ch_p.x, wy + 0.68, ch_p.y)))
-
-				# Solid simplified building wall collider along narrow/market streets
-				var sb := StaticBody3D.new()
-				sb.collision_layer = 1
-				sb.add_to_group("world_obstacle")
-				sb.position = Vector3(center2.x, b_h * 0.5, center2.y)
-				sb.rotation.y = yaw
+				# Solid simplified building wall collider merged into shared StaticBody3D (1 Jolt body instead of 5,500+!)
 				var col := CollisionShape3D.new()
 				var bx := BoxShape3D.new()
-				bx.size = Vector3(depth, b_h, b_len)
+				bx.size = Vector3(3.95, yt, 3.85)
 				col.shape = bx
-				sb.add_child(col)
-				parent.add_child(sb)
+				col.position = Vector3(col_center2.x, yt * 0.5, col_center2.y)
+				col.rotation.y = face_yaw
+				mod_col_body.add_child(col)
 
-			pos_d += step_z
+			pos_d += step_d
+
+	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
 
 	# 2. Inner courtyard infill blocks (low-cost MultiMesh only, matching dense Patna satellite roof mosaic!)
 	for gx in range(int(WORLD_MIN_X + 35), int(WORLD_MAX_X - 30), 22):
