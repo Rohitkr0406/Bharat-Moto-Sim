@@ -175,25 +175,29 @@ def make_indicator_click() -> list[float]:
     return samples
 
 
+def _crossfade_loop(samples: list[float], n: int, fade: int) -> list[float]:
+    """Blend tail [n : n+fade] into head [0 : fade] and trim to n samples for click-free looping."""
+    for k in range(fade):
+        w = k / fade
+        samples[k] = samples[k] * w + samples[n + k] * (1.0 - w)
+    return samples[:n]
+
+
 def make_skid_loop() -> list[float]:
     duration_s = 0.80
     n = int(round(duration_s * SAMPLE_RATE))
+    fade = int(0.05 * SAMPLE_RATE)
     rng = random.Random(303)
     prev = 0.0
     samples = []
-    for i in range(n):
+    for i in range(n + fade):
         t = i / SAMPLE_RATE
         white = rng.random() * 2.0 - 1.0
         # Simple resonant screech + filtered noise
         prev = prev * 0.72 + white * 0.28
         screech = math.sin(2.0 * math.pi * 920.0 * t + 0.8 * math.sin(2.0 * math.pi * 15.0 * t))
         samples.append(0.35 * prev + 0.30 * screech * (0.6 + 0.4 * white))
-    # Crossfade edges for seamless loop
-    fade = int(0.05 * SAMPLE_RATE)
-    for k in range(fade):
-        w = k / fade
-        samples[k] = samples[k] * w + samples[n - fade + k] * (1.0 - w)
-    return samples
+    return _crossfade_loop(samples, n, fade)
 
 
 def make_gravel_crunch() -> list[float]:
@@ -208,22 +212,33 @@ def make_gravel_crunch() -> list[float]:
     return samples
 
 
-def make_ambient_bed(seed: int, base_hum_hz: float, wind_amt: float) -> list[float]:
+def make_ambient_bed(
+    seed: int,
+    base_hum_hz: float,
+    wind_amt: float,
+    rush_amt: float = 0.0,
+    mod_hz: float = 0.5,
+) -> list[float]:
     duration_s = 2.0
     n = int(round(duration_s * SAMPLE_RATE))
-    rng = random.Random(seed)
-    lp = 0.0
-    samples = []
-    for i in range(n):
-        t = i / SAMPLE_RATE
-        lp = lp * 0.94 + (rng.random() * 2.0 - 1.0) * 0.06
-        hum = 0.08 * math.sin(2.0 * math.pi * base_hum_hz * t)
-        samples.append(lp * wind_amt + hum)
     fade = int(0.1 * SAMPLE_RATE)
-    for k in range(fade):
-        w = k / fade
-        samples[k] = samples[k] * w + samples[n - fade + k] * (1.0 - w)
-    return samples
+    rng = random.Random(seed)
+    lp_low = 0.0
+    lp_mid = 0.0
+    lp_fast = 0.0
+    samples = []
+    for i in range(n + fade):
+        t = i / SAMPLE_RATE
+        white = rng.random() * 2.0 - 1.0
+        lp_low = lp_low * 0.95 + white * 0.05
+        lp_mid = lp_mid * 0.82 + white * 0.18
+        lp_fast = lp_fast * 0.55 + white * 0.45
+        band_wind = lp_mid - lp_low
+        swell = 0.85 + 0.15 * math.sin(2.0 * math.pi * mod_hz * t)
+        hum = 0.07 * math.sin(2.0 * math.pi * base_hum_hz * t) + 0.03 * math.sin(2.0 * math.pi * (base_hum_hz * 2.0) * t)
+        rush = rush_amt * (0.65 * band_wind + 0.35 * lp_fast)
+        samples.append((lp_low * wind_amt + rush) * swell + hum)
+    return _crossfade_loop(samples, n, fade)
 
 
 if __name__ == "__main__":
@@ -240,6 +255,6 @@ if __name__ == "__main__":
     write_wav("indicator_click.wav", make_indicator_click())
     write_wav("tire_skid.wav", make_skid_loop())
     write_wav("gravel_crunch.wav", make_gravel_crunch())
-    write_wav("ambient_gali.wav", make_ambient_bed(501, 50.0, 0.45))
-    write_wav("ambient_highway.wav", make_ambient_bed(502, 75.0, 0.85))
+    write_wav("ambient_gali.wav", make_ambient_bed(501, 50.0, 0.48, rush_amt=0.05, mod_hz=0.5))
+    write_wav("ambient_highway.wav", make_ambient_bed(502, 75.0, 0.72, rush_amt=0.45, mod_hz=1.0))
     print("[AUDIO] All procedural SFX generated successfully.")

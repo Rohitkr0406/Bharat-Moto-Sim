@@ -11,7 +11,7 @@ extends Resource
 @export var wheelbase_m: float = 1.32
 @export var wheel_radius_m: float = 0.29
 @export var cg_height_m: float = 0.54
-@export var max_lean_deg: float = 42.0
+@export var max_lean_deg: float = 35.0
 
 # Engine RPM & torque (single-cylinder 4-stroke)
 @export var idle_rpm: float = 1300.0
@@ -30,6 +30,7 @@ extends Resource
 	4: 1.08,
 	5: 0.91,
 }
+@export var primary_reduction: float = 3.05
 @export var final_drive_ratio: float = 3.15
 
 # Wet multi-plate clutch curve (measured in clutch_release = 1.0 - lever_pulled)
@@ -39,7 +40,16 @@ extends Resource
 
 # Kick-start parameters
 @export var min_kick_velocity: float = 0.55
+@export var cold_kick_velocity: float = 0.72
+@export var cold_blip_min_throttle: float = 0.02
 @export var flood_throttle_threshold: float = 0.80
+
+# Gearbox & clutch-dump tuning
+@export var shift_min_clutch_pulled: float = 0.45
+@export var shift_rev_match_band_rpm: float = 450.0
+@export var rev_mismatch_rpm_threshold: float = 950.0
+@export var rev_mismatch_min_speed_mps: float = 6.0
+@export var clutch_dump_release_rate: float = 2.4
 
 # Braking & tires
 @export var max_front_brake_n: float = 1650.0
@@ -52,7 +62,7 @@ extends Resource
 
 func get_total_ratio(gear: int) -> float:
 	var g: float = float(gear_ratios.get(gear, 0.0))
-	return g * final_drive_ratio
+	return g * primary_reduction * final_drive_ratio
 
 
 func compute_engine_torque(rpm: float, throttle: float) -> float:
@@ -65,7 +75,7 @@ func compute_engine_torque(rpm: float, throttle: float) -> float:
 		curve *= clampf((rpm - 400.0) / (stall_rpm - 400.0), 0.0, 1.0) * 0.65
 	if rpm > max_rpm - 600.0:
 		curve *= clampf((max_rpm - rpm) / 600.0, 0.0, 1.0)
-	var base_idle_assist := 2.4 if rpm < idle_rpm + 150.0 else 0.0
+	var base_idle_assist := clampf((idle_rpm + 200.0 - rpm) / 250.0, 0.0, 1.0) * 2.6
 	return maxf(0.0, (peak_torque_nm * throttle * curve) + base_idle_assist)
 
 

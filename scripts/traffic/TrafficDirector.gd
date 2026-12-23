@@ -2,21 +2,42 @@ class_name TrafficDirector
 extends Node
 
 ## Coordinates traffic agents and blind-spot hazards, broadcasting player horn
-## alerts and reporting blind-spot survival events to the Riding Coach.
+## and pass-beam signals, checking overtaking clearance, monitoring truck
+## blindspot dwell, and reporting safety feedback to the Riding Coach.
+
+signal blindspot_warning(agent: TrafficAgent, zone: String)
+signal overtake_clearance_changed(is_clear: bool, details: Dictionary)
 
 @export var bike_body: MotorcycleBody
 
 var agents: Array[TrafficAgent] = []
 var hazards: Array[GaliHazardAI] = []
+
 var _horn_cooldown: float = 0.0
+var _beam_cooldown: float = 0.0
+var _prev_high_beam: bool = false
+var _last_signal_time: float = -10.0
+
+var _blindspot_warn_cooldown: float = 0.0
+var _overtake_warn_cooldown: float = 0.0
+var _wrong_side_warn_cooldown: float = 0.0
+var _clean_overtake_cooldown: float = 0.0
+
+var _overtake_candidate: TrafficAgent = null
+var _overtake_signaled: bool = false
 
 
 func register_agent(a: TrafficAgent) -> void:
+	if a == null:
+		return
 	if not agents.has(a):
 		agents.append(a)
+	a.set_director(self)
 
 
 func register_hazard(h: GaliHazardAI) -> void:
+	if h == null:
+		return
 	if not hazards.has(h):
 		hazards.append(h)
 		h.hazard_evaded_safely.connect(_on_hazard_evaded)
@@ -26,22 +47,184 @@ func register_hazard(h: GaliHazardAI) -> void:
 func clear_all() -> void:
 	agents.clear()
 	hazards.clear()
+	_overtake_candidate = null
+	_overtake_signaled = false
+
+
+func get_active_agents() -> Array[TrafficAgent]:
+	var alive: Array[TrafficAgent] = []
+	for a in agents:
+		if is_instance_valid(a):
+			alive.append(a)
+	if alive.size() != agents.size():
+		agents = alive
+	return agents
+
+
+func check_overtaking_clearance(from_pos: Vector3, forward_dir: Vector3, overtake_side: float = 1.0, check_distance: float = 45.0, lane_width: float = 2.6) -> Dictionary:
+	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z)
+	if fwd.length_squared() < 0.001:
+		fwd = Vector3.FORWARD
+	else:
+		fwd = fwd.normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var side_sign := 1.0 if overtake_side >= 0.0 else -1.0
+	var corridor_center := side_sign * lane_width
+
+	var closest_dist := check_distance + 20.0
+	var closest_blocker: TrafficAgent = null
+	var closest_oncoming := false
+	var closest_reason := "ok"
+
+	for a in get_active_agents():
+		if a.vehicle_type == "parked_scooter":
+			continue
+		var rel := Vector3(a.global_position.x - from_pos.x, 0.0, a.global_position.z - from_pos.z)
+		var long_d := rel.dot(fwd)
+		var lat_d := rel.dot(right)
+		var a_fwd := a.get_forward_dir()
+		var is_oncoming := a.wrong_side or a_fwd.dot(fwd) < -0.45
+		var effective_range := check_distance + (14.0 if is_oncoming else 0.0)
+
+		if long_d < -(a.get_half_length() + 3.0) or long_d > effective_range:
+			continue
+		if absf(lat_d - corridor_center) < (a.get_half_width() + 1.15):
+			if long_d < closest_dist:
+				closest_dist = long_d
+				closest_blocker = a
+				closest_oncoming = is_oncoming
+				closest_reason = "Oncoming %s" % a.vehicle_type.replace("_", " ") if is_oncoming else "Vehicle (%s)" % a.vehicle_type.replace("_", " ")
+
+	if closest_blocker != null:
+		return {
+			"clear": false,
+			"blocker": closest_blocker,
+			"distance": closest_dist,
+			"is_oncoming": closest_oncoming,
+			"reason": closest_reason,
+		}
+
+	return {
+		"clear": true,
+		"blocker": null,
+		"distance": check_distance,
+		"is_oncoming": false,
+		"reason": "ok",
+	}
 
 
 func _process(delta: float) -> void:
 	if bike_body == null:
 		return
-	if _horn_cooldown > 0.0:
-		_horn_cooldown -= delta
+
+	_horn_cooldown = maxf(0.0, _horn_cooldown - delta)
+	_beam_cooldown = maxf(0.0, _beam_cooldown - delta)
+	_blindspot_warn_cooldown = maxf(0.0, _blindspot_warn_cooldown - delta)
+	_overtake_warn_cooldown = maxf(0.0, _overtake_warn_cooldown - delta)
+	_wrong_side_warn_cooldown = maxf(0.0, _wrong_side_warn_cooldown - delta)
+	_clean_overtake_cooldown = maxf(0.0, _clean_overtake_cooldown - delta)
+
+	var bike_pos := bike_body.global_position
+	var bike_fwd := -bike_body.global_transform.basis.z
+	bike_fwd.y = 0.0
+	if bike_fwd.length_squared() < 0.001:
+		bike_fwd = Vector3.FORWARD
+	else:
+		bike_fwd = bike_fwd.normalized()
+	var bike_right := bike_fwd.cross(Vector3.UP).normalized()
+
+	var now := Time.get_ticks_msec() * 0.001
+	var beam_edge := bike_body.headlight_high_beam and not _prev_high_beam
+	_prev_high_beam = bike_body.headlight_high_beam
 
 	if bike_body.horn_pressed and _horn_cooldown <= 0.0:
 		_horn_cooldown = 0.25
-		for a in agents:
-			if is_instance_valid(a):
-				a.notify_player_horn(bike_body.global_position)
+		_last_signal_time = now
+		for a in get_active_agents():
+			a.notify_player_signal(bike_pos, bike_fwd, true, bike_body.headlight_high_beam)
 		for h in hazards:
 			if is_instance_valid(h):
-				h.notify_horn(bike_body.global_position)
+				h.notify_horn(bike_pos)
+	elif (beam_edge or (bike_body.headlight_high_beam and _beam_cooldown <= 0.0)):
+		_beam_cooldown = 0.45
+		_last_signal_time = now
+		for a in get_active_agents():
+			a.notify_player_signal(bike_pos, bike_fwd, false, true)
+
+	_monitor_traffic_safety(bike_pos, bike_fwd, bike_right, now)
+
+
+func _monitor_traffic_safety(bike_pos: Vector3, bike_fwd: Vector3, bike_right: Vector3, now: float) -> void:
+	var active := get_active_agents()
+	var recently_signaled := (now - _last_signal_time) <= 2.4
+
+	for a in active:
+		# 1. Heavy vehicle blindspot dwell coaching
+		if a.is_heavy_vehicle() and a.current_blindspot_zone != "" and a.blindspot_dwell_sec >= 1.1:
+			if bike_body.speed_kmh > 8.0 and _blindspot_warn_cooldown <= 0.0 and not recently_signaled:
+				_blindspot_warn_cooldown = 6.5
+				blindspot_warning.emit(a, a.current_blindspot_zone)
+				if a.current_blindspot_zone == "rear":
+					bike_body.coach_feedback.emit(
+						"truck_blindspot",
+						"Heavy vehicle rear blindspot! Drop back or shift to check mirrors before overtaking."
+					)
+				else:
+					bike_body.coach_feedback.emit(
+						"truck_blindspot",
+						"Truck %s blindspot! Don't linger beside heavy vehicles — pass decisively or drop back." % a.current_blindspot_zone
+					)
+
+		var rel := Vector3(a.global_position.x - bike_pos.x, 0.0, a.global_position.z - bike_pos.z)
+		var long_d := rel.dot(bike_fwd)
+		var lat_d := rel.dot(bike_right)
+		var same_dir := a.get_forward_dir().dot(bike_fwd) > 0.45
+
+		# 2. Wrong-side shoulder two-wheeler warning
+		if a.wrong_side and long_d > 3.0 and long_d < 34.0 and absf(lat_d) < 5.5:
+			if bike_body.speed_kmh > 18.0 and _wrong_side_warn_cooldown <= 0.0:
+				_wrong_side_warn_cooldown = 8.0
+				bike_body.coach_feedback.emit(
+					"wrong_side_ahead",
+					"Wrong-side two-wheeler flashing headlights ahead! Ease throttle & keep safe clearance."
+				)
+
+		# 3. Track overtaking candidate ahead in player's lane
+		if same_dir and a.vehicle_type != "parked_scooter" and long_d > 2.5 and long_d < 16.0 and absf(lat_d) < (a.get_half_width() + 0.9):
+			var a_speed := Vector2(a.velocity.x, a.velocity.z).length()
+			if bike_body.speed_mps > a_speed + 1.5 or a.is_heavy_vehicle():
+				_overtake_candidate = a
+				_overtake_signaled = bike_body.left_indicator_on or bike_body.right_indicator_on or bike_body.headlight_high_beam or recently_signaled
+
+	# 4. Overtaking clearance check when player signals or begins passing
+	if _overtake_candidate != null and is_instance_valid(_overtake_candidate):
+		var cand_rel := Vector3(_overtake_candidate.global_position.x - bike_pos.x, 0.0, _overtake_candidate.global_position.z - bike_pos.z)
+		var cand_long := cand_rel.dot(bike_fwd)
+		var cand_lat := cand_rel.dot(bike_right)
+
+		if bike_body.left_indicator_on or bike_body.right_indicator_on or bike_body.headlight_high_beam:
+			_overtake_signaled = true
+			if cand_long > 0.0 and cand_long < 18.0 and bike_body.speed_kmh > 20.0:
+				var side := 1.0 if bike_body.right_indicator_on else (-1.0 if bike_body.left_indicator_on else (-1.0 if cand_lat >= 0.0 else 1.0))
+				var clearance := check_overtaking_clearance(bike_pos, bike_fwd, side, 42.0, 2.6)
+				if not bool(clearance["clear"]) and clearance["blocker"] != _overtake_candidate and _overtake_warn_cooldown <= 0.0:
+					_overtake_warn_cooldown = 4.5
+					overtake_clearance_changed.emit(false, clearance)
+					bike_body.coach_feedback.emit(
+						"unsafe_overtake",
+						"Unsafe overtake! %s %.0fm ahead — hold lane & check mirrors." % [str(clearance["reason"]), maxf(float(clearance["distance"]), 1.0)]
+					)
+
+		# Recognize clean completed pass
+		if cand_long < -7.0 and bike_body.speed_kmh > 22.0 and not bike_body.has_crashed:
+			if _overtake_signaled and _clean_overtake_cooldown <= 0.0:
+				_clean_overtake_cooldown = 8.0
+				bike_body.coach_feedback.emit("overtake_clean", "Clean overtake with safe clearance & signal!")
+			_overtake_candidate = null
+			_overtake_signaled = false
+		elif cand_rel.length() > 40.0:
+			_overtake_candidate = null
+			_overtake_signaled = false
 
 
 func _on_hazard_evaded(_hname: String) -> void:

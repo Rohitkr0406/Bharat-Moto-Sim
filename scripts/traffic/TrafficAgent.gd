@@ -2,118 +2,710 @@ class_name TrafficAgent
 extends CharacterBody3D
 
 ## AI vehicle agent for Indian city, Daldali gali, and national highway traffic.
-## Supports lane-sharing offsets, sudden auto-rickshaw stops, wrong-side
-## two-wheelers, and yielding slightly to the shoulder when the player honks.
+## Supports e-rickshaw narrow-lane weaving, slow-climbing trucks with blindspot
+## zones, wrong-side shoulder two-wheelers with flashing headlights, overtaking
+## clearance checks, and collision-safe horn-yield lateral nudges.
 
 @export var vehicle_type: String = "auto_rickshaw"
 @export var cruise_speed_mps: float = 7.5
 @export var wrong_side: bool = false
 @export var loop_path: bool = true
+@export var max_lateral_offset: float = 1.15
+@export var climbing_grade_threshold: float = 0.03
+@export var forced_climbing: bool = false
 
 var waypoints: Array[Vector3] = []
 var current_wp_idx: int = 0
 var lateral_offset: float = 0.0
+var bike_ref: MotorcycleBody
+
+# Live telemetry exposed for TrafficDirector, World builders, and tests
+var is_climbing: bool = false
+var is_flashing_headlight: bool = false
+var current_blindspot_zone: String = ""
+var blindspot_dwell_sec: float = 0.0
+
+var _prev_wp_idx: int = 0
+var _director: Node = null
+var _half_width: float = 0.64
+var _half_length: float = 1.275
+
 var _yield_timer: float = 0.0
+var _yield_target_offset: float = 0.0
+var _overtake_timer: float = 0.0
+var _overtake_target_offset: float = 0.0
 var _sudden_stop_timer: float = 0.0
 var _next_stop_cooldown: float = 12.0
-var bike_ref: MotorcycleBody
+
+var _weave_time: float = 0.0
+var _weave_phase: float = 0.0
+var _weave_freq: float = 1.05
+var _weave_amp: float = 0.28
+
+var _flash_time: float = 0.0
+var _headlight_mesh: MeshInstance3D = null
+var _headlight_mat: StandardMaterial3D = null
+var _headlight_omni: OmniLight3D = null
+var _model_headlights: Array[Node3D] = []
+var _wheel_nodes: Array[Node3D] = []
+var _tail_mats: Array[StandardMaterial3D] = []
+var _head_mats: Array[StandardMaterial3D] = []
+var _contact_shadow: MeshInstance3D = null
+
+var _blocked_side: int = 0 # -1 left blocked, +1 right blocked, 0 clear
+var _blocked_side_timer: float = 0.0
+var _current_grade: float = 0.0
 
 
 func _ready() -> void:
 	add_to_group("traffic_vehicle")
 	collision_layer = 2
 	collision_mask = 1
+	_weave_phase = randf() * TAU
+	_weave_freq = randf_range(0.85, 1.30)
 
 
-func setup_vehicle(model_scene: PackedScene, p_type: String, p_waypoints: Array[Vector3], p_speed_mps: float, p_bike: MotorcycleBody) -> void:
+func set_director(dir_node: Node) -> void:
+	_director = dir_node
+
+
+func get_half_width() -> float:
+	return _half_width
+
+
+func get_half_length() -> float:
+	return _half_length
+
+
+func is_heavy_vehicle() -> bool:
+	return vehicle_type == "indian_truck" or vehicle_type == "indian_bus"
+
+
+func is_two_wheeler() -> bool:
+	return wrong_side or vehicle_type in ["wrong_side_scooter", "two_wheeler", "scooter"]
+
+
+func get_forward_dir() -> Vector3:
+	var fwd := -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.001:
+		return Vector3.FORWARD
+	return fwd.normalized()
+
+
+func is_bike_in_blindspot() -> bool:
+	return current_blindspot_zone != ""
+
+
+func setup_vehicle(model_scene: PackedScene, p_type: String, p_waypoints: Array[Vector3], p_speed_mps: float, p_bike: MotorcycleBody, p_wrong_side: bool = false) -> void:
 	vehicle_type = p_type
 	waypoints = p_waypoints
 	cruise_speed_mps = p_speed_mps
 	bike_ref = p_bike
+	if p_wrong_side or vehicle_type == "wrong_side_scooter":
+		wrong_side = true
+
+	_prev_wp_idx = 0
+	current_wp_idx = 1 if waypoints.size() > 1 else 0
 	if waypoints.size() > 0:
 		global_position = waypoints[0]
 		if waypoints.size() > 1:
-			look_at(waypoints[1], Vector3.UP)
+			var look_xz := Vector3(waypoints[1].x, global_position.y, waypoints[1].z)
+			if global_position.distance_squared_to(look_xz) > 0.01:
+				look_at(look_xz, Vector3.UP)
+
+	var box_size := _compute_box_size(vehicle_type)
+	_half_width = box_size.x * 0.5
+	_half_length = box_size.z * 0.5
+
+	if vehicle_type == "e_rickshaw":
+		max_lateral_offset = minf(max_lateral_offset, 0.58)
+	elif is_heavy_vehicle():
+		max_lateral_offset = minf(max_lateral_offset, 0.78)
 
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	match vehicle_type:
-		"indian_truck":
-			box.size = Vector3(2.3, 2.8, 7.6)
-		"indian_bus":
-			box.size = Vector3(2.4, 2.8, 8.8)
-		"indian_car":
-			box.size = Vector3(1.7, 1.45, 3.8)
-		"e_rickshaw":
-			box.size = Vector3(1.05, 1.75, 2.4)
-		"parked_scooter":
-			box.size = Vector3(0.65, 1.1, 1.65)
-		_:
-			box.size = Vector3(1.28, 1.7, 2.55)
+	box.size = box_size
 	col.shape = box
-	col.position = Vector3(0.0, box.size.y * 0.5, 0.0)
+	col.position = Vector3(0.0, box_size.y * 0.5, 0.0)
 	add_child(col)
 
 	if model_scene != null:
 		var inst := model_scene.instantiate()
 		add_child(inst)
+		_cache_model_headlights(inst)
+		_cache_wheels_and_lamps(inst)
+		_apply_random_paint_variant(inst, p_type)
+
+	_ensure_contact_shadow(box_size)
+
+	if is_two_wheeler() and vehicle_type != "parked_scooter":
+		_setup_headlight_flasher()
+
+
+func _compute_box_size(p_type: String) -> Vector3:
+	match p_type:
+		"indian_truck":
+			return Vector3(2.3, 2.8, 7.6)
+		"indian_bus":
+			return Vector3(2.4, 2.8, 8.8)
+		"indian_car":
+			return Vector3(1.7, 1.45, 3.8)
+		"e_rickshaw":
+			return Vector3(1.05, 1.75, 2.4)
+		"parked_scooter":
+			return Vector3(0.65, 1.1, 1.65)
+		"cycle_rickshaw":
+			return Vector3(1.02, 1.72, 2.15)
+		"wrong_side_scooter", "two_wheeler", "scooter", "moving_scooter":
+			return Vector3(0.65, 1.25, 1.75)
+		_:
+			return Vector3(1.28, 1.7, 2.55)
+
+
+func _cache_model_headlights(root_node: Node) -> void:
+	for child in root_node.find_children("*", "Node3D", true, false):
+		var lname := child.name.to_lower()
+		if "headlight" in lname or "lamp" in lname:
+			_model_headlights.append(child as Node3D)
+
+
+func _cache_wheels_and_lamps(root_node: Node) -> void:
+	_wheel_nodes.clear()
+	_tail_mats.clear()
+	_head_mats.clear()
+	for child in root_node.find_children("*", "Node3D", true, false):
+		var lname := child.name.to_lower()
+		if lname.begins_with("wheel"):
+			_wheel_nodes.append(child as Node3D)
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			if ("tail" in lname or "brake" in lname) and mi.get_active_material(0) is StandardMaterial3D:
+				var tm := (mi.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+				tm.emission_enabled = true
+				tm.emission = Color(1.0, 0.08, 0.05)
+				tm.emission_energy_multiplier = 1.2
+				mi.material_override = tm
+				_tail_mats.append(tm)
+			elif ("headlight" in lname or "headlamp" in lname) and mi.get_active_material(0) is StandardMaterial3D:
+				var hm := (mi.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+				hm.emission_enabled = true
+				hm.emission = Color(1.0, 0.94, 0.72)
+				hm.emission_energy_multiplier = 2.0
+				mi.material_override = hm
+				_head_mats.append(hm)
+
+
+func _apply_random_paint_variant(root_node: Node, p_type: String) -> void:
+	var palette: Array[Color] = []
+	match p_type:
+		"indian_car":
+			palette = [Color(0.90, 0.90, 0.92), Color(0.68, 0.71, 0.74), Color(0.76, 0.14, 0.14), Color(0.14, 0.24, 0.44), Color(0.20, 0.21, 0.24), Color(0.92, 0.72, 0.12)]
+		"indian_bus":
+			palette = [Color(0.10, 0.34, 0.68), Color(0.78, 0.16, 0.16), Color(0.88, 0.88, 0.86), Color(0.14, 0.50, 0.28)]
+		"moving_scooter", "wrong_side_scooter", "scooter":
+			palette = [Color(0.12, 0.13, 0.16), Color(0.72, 0.14, 0.16), Color(0.14, 0.38, 0.68), Color(0.84, 0.82, 0.76), Color(0.22, 0.46, 0.30)]
+		_:
+			return
+	var chosen: Color = palette[randi() % palette.size()]
+	for mi_n in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mi := mi_n as MeshInstance3D
+		var ln := mi.name.to_lower()
+		if "body" in ln or "shell" in ln or "apron" in ln or "cowling" in ln or "rearbody" in ln or "hood" in ln:
+			var src := mi.get_active_material(0)
+			if src is StandardMaterial3D:
+				var m := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				m.albedo_color = chosen
+				m.roughness = minf(m.roughness, 0.38)
+				mi.material_override = m
+
+
+func _ensure_contact_shadow(box_size: Vector3) -> void:
+	if _contact_shadow != null:
+		return
+	var tex_path := "res://assets/textures/pbr/contact_shadow.png"
+	if not ResourceLoader.exists(tex_path):
+		return
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(box_size.x * 1.45, box_size.z * 1.25)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(tex_path) as Texture2D
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = false
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pm.material = mat
+	_contact_shadow = MeshInstance3D.new()
+	_contact_shadow.name = "ContactShadow"
+	_contact_shadow.mesh = pm
+	_contact_shadow.position = Vector3(0.0, 0.025, 0.0)
+	_contact_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_contact_shadow)
+
+
+func set_dusk_lights(is_dusk: bool) -> void:
+	for hm: StandardMaterial3D in _head_mats:
+		hm.emission_energy_multiplier = 4.6 if is_dusk else 1.8
+	for tm: StandardMaterial3D in _tail_mats:
+		tm.emission_energy_multiplier = 2.6 if is_dusk else 1.0
+
+
+func _setup_headlight_flasher() -> void:
+	if _headlight_mesh != null:
+		return
+	var mount_pos := Vector3(0.0, 0.88, -_half_length + 0.12)
+
+	_headlight_mat = StandardMaterial3D.new()
+	_headlight_mat.albedo_color = Color(1.0, 0.96, 0.82)
+	_headlight_mat.emission_enabled = true
+	_headlight_mat.emission = Color(1.0, 0.94, 0.70)
+	_headlight_mat.emission_energy_multiplier = 0.0
+
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.09
+	sphere.height = 0.18
+	_headlight_mesh = MeshInstance3D.new()
+	_headlight_mesh.name = "HeadlightFlashBulb"
+	_headlight_mesh.mesh = sphere
+	_headlight_mesh.material_override = _headlight_mat
+	_headlight_mesh.position = mount_pos
+	add_child(_headlight_mesh)
+
+	_headlight_omni = OmniLight3D.new()
+	_headlight_omni.name = "HeadlightFlashOmni"
+	_headlight_omni.shadow_enabled = false
+	_headlight_omni.omni_range = 6.5
+	_headlight_omni.light_color = Color(1.0, 0.94, 0.72)
+	_headlight_omni.light_energy = 0.0
+	_headlight_omni.position = mount_pos + Vector3(0.0, 0.0, -0.18)
+	add_child(_headlight_omni)
 
 
 func notify_player_horn(bike_pos: Vector3) -> void:
+	var bike_fwd := Vector3.FORWARD
+	if bike_ref != null:
+		bike_fwd = -bike_ref.global_transform.basis.z
+	notify_player_signal(bike_pos, bike_fwd, true, false)
+
+
+func notify_player_signal(bike_pos: Vector3, bike_fwd: Vector3, is_horn: bool, is_high_beam: bool) -> void:
+	if vehicle_type == "parked_scooter":
+		return
 	var d := global_position.distance_to(bike_pos)
-	if d < 25.0:
+	var max_range := 34.0 if is_high_beam else 26.0
+	if d > max_range:
+		return
+
+	var fwd := get_forward_dir()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var to_bike := Vector3(bike_pos.x - global_position.x, 0.0, bike_pos.z - global_position.z)
+	var bike_fwd_flat := Vector3(bike_fwd.x, 0.0, bike_fwd.z)
+	if bike_fwd_flat.length_squared() > 0.01:
+		bike_fwd_flat = bike_fwd_flat.normalized()
+	else:
+		bike_fwd_flat = fwd
+
+	var bike_long := to_bike.dot(fwd)
+	var bike_lat := to_bike.dot(right)
+	var is_oncoming := wrong_side or fwd.dot(bike_fwd_flat) < -0.45
+
+	# Ignore bikes that have already passed well ahead in same-direction flow
+	if not is_oncoming and bike_long > _half_length + 3.5:
+		return
+
+	var desired_side := 1.0
+	if is_oncoming:
+		# Oncoming vehicle / wrong-side scooter nudges away from bike's lateral side
+		desired_side = -1.0 if bike_lat >= 0.0 else 1.0
+	else:
+		# Same-direction vehicle yields to outer shoulder (+right) unless player is squeezing on right
+		desired_side = -1.0 if bike_lat > 0.35 else 1.0
+
+	var nudge_mag := 0.55 if vehicle_type == "e_rickshaw" else (0.60 if is_heavy_vehicle() else 0.85)
+	if is_horn or is_high_beam:
+		_yield_target_offset = _clamp_safe_lateral_offset(desired_side * nudge_mag, fwd, right)
 		_yield_timer = 2.6
+		# Honking breaks an auto/e-rickshaw out of a lingering sudden passenger stop
+		if is_horn and _sudden_stop_timer > 0.4:
+			_sudden_stop_timer = 0.25
+
+
+func get_blindspot_zone_for(world_pos: Vector3) -> String:
+	if not is_heavy_vehicle():
+		return ""
+	var fwd := get_forward_dir()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var rel := Vector3(world_pos.x - global_position.x, 0.0, world_pos.z - global_position.z)
+	var long_dist := rel.dot(fwd)
+	var lat_dist := rel.dot(right)
+
+	if long_dist < -_half_length + 0.3 and long_dist > -(_half_length + 7.5) and absf(lat_dist) < (_half_width + 0.55):
+		return "rear"
+	if long_dist >= -(_half_length + 0.5) and long_dist <= (_half_length + 1.2):
+		if lat_dist < -_half_width and lat_dist > -(_half_width + 2.4):
+			return "left"
+		if lat_dist > _half_width and lat_dist < (_half_width + 2.4):
+			return "right"
+	return ""
 
 
 func _physics_process(delta: float) -> void:
 	if waypoints.size() < 2 or vehicle_type == "parked_scooter":
 		return
 
-	# Auto-rickshaws occasionally pull over / stop unexpectedly in Indian traffic
-	if vehicle_type in ["auto_rickshaw", "e_rickshaw"]:
-		_next_stop_cooldown -= delta
-		if _next_stop_cooldown <= 0.0:
-			_sudden_stop_timer = 2.4
-			_next_stop_cooldown = randf_range(14.0, 26.0)
-	if _sudden_stop_timer > 0.0:
-		_sudden_stop_timer -= delta
-		velocity = velocity.move_toward(Vector3.ZERO, 12.0 * delta)
+	_weave_time += delta
+	_flash_time += delta
+	if _yield_timer > 0.0:
+		_yield_timer = maxf(0.0, _yield_timer - delta)
+	if _overtake_timer > 0.0:
+		_overtake_timer = maxf(0.0, _overtake_timer - delta)
+	if _blocked_side_timer > 0.0:
+		_blocked_side_timer = maxf(0.0, _blocked_side_timer - delta)
+		if _blocked_side_timer <= 0.0:
+			_blocked_side = 0
+
+	var seg := _resolve_path_segment()
+	if not bool(seg["valid"]):
+		velocity = velocity.move_toward(Vector3.ZERO, 8.0 * delta)
 		move_and_slide()
 		return
 
-	if _yield_timer > 0.0:
-		_yield_timer -= delta
-		lateral_offset = lerpf(lateral_offset, 0.45, 4.0 * delta)
-	else:
-		lateral_offset = lerpf(lateral_offset, 0.0, 2.0 * delta)
+	var seg_fwd: Vector3 = seg["fwd"]
+	var seg_right: Vector3 = seg["right"]
+	var seg_len: float = float(seg["len"])
+	var along: float = float(seg["along"])
+	var prev_wp: Vector3 = seg["prev_wp"]
+	var target_wp: Vector3 = seg["target_wp"]
 
-	var target := waypoints[current_wp_idx]
-	var flat_pos := Vector3(global_position.x, target.y, global_position.z)
-	var dir := target - flat_pos
-	if dir.length() < 1.8:
-		current_wp_idx += 1
-		if current_wp_idx >= waypoints.size():
-			current_wp_idx = 0 if loop_path else waypoints.size() - 1
-		target = waypoints[current_wp_idx]
-		dir = target - flat_pos
+	_current_grade = (target_wp.y - prev_wp.y) / maxf(seg_len, 1.0)
+	_update_heavy_vehicle_state(delta)
+	_update_wrong_side_headlight(seg_fwd)
 
-	if dir.length_squared() < 0.01:
+	var awareness := _evaluate_traffic_awareness(seg_fwd, seg_right)
+	var has_tailgater: bool = bool(awareness["has_tailgater"])
+	var leader_cap: float = float(awareness["leader_cap"])
+	var oncoming_avoid: float = float(awareness["oncoming_avoid"])
+
+	# Auto-rickshaws & e-rickshaws occasionally pull over for passengers, never brake-checking tailgaters
+	if vehicle_type in ["auto_rickshaw", "e_rickshaw"] and not wrong_side:
+		_next_stop_cooldown -= delta
+		if _next_stop_cooldown <= 0.0:
+			var bike_close := bike_ref != null and bike_ref.global_position.distance_to(global_position) < 8.0
+			if not has_tailgater and not bike_close and _yield_timer <= 0.0:
+				_sudden_stop_timer = 2.2
+				_yield_target_offset = _clamp_safe_lateral_offset(0.35, seg_fwd, seg_right)
+			_next_stop_cooldown = randf_range(14.0, 26.0)
+
+	if _sudden_stop_timer > 0.0:
+		_sudden_stop_timer -= delta
+		lateral_offset = lerpf(lateral_offset, _yield_target_offset, 3.0 * delta)
+		velocity = velocity.move_toward(Vector3.ZERO, 11.0 * delta)
+		move_and_slide()
 		return
-	var fwd := dir.normalized()
-	var right := fwd.cross(Vector3.UP).normalized()
-	var desired_dir := (fwd + right * lateral_offset * 0.25).normalized()
 
-	# Slow down if player is directly ahead
+	var desired_lat := 0.0
+	if _yield_timer > 0.0:
+		desired_lat = _yield_target_offset
+	elif _overtake_timer > 0.0:
+		desired_lat = _overtake_target_offset
+	elif absf(oncoming_avoid) > 0.05:
+		desired_lat = oncoming_avoid
+	elif vehicle_type == "e_rickshaw":
+		desired_lat = sin(_weave_time * _weave_freq + _weave_phase) * _weave_amp
+
+	var safe_lat := _clamp_safe_lateral_offset(desired_lat, seg_fwd, seg_right)
+	lateral_offset = lerpf(lateral_offset, safe_lat, 4.2 * delta)
+
+	var prev_flat := Vector3(prev_wp.x, global_position.y, prev_wp.z)
+	var flat_pos := Vector3(global_position.x, global_position.y, global_position.z)
+	var lookahead_dist := clampf(cruise_speed_mps * 0.55, 2.5, 6.5)
+	var lookahead_along := minf(along + lookahead_dist, seg_len)
+	var steer_target := prev_flat + seg_fwd * lookahead_along + seg_right * lateral_offset
+	var steer_vec := steer_target - flat_pos
+	var desired_dir := steer_vec.normalized() if steer_vec.length_squared() > 0.001 else seg_fwd
+
 	var target_speed := cruise_speed_mps
-	if bike_ref != null:
-		var to_bike := bike_ref.global_position - global_position
-		var dist := to_bike.length()
-		if dist < 10.0 and to_bike.normalized().dot(fwd) > 0.78:
-			target_speed = 0.0 if dist < 4.5 else cruise_speed_mps * 0.35
+	if is_heavy_vehicle() and (_current_grade > climbing_grade_threshold or forced_climbing):
+		is_climbing = true
+		var effective_grade := maxf(_current_grade, 0.08 if forced_climbing else 0.0)
+		target_speed *= clampf(1.0 - effective_grade * 3.4, 0.40, 0.75)
+	else:
+		is_climbing = false
 
-	velocity = velocity.move_toward(desired_dir * target_speed, 8.0 * delta)
-	velocity.y = 0.0
-	if velocity.length_squared() > 0.1:
+	target_speed = minf(target_speed, leader_cap)
+
+	if wrong_side and _yield_timer > 0.0:
+		target_speed = minf(target_speed, cruise_speed_mps * 0.70)
+
+	# Slow down / avoid if player bike is directly in path
+	if bike_ref != null:
+		var to_bike := Vector3(bike_ref.global_position.x - global_position.x, 0.0, bike_ref.global_position.z - global_position.z)
+		var b_long := to_bike.dot(seg_fwd)
+		var b_lat := to_bike.dot(seg_right)
+		if b_long > 0.0 and b_long < 12.0 and absf(b_lat) < (_half_width + 0.85):
+			if wrong_side:
+				target_speed = minf(target_speed, 0.0 if b_long < (_half_length + 2.4) else cruise_speed_mps * 0.45)
+			else:
+				target_speed = minf(target_speed, 0.0 if b_long < (_half_length + 2.8) else cruise_speed_mps * 0.35)
+
+	var desired_vel := desired_dir * target_speed
+	var current_horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var accel_rate := (3.0 if is_heavy_vehicle() else 6.5) if target_speed > current_horiz_speed else (6.5 if is_heavy_vehicle() else 11.0)
+	var next_horiz := Vector3(velocity.x, 0.0, velocity.z).move_toward(desired_vel, accel_rate * delta)
+
+	velocity.x = next_horiz.x
+	velocity.z = next_horiz.z
+	if absf(target_wp.y - prev_wp.y) > 0.02:
+		var t_seg := clampf(along / maxf(seg_len, 0.1), 0.0, 1.0)
+		var expected_y := lerpf(prev_wp.y, target_wp.y, t_seg)
+		velocity.y = clampf((expected_y - global_position.y) * 8.0, -4.0, 4.0)
+	else:
+		velocity.y = 0.0
+
+	if next_horiz.length_squared() > 0.08 and desired_dir.length_squared() > 0.01:
 		var look_target := global_position + desired_dir
 		look_at(Vector3(look_target.x, global_position.y, look_target.z), Vector3.UP)
+
 	move_and_slide()
+	_check_lateral_wall_collisions(seg_right)
+
+	# Wheel spin & brake light response
+	var horiz_spd := Vector2(velocity.x, velocity.z).length()
+	if not _wheel_nodes.is_empty() and horiz_spd > 0.05:
+		var spin_d := (horiz_spd / 0.30) * delta
+		for wn: Node3D in _wheel_nodes:
+			wn.rotate_x(-spin_d)
+	var is_braking := (target_speed < current_horiz_speed - 0.8) or (target_speed < 0.25)
+	for tm: StandardMaterial3D in _tail_mats:
+		tm.emission_energy_multiplier = 4.2 if is_braking else 1.1
+
+
+func _resolve_path_segment() -> Dictionary:
+	var target := waypoints[current_wp_idx]
+	var prev_wp := waypoints[_prev_wp_idx]
+	var flat_pos := Vector3(global_position.x, 0.0, global_position.z)
+	var prev_flat := Vector3(prev_wp.x, 0.0, prev_wp.z)
+	var target_flat := Vector3(target.x, 0.0, target.z)
+	var seg_vec := target_flat - prev_flat
+	var seg_len := seg_vec.length()
+	var seg_fwd := seg_vec / seg_len if seg_len > 0.05 else (target_flat - flat_pos).normalized()
+	if seg_fwd.length_squared() < 0.001:
+		return {"valid": false}
+
+	var along := (flat_pos - prev_flat).dot(seg_fwd) if seg_len > 0.05 else 0.0
+	if along >= seg_len - 1.5 or flat_pos.distance_to(target_flat) < 1.8:
+		if current_wp_idx + 1 >= waypoints.size() and not loop_path:
+			return {"valid": false}
+		_prev_wp_idx = current_wp_idx
+		current_wp_idx = (current_wp_idx + 1) % waypoints.size()
+		target = waypoints[current_wp_idx]
+		prev_wp = waypoints[_prev_wp_idx]
+		prev_flat = Vector3(prev_wp.x, 0.0, prev_wp.z)
+		target_flat = Vector3(target.x, 0.0, target.z)
+		seg_vec = target_flat - prev_flat
+		seg_len = seg_vec.length()
+		if seg_len < 0.05:
+			return {"valid": false}
+		seg_fwd = seg_vec / seg_len
+		along = (flat_pos - prev_flat).dot(seg_fwd)
+
+	var seg_right := seg_fwd.cross(Vector3.UP).normalized()
+	return {
+		"valid": true,
+		"fwd": seg_fwd,
+		"right": seg_right,
+		"len": seg_len,
+		"along": along,
+		"prev_wp": prev_wp,
+		"target_wp": target,
+	}
+
+
+func _update_heavy_vehicle_state(delta: float) -> void:
+	if not is_heavy_vehicle() or bike_ref == null:
+		current_blindspot_zone = ""
+		blindspot_dwell_sec = 0.0
+		return
+	current_blindspot_zone = get_blindspot_zone_for(bike_ref.global_position)
+	if current_blindspot_zone != "":
+		blindspot_dwell_sec += delta
+	else:
+		blindspot_dwell_sec = maxf(0.0, blindspot_dwell_sec - delta * 2.0)
+
+
+func _update_wrong_side_headlight(seg_fwd: Vector3) -> void:
+	if not is_two_wheeler() or vehicle_type == "parked_scooter":
+		return
+	var should_flash := false
+	if wrong_side:
+		var dist := 999.0
+		var bike_ahead := true
+		if bike_ref != null:
+			var to_bike := Vector3(bike_ref.global_position.x - global_position.x, 0.0, bike_ref.global_position.z - global_position.z)
+			dist = to_bike.length()
+			bike_ahead = to_bike.dot(seg_fwd) > -2.0
+		if dist < 55.0 and bike_ahead:
+			# Aggressive Indian wrong-side double-flash pattern
+			var phase := fmod(_flash_time, 0.72)
+			should_flash = (phase < 0.12) or (phase >= 0.22 and phase < 0.34)
+		elif dist < 95.0:
+			should_flash = fmod(_flash_time, 1.4) < 0.14
+
+	is_flashing_headlight = should_flash
+	if _headlight_mat != null:
+		_headlight_mat.emission_energy_multiplier = 6.5 if should_flash else 0.0
+	if _headlight_omni != null:
+		_headlight_omni.light_energy = 2.6 if should_flash else 0.0
+	for lamp in _model_headlights:
+		if is_instance_valid(lamp):
+			lamp.visible = should_flash
+
+
+func _get_peer_agents() -> Array:
+	if _director != null and _director.has_method("get_active_agents"):
+		return _director.get_active_agents()
+	var tree := get_tree()
+	if tree != null:
+		return tree.get_nodes_in_group("traffic_vehicle")
+	return []
+
+
+func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictionary:
+	var leader_cap := cruise_speed_mps
+	var has_tailgater := false
+	var oncoming_avoid := 0.0
+	var closest_leader_gap := 999.0
+	var closest_leader_speed := cruise_speed_mps
+
+	var peers := _get_peer_agents()
+	for node in peers:
+		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+			continue
+		var other := node as TrafficAgent
+		var rel := Vector3(other.global_position.x - global_position.x, 0.0, other.global_position.z - global_position.z)
+		if rel.length_squared() > 2025.0:
+			continue
+
+		var long_d := rel.dot(seg_fwd)
+		var lat_d := rel.dot(seg_right)
+		var comb_w := _half_width + other.get_half_width()
+		var comb_l := _half_length + other.get_half_length()
+		var dir_dot := other.get_forward_dir().dot(seg_fwd)
+		var other_speed := Vector2(other.velocity.x, other.velocity.z).length()
+
+		# Rear tailgater check prevents sudden brake-check pile-ups
+		if long_d < 0.0 and long_d > -(comb_l + 6.5) and absf(lat_d) < comb_w + 0.45:
+			has_tailgater = true
+
+		# Same-direction vehicle ahead in our lane corridor
+		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.38:
+			var gap := long_d - comb_l
+			var my_speed := Vector2(velocity.x, velocity.z).length()
+			var safe_gap := 2.2 + my_speed * 0.65
+			if gap < closest_leader_gap:
+				closest_leader_gap = gap
+				closest_leader_speed = other_speed
+			if gap < safe_gap:
+				var factor := clampf((gap - 1.4) / maxf(safe_gap - 1.4, 0.5), 0.0, 1.0)
+				leader_cap = minf(leader_cap, other_speed * factor)
+
+		# Opposite-direction approaching vehicle in close lateral overlap
+		elif dir_dot < -0.45 and long_d > 0.0 and long_d < comb_l + 24.0:
+			if absf(lat_d) < comb_w + 0.35:
+				var avoid_dir := -1.0 if lat_d >= 0.0 else 1.0
+				oncoming_avoid = avoid_dir * 0.65
+				if long_d < comb_l + 5.5:
+					leader_cap = minf(leader_cap, cruise_speed_mps * 0.55)
+
+	# Initiate smooth AI overtaking only when overtaking corridor is verified clear
+	if closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
+		if cruise_speed_mps > closest_leader_speed + 1.8 and not is_heavy_vehicle() and vehicle_type != "e_rickshaw" and not wrong_side:
+			var sides: Array[float] = [-1.0, 1.0]
+			for candidate_side in sides:
+				var candidate_off := candidate_side * minf(1.05, max_lateral_offset)
+				if _is_overtake_corridor_clear(candidate_off, seg_fwd, seg_right, 22.0):
+					_overtake_target_offset = candidate_off
+					_overtake_timer = 3.0
+					break
+
+	return {
+		"leader_cap": leader_cap,
+		"has_tailgater": has_tailgater,
+		"oncoming_avoid": oncoming_avoid,
+	}
+
+
+func _is_overtake_corridor_clear(candidate_off: float, seg_fwd: Vector3, seg_right: Vector3, forward_range: float) -> bool:
+	if _blocked_side != 0 and signf(candidate_off) == float(_blocked_side):
+		return false
+	var shift := candidate_off - lateral_offset
+
+	if bike_ref != null:
+		var to_bike := Vector3(bike_ref.global_position.x - global_position.x, 0.0, bike_ref.global_position.z - global_position.z)
+		var b_long := to_bike.dot(seg_fwd)
+		var b_lat := to_bike.dot(seg_right) - shift
+		if b_long > -(_half_length + 4.0) and b_long < forward_range and absf(b_lat) < (_half_width + 0.95):
+			return false
+
+	for node in _get_peer_agents():
+		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+			continue
+		var other := node as TrafficAgent
+		var rel := Vector3(other.global_position.x - global_position.x, 0.0, other.global_position.z - global_position.z)
+		var long_d := rel.dot(seg_fwd)
+		var lat_d := rel.dot(seg_right) - shift
+		var comb_w := _half_width + other.get_half_width() + 0.45
+		var comb_l := _half_length + other.get_half_length()
+		var dir_dot := other.get_forward_dir().dot(seg_fwd)
+		var check_ahead := forward_range + (14.0 if dir_dot < -0.45 else 0.0)
+		if long_d > -(comb_l + 3.0) and long_d < (comb_l + check_ahead) and absf(lat_d) < comb_w:
+			return false
+	return true
+
+
+func _clamp_safe_lateral_offset(desired_offset: float, seg_fwd: Vector3, seg_right: Vector3) -> float:
+	var clamped := clampf(desired_offset, -max_lateral_offset, max_lateral_offset)
+	if _blocked_side != 0 and signf(clamped) == float(_blocked_side):
+		clamped = 0.0
+
+	var steps: Array[float] = [1.0, 0.5, 0.0]
+	for s in steps:
+		var cand := clamped * s
+		if _is_lateral_position_clear(cand, seg_fwd, seg_right):
+			return cand
+	return 0.0
+
+
+func _is_lateral_position_clear(cand_offset: float, seg_fwd: Vector3, seg_right: Vector3) -> bool:
+	var shift := cand_offset - lateral_offset
+	if bike_ref != null:
+		var to_bike := Vector3(bike_ref.global_position.x - global_position.x, 0.0, bike_ref.global_position.z - global_position.z)
+		var b_long := to_bike.dot(seg_fwd)
+		var b_lat := to_bike.dot(seg_right) - shift
+		if absf(b_long) < (_half_length + 2.2) and absf(b_lat) < (_half_width + 0.65):
+			return false
+
+	for node in _get_peer_agents():
+		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+			continue
+		var other := node as TrafficAgent
+		var rel := Vector3(other.global_position.x - global_position.x, 0.0, other.global_position.z - global_position.z)
+		var long_d := rel.dot(seg_fwd)
+		var lat_d := rel.dot(seg_right) - shift
+		var comb_w := _half_width + other.get_half_width() + 0.35
+		var comb_l := _half_length + other.get_half_length() + 1.8
+		if absf(long_d) < comb_l and absf(lat_d) < comb_w:
+			return false
+	return true
+
+
+func _check_lateral_wall_collisions(seg_right: Vector3) -> void:
+	for i in range(get_slide_collision_count()):
+		var col := get_slide_collision(i)
+		var n := col.get_normal()
+		var side_dot := n.dot(seg_right)
+		if absf(side_dot) > 0.45:
+			# Normal points away from obstacle; if normal points left (-seg_right), right side (+1) is blocked
+			_blocked_side = 1 if side_dot < 0.0 else -1
+			_blocked_side_timer = 0.70
+			break

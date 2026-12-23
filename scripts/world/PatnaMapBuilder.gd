@@ -1,0 +1,1432 @@
+class_name PatnaMapBuilder
+extends RefCounted
+
+## Builds the real-scale (~1.0 km x 0.56 km) interconnected Patna Kadamkuan /
+## Daldali Road 3D environment from PatnaRoadGraph:
+## - Single flat invisible terrain collision plane (smooth tire grip, zero snagging)
+## - Clean vertically separated road hierarchy (zero Z-fighting):
+##     terrain base (-0.08m) < gravel/sidewalk (-0.035m) < asphalt (0.00m)
+##     < junction hubs (+0.008m) < lane stripes (+0.026m)
+## - Dense MultiMesh-batched 2-4 story brick/concrete urban canyon with awnings,
+##   shutters, rooftop water tanks, and blind-corner intersection sightline gaps
+## - Satellite-accurate green parks (Subhash Park, Samaddar Park, Shahi Qabrastan,
+##   Gandhi Maidan Lawn, JP Golambar roundabout island) with layered trees
+## - Authentic Daldali street clutter: speed breakers, potholes, vegetable thelas,
+##   parked scooters, overhead cables, festive banners & Indian street-name boards
+
+const TEXTURE_ASPHALT := "res://assets/textures/asphalt_road.png"
+const TEXTURE_ASPHALT_NRM := "res://assets/textures/pbr/asphalt_normal.png"
+const TEXTURE_DUST := "res://assets/textures/gali_cobble_dust.png"
+const TEXTURE_CONCRETE := "res://assets/textures/pbr/concrete_clean.png"
+const TEXTURE_CONCRETE_NRM := "res://assets/textures/pbr/concrete_normal.png"
+const TEXTURE_FACADE_SHOP := "res://assets/textures/pbr/facade_patna_shop.png"
+const TEXTURE_FACADE_SHOP_NRM := "res://assets/textures/pbr/facade_patna_shop_normal.png"
+const TEXTURE_SHUTTER := "res://assets/textures/pbr/shutter_corrugated.png"
+const TEXTURE_SHUTTER_NRM := "res://assets/textures/pbr/shutter_normal.png"
+const TEXTURE_MEDIAN_BY := "res://assets/textures/pbr/median_by_stripe.png"
+const TEXTURE_GRASS := "res://assets/textures/pbr/grass_mottled.png"
+const TEXTURE_GRASS_NRM := "res://assets/textures/pbr/grass_normal.png"
+const TEXTURE_SAND_NRM := "res://assets/textures/pbr/sand_normal.png"
+const TEXTURE_FOLIAGE := "res://assets/textures/pbr/foliage_leaf.png"
+const TEXTURE_FOLIAGE_NRM := "res://assets/textures/pbr/foliage_normal.png"
+
+const WORLD_MIN_X := -520.0
+const WORLD_MAX_X := 490.0
+const WORLD_MIN_Z := -320.0
+const WORLD_MAX_Z := 310.0
+
+const PALETTE_FACADES: Array[Color] = [
+	# Verified from Oct 2025 Patna Street View (Daldali, Janak Kishore, Thakurbari, Kadamkuan)
+	Color(0.84, 0.81, 0.75), # off-white weathered cream plaster
+	Color(0.74, 0.60, 0.44), # dusty ochre
+	Color(0.68, 0.40, 0.31), # exposed Patna terracotta red brick
+	Color(0.64, 0.64, 0.63), # raw weathered concrete gray
+	Color(0.66, 0.76, 0.70), # pale Patna mint green
+	Color(0.78, 0.61, 0.62), # muted dusty pink
+	Color(0.78, 0.72, 0.58), # pale sandstone
+]
+
+const PALETTE_AWNINGS: Array[Color] = [
+	Color(0.90, 0.72, 0.14), # yellow plastic tarp awning (Daldali Rd)
+	Color(0.14, 0.38, 0.66), # blue tarp stall awning (Janak Kishore Rd)
+	Color(0.76, 0.22, 0.18), # shop red
+	Color(0.18, 0.52, 0.30), # market green
+	Color(0.46, 0.48, 0.52), # corrugated tin gray
+]
+
+const PALETTE_FASCIAS: Array[Color] = [
+	Color(0.10, 0.20, 0.48), # dark blue commercial fascia (Thakurbari Rd)
+	Color(0.76, 0.14, 0.14), # red Muthoot/post-office style fascia (Kadamkuan)
+	Color(0.90, 0.68, 0.10), # yellow/amber kirana & coaching board
+	Color(0.88, 0.90, 0.92), # white medical/clinic signboard (Janak Kishore)
+	Color(0.14, 0.46, 0.28), # green pharmacy / Amul fascia
+]
+
+
+static func build(
+	parent: Node3D,
+	origin: Vector3,
+	load_model_cb: Callable,
+	bike: MotorcycleBody,
+	traffic_dir: TrafficDirector,
+	is_free_roam: bool = false
+) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "PatnaDaldaliWorld" if not is_free_roam else "DaldaliGaliBranch"
+	root.position = origin
+	parent.add_child(root)
+
+	var mats := _create_materials()
+	var edge_segments := _precompute_edge_segments()
+
+	# 1. Unified invisible physics ground plane at Y=0.0 + visual dusty city base at Y=-0.08
+	_build_base_terrain(root, mats)
+
+	# 2. Road surfaces, sidewalks/dust shoulders, roundabouts, dead-end turnarounds & lane markings
+	_build_roads_and_junctions(root, mats, edge_segments)
+	if is_free_roam:
+		# Internal west entry road connecting CityArterial bridge (local X=-520, Z=+100) into Exhibition Rd (ex_mid X=-432, Z=+92)
+		var entry_st := SurfaceTool.new()
+		entry_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_add_quad_xz(entry_st, Vector2(-520.0, 100.0), Vector2(-432.0, 92.0), Vector2(0.0, 1.0), 6.5, 0.004, 0.2, 0.16)
+		_commit_surface_mesh(root, "PatnaWestEntryRoad", entry_st, mats["asphalt"], false)
+
+	# 3. Satellite-exact parks, Gandhi Maidan green belt & JP Golambar island
+	_build_parks_and_greenery(root, mats, edge_segments)
+
+	# 4. Dense MultiMesh urban canyon (2-4 story Patna buildings + awnings + shutters + water tanks)
+	_build_urban_canyon(root, mats, edge_segments)
+
+	# 5. Perimeter boundary walls keeping rider cleanly inside the ~1km city
+	_build_perimeter_walls(root, mats, is_free_roam)
+
+	# 6. Hero close-up props along Daldali Rd, Janak Kishore Rd, Chudi Gali, Kadamkuan & Pirmohani
+	_build_street_details(root, load_model_cb, mats, edge_segments)
+
+	# 7. Crisp green/white Indian street-name boards at major chaurahas & junctions
+	_build_landmark_signboards(root, mats)
+
+	# 8. Initial graph-driven traffic & blind-corner gali hazards
+	var graph_traffic := _populate_graph_traffic_and_hazards(root, load_model_cb, bike, traffic_dir)
+
+	# 9. Dense living city assets: chai stalls, plastic chairs, sitting cows, bunting festoons,
+	#    coaching flex boards, streetlights, realistic neem/peepal/palm trees & bird flock
+	_populate_living_patna_props(root, load_model_cb, edge_segments)
+
+	# 10. GTA-style live proximity population streaming (34 vehicles + 30 animated walkers)
+	var life_dir := CityLifeDirector.new()
+	life_dir.name = "PatnaCityLifeDirector"
+	root.add_child(life_dir)
+	life_dir.setup(root, "patna", origin, bike, traffic_dir, load_model_cb, WorldBuilder.get_density_scale())
+	if WorldBuilder.time_of_day == "dusk":
+		life_dir.set_dusk_mode(true)
+
+	var spawn := PatnaRoadGraph.get_spawn_transform(origin, "daldali_park", "daldali_kabiraj")
+	var checkpoints: Array[Vector3] = []
+	var turn_zones: Array[Dictionary] = []
+	if not is_free_roam:
+		# Multi-turn Patna exploration loop for standalone DaldaliGali / L08 / L09
+		var cp_nodes := ["daldali_janak", "janak_mid", "rajendra_janak", "kadamkuan_chauraha", "daldali_loha", "pirmohani_chowk"]
+		for nid: String in cp_nodes:
+			var np := PatnaRoadGraph.get_node_pos(nid)
+			checkpoints.append(origin + Vector3(np.x, 0.4, np.y))
+		turn_zones.append({"pos": origin + Vector3(PatnaRoadGraph.get_node_pos("daldali_janak").x, 0.4, PatnaRoadGraph.get_node_pos("daldali_janak").y), "dir": "left", "checked": false})
+		turn_zones.append({"pos": origin + Vector3(PatnaRoadGraph.get_node_pos("rajendra_janak").x, 0.4, PatnaRoadGraph.get_node_pos("rajendra_janak").y), "dir": "right", "checked": false})
+
+	return {
+		"spawn": spawn,
+		"checkpoints": checkpoints,
+		"turn_zones": turn_zones,
+		"graph_traffic": graph_traffic,
+	}
+
+
+static func _precompute_edge_segments() -> Array[Dictionary]:
+	var segs: Array[Dictionary] = []
+	for e: Dictionary in PatnaRoadGraph.EDGES:
+		var a := PatnaRoadGraph.get_node_pos(str(e["from"]))
+		var b := PatnaRoadGraph.get_node_pos(str(e["to"]))
+		var ab := b - a
+		var length := ab.length()
+		if length < 1.0:
+			continue
+		var dir := ab / length
+		var right := Vector2(-dir.y, dir.x)
+		segs.append({
+			"from": str(e["from"]),
+			"to": str(e["to"]),
+			"name": str(e["name"]),
+			"width": float(e["width"]),
+			"tier": str(e["tier"]),
+			"divided": bool(e.get("divided", false)),
+			"has_shops": bool(e.get("has_shops", false)),
+			"dead_end": bool(e.get("dead_end", false)),
+			"a": a,
+			"b": b,
+			"dir": dir,
+			"right": right,
+			"len": length,
+			"mid": (a + b) * 0.5,
+		})
+	return segs
+
+
+static func _create_materials() -> Dictionary:
+	var asphalt_mat := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.76, 0.78, 0.80), 0.78, Vector3.ONE, false, 0.16)
+	var dust_mat := _pbr_mat("res://assets/textures/pbr/sand_diara.png", TEXTURE_CONCRETE_NRM, Color(0.68, 0.63, 0.54), 0.94, Vector3(0.28, 0.28, 0.28), true, 0.12)
+	var facade_mm_mat := _pbr_mat(TEXTURE_FACADE_SHOP, TEXTURE_FACADE_SHOP_NRM, Color(1.0, 1.0, 1.0), 0.86, Vector3(0.085, 0.085, 0.085), true, 0.38)
+	facade_mm_mat.vertex_color_use_as_albedo = true
+	var win_mat := _simple_mat(Color(0.10, 0.15, 0.24), 0.08)
+	win_mat.metallic = 0.80
+
+	return {
+		"asphalt": asphalt_mat,
+		"dust": dust_mat,
+		"terrain": _pbr_mat("res://assets/textures/pbr/sand_diara.png", "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0),
+		"curb": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.70, 0.67, 0.62), 0.88, Vector3(0.30, 0.30, 0.30), true, 0.22),
+		"median": _pbr_mat(TEXTURE_MEDIAN_BY, TEXTURE_CONCRETE_NRM, Color(0.92, 0.90, 0.86), 0.84, Vector3(0.42, 0.42, 0.42), true, 0.20),
+		"white_paint": _simple_mat(Color(0.95, 0.95, 0.93), 0.68),
+		"yellow_paint": _simple_mat(Color(0.96, 0.76, 0.12), 0.64),
+		"park_grass": _pbr_mat(TEXTURE_GRASS, TEXTURE_GRASS_NRM, Color(0.76, 0.88, 0.68), 0.92, Vector3(0.11, 0.11, 0.11), true, 0.26),
+		"park_wall": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.76, 0.74, 0.70), 0.88, Vector3(0.28, 0.28, 0.28), true, 0.22),
+		"park_wall_base": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.72, 0.38, 0.20), 0.90, Vector3(0.30, 0.30, 0.30), true, 0.22), # damp-stained orange lower band (Samaddar Park)
+		"median_guardrail": _simple_mat(Color(0.94, 0.74, 0.08), 0.44), # yellow tubular railing (Kadamkuan Chauraha)
+		"pole_concrete": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.62, 0.62, 0.60), 0.88, Vector3(0.35, 0.35, 0.35), true, 0.20),
+		"transformer_green": _simple_mat(Color(0.14, 0.42, 0.24), 0.52),
+		"solar_panel": _simple_mat(Color(0.10, 0.18, 0.34), 0.22),
+		"chhajja": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.68, 0.66, 0.63), 0.88, Vector3(0.32, 0.32, 0.32), true, 0.20),
+		"drain_slab": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.56, 0.54, 0.52), 0.90, Vector3(0.40, 0.40, 0.40), true, 0.20),
+		"pillar_orange": _simple_mat(Color(0.82, 0.35, 0.13), 0.76),
+		"tree_trunk": _simple_mat(Color(0.32, 0.22, 0.14), 0.92),
+		"tree_leaf_dark": _pbr_mat(TEXTURE_FOLIAGE, TEXTURE_FOLIAGE_NRM, Color(0.56, 0.76, 0.50), 0.88, Vector3(0.40, 0.40, 0.40), true, 0.30),
+		"tree_leaf_light": _pbr_mat(TEXTURE_FOLIAGE, TEXTURE_FOLIAGE_NRM, Color(0.74, 0.90, 0.62), 0.86, Vector3(0.40, 0.40, 0.40), true, 0.30),
+		"building_white": _simple_mat(Color(1.0, 1.0, 1.0), 0.84), # fallback for awnings/fascias
+		"building_facade_mm": facade_mm_mat,
+		"shutter": _pbr_mat(TEXTURE_SHUTTER, TEXTURE_SHUTTER_NRM, Color(0.52, 0.56, 0.62), 0.66, Vector3(0.30, 0.65, 0.30), true, 0.22),
+		"window_dark": win_mat,
+		"tank_blue": _simple_mat(Color(0.12, 0.36, 0.66), 0.42),
+		"wire": _simple_mat(Color(0.09, 0.09, 0.11), 0.76),
+		"sign_green": _simple_mat(Color(0.06, 0.40, 0.20), 0.46),
+		"sign_post": _simple_mat(Color(0.36, 0.39, 0.43), 0.48),
+		"banner_orange": _simple_mat(Color(0.92, 0.44, 0.12), 0.80),
+		"banner_yellow": _simple_mat(Color(0.90, 0.72, 0.12), 0.80),
+		"banner_green": _simple_mat(Color(0.16, 0.58, 0.34), 0.80),
+	}
+
+
+static func _pbr_mat(albedo_path: String, normal_path: String, tint: Color, rough: float, uv_scale: Vector3, triplanar: bool, normal_scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = tint
+	m.roughness = rough
+	if not albedo_path.is_empty() and ResourceLoader.exists(albedo_path):
+		m.albedo_texture = load(albedo_path) as Texture2D
+	if not normal_path.is_empty() and ResourceLoader.exists(normal_path):
+		m.normal_enabled = true
+		m.normal_texture = load(normal_path) as Texture2D
+		m.normal_scale = normal_scale
+	m.uv1_scale = uv_scale
+	m.uv1_triplanar = triplanar
+	if triplanar:
+		m.uv1_world_triplanar = true
+		m.uv1_triplanar_sharpness = 6.0
+	return m
+
+
+static func _simple_mat(col: Color, rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	return m
+
+
+static func _build_base_terrain(parent: Node3D, mats: Dictionary) -> void:
+	var w: float = WORLD_MAX_X - WORLD_MIN_X
+	var d: float = WORLD_MAX_Z - WORLD_MIN_Z
+	var cx: float = (WORLD_MIN_X + WORLD_MAX_X) * 0.5
+	var cz: float = (WORLD_MIN_Z + WORLD_MAX_Z) * 0.5
+
+	# Invisible continuous physics ground plane with exact top at Y = 0.0
+	var sb := StaticBody3D.new()
+	sb.name = "PatnaGroundCollider"
+	sb.position = Vector3(cx, -0.5, cz)
+	sb.collision_layer = 1
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(w, 1.0, d)
+	col.shape = box
+	sb.add_child(col)
+	parent.add_child(sb)
+
+	# Visual dusty urban ground base strictly below roads (Y = -0.08m)
+	var mi := MeshInstance3D.new()
+	mi.name = "PatnaTerrainVisual"
+	mi.position = Vector3(cx, -0.08, cz)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(w, d)
+	pm.material = mats["terrain"]
+	mi.mesh = pm
+	parent.add_child(mi)
+
+
+static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: Array[Dictionary]) -> void:
+	var st_dust := SurfaceTool.new()
+	st_dust.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_road := SurfaceTool.new()
+	st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_hub := SurfaceTool.new()
+	st_hub.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_white := SurfaceTool.new()
+	st_white.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_yellow := SurfaceTool.new()
+	st_yellow.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Compute each node's max connected road width so junction hubs cover every incoming street cleanly
+	var node_max_w: Dictionary = {}
+	for nid: String in PatnaRoadGraph.NODES.keys():
+		node_max_w[nid] = 4.0
+	for s: Dictionary in segs:
+		var w: float = float(s["width"])
+		node_max_w[s["from"]] = maxf(float(node_max_w[s["from"]]), w)
+		node_max_w[s["to"]] = maxf(float(node_max_w[s["to"]]), w)
+
+	# 1. Edge ribbons (dust apron at -0.035m, asphalt at 0.000m, painted stripes at +0.026m)
+	var median_transforms: Array[Transform3D] = []
+	for s: Dictionary in segs:
+		var a: Vector2 = s["a"]
+		var b: Vector2 = s["b"]
+		var right: Vector2 = s["right"]
+		var dir: Vector2 = s["dir"]
+		var w: float = float(s["width"])
+		var hw: float = w * 0.5
+		var seg_len: float = float(s["len"])
+		var is_divided: bool = bool(s["divided"])
+		var tier: String = str(s["tier"])
+		var from_rb: bool = str(PatnaRoadGraph.NODES[s["from"]].get("kind", "")) == "roundabout"
+		var to_rb: bool = str(PatnaRoadGraph.NODES[s["to"]].get("kind", "")) == "roundabout"
+		var m_start: float = float(PatnaRoadGraph.NODES[s["from"]].get("radius", 20.0)) if from_rb else 2.5
+		var m_end: float = float(PatnaRoadGraph.NODES[s["to"]].get("radius", 20.0)) if to_rb else 2.5
+
+		# Dust / concrete drain apron outside carriageway (-0.035m)
+		var apron_hw: float = hw + (1.8 if tier == PatnaRoadGraph.TIER_ARTERIAL else 1.1)
+		_add_quad_xz(st_dust, a, b, right, apron_hw, -0.035, 0.25, 0.25)
+
+		# Asphalt carriageway (0.000m)
+		_add_quad_xz(st_road, a, b, right, hw, 0.000, 0.20, 0.16)
+
+		# Lane markings (+0.026m — 2.6cm clear of asphalt, zero Z-fighting!)
+		var edge_inset: float = hw - 0.24
+		if tier == PatnaRoadGraph.TIER_ARTERIAL or tier == PatnaRoadGraph.TIER_MARKET:
+			if seg_len > m_start + m_end + 1.0:
+				# Edge lines (solid white on outer shoulders, trimmed cleanly outside roundabouts)
+				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, edge_inset, 0.14, 0.026)
+				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, -edge_inset, 0.14, 0.026)
+
+			if is_divided:
+				if seg_len > m_start + m_end + 1.0:
+					# Solid yellow median edge stripes + concrete divider with U-turn gap!
+					_add_line_strip_xz(st_yellow, a + dir * m_start, b - dir * m_end, right, 0.55, 0.14, 0.026)
+					_add_line_strip_xz(st_yellow, a + dir * m_start, b - dir * m_end, right, -0.55, 0.14, 0.026)
+				var d_start: float = maxf(m_start + 2.0, 9.0)
+				var d_end: float = maxf(m_end + 2.0, 9.0)
+				if seg_len > d_start + d_end + 8.0:
+					var div_len: float = seg_len - d_start - d_end
+					var mid2: Vector2 = a + dir * (d_start + div_len * 0.5)
+					var yaw: float = atan2(dir.x, dir.y)
+					var basis := Basis(Vector3.UP, yaw)
+					var sc := Basis.from_scale(Vector3(0.75, 0.62, div_len))
+					median_transforms.append(Transform3D(basis * sc, Vector3(mid2.x, 0.31, mid2.y)))
+			else:
+				# Center dashed white line on two-way market roads
+				var d_pos: float = m_start + 2.0
+				while d_pos + 3.2 < seg_len - m_end - 2.0:
+					_add_line_strip_xz(st_white, a + dir * d_pos, a + dir * (d_pos + 3.0), right, 0.0, 0.14, 0.026)
+					d_pos += 7.5
+		else:
+			# Subtle yellow dashed guide on Daldali Rd / wider galis
+			if w >= 4.4 and seg_len > 14.0:
+				var gp: float = 5.0
+				while gp + 2.5 < seg_len - 5.0:
+					_add_line_strip_xz(st_yellow, a + dir * gp, a + dir * (gp + 2.2), right, 0.0, 0.10, 0.026)
+					gp += 9.5
+
+	# 2. Junction hubs, chaurahas, JP Golambar roundabout, and palta-gali turnaround pads (+0.008m)
+	for nid: String in PatnaRoadGraph.NODES.keys():
+		var nd: Dictionary = PatnaRoadGraph.NODES[nid]
+		var np: Vector2 = nd["pos"]
+		var kind: String = str(nd.get("kind", "t_junc"))
+		var base_r: float = float(node_max_w[nid]) * 0.62
+		if kind == "roundabout":
+			var r_out: float = float(nd.get("radius", 22.0))
+			_add_disc_xz(st_dust, np, r_out + 2.2, -0.032, 28)
+			_add_disc_xz(st_hub, np, r_out, 0.008, 28)
+			_add_ring_xz(st_white, np, r_out - 0.6, r_out - 0.35, 0.026, 28)
+			_add_ring_xz(st_yellow, np, 10.6, 10.85, 0.026, 24)
+			# Lush central green island for JP Golambar
+			_build_roundabout_island(parent, mats, np, 10.2)
+		elif kind == "dead_end":
+			# Authentic palta-gali hammerhead / U-turn apron (>= 5.6m radius)
+			_add_disc_xz(st_dust, np, maxf(base_r + 3.8, 6.8), -0.034, 16)
+			_add_disc_xz(st_hub, np, maxf(base_r + 2.6, 5.6), 0.008, 16)
+		else:
+			_add_disc_xz(st_dust, np, base_r + 1.4, -0.034, 14)
+			_add_disc_xz(st_hub, np, base_r, 0.008, 14)
+
+	_commit_surface_mesh(parent, "PatnaDustAprons", st_dust, mats["dust"], false)
+	_commit_surface_mesh(parent, "PatnaRoadAsphalt", st_road, mats["asphalt"], false)
+	_commit_surface_mesh(parent, "PatnaJunctionHubs", st_hub, mats["asphalt"], false)
+	_commit_surface_mesh(parent, "PatnaWhiteMarkings", st_white, mats["white_paint"], false)
+	_commit_surface_mesh(parent, "PatnaYellowMarkings", st_yellow, mats["yellow_paint"], false)
+
+	# Concrete medians with yellow tubular guardrails (Kadamkuan Chauraha / Rajendra Path / Exhibition Rd)
+	if not median_transforms.is_empty():
+		var med_mesh := BoxMesh.new()
+		med_mesh.size = Vector3.ONE
+		med_mesh.material = mats["median"]
+		_add_multimesh(parent, "PatnaArterialMediansMM", med_mesh, median_transforms, false)
+
+		var rail_xforms: Array[Transform3D] = []
+		var stripe_xforms: Array[Transform3D] = []
+		for mt: Transform3D in median_transforms:
+			var sb := StaticBody3D.new()
+			sb.collision_layer = 1
+			sb.add_to_group("world_obstacle")
+			sb.position = mt.origin
+			var m_w := mt.basis.x.length()
+			var m_h := mt.basis.y.length()
+			var m_l := mt.basis.z.length()
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(m_w, m_h, m_l)
+			var col := CollisionShape3D.new()
+			col.shape = bx
+			sb.rotation.y = atan2(mt.basis.z.x, mt.basis.z.z)
+			sb.add_child(col)
+			parent.add_child(sb)
+
+			# Yellow pedestrian tubular top rail on medians
+			var yaw_m := atan2(mt.basis.z.x, mt.basis.z.z)
+			rail_xforms.append(Transform3D(Basis(Vector3.UP, yaw_m) * Basis.from_scale(Vector3(0.10, 0.10, m_l)), Vector3(mt.origin.x, 0.98, mt.origin.z)))
+			# Black-yellow median hazard band near both ends
+			stripe_xforms.append(Transform3D(Basis(Vector3.UP, yaw_m) * Basis.from_scale(Vector3(m_w + 0.04, 0.24, 1.4)), Vector3(mt.origin.x, 0.36, mt.origin.z) + mt.basis.z.normalized() * (m_l * 0.5 - 0.7)))
+			stripe_xforms.append(Transform3D(Basis(Vector3.UP, yaw_m) * Basis.from_scale(Vector3(m_w + 0.04, 0.24, 1.4)), Vector3(mt.origin.x, 0.36, mt.origin.z) - mt.basis.z.normalized() * (m_l * 0.5 - 0.7)))
+
+		var rail_m := BoxMesh.new(); rail_m.size = Vector3.ONE; rail_m.material = mats["median_guardrail"]
+		_add_multimesh(parent, "PatnaMedianGuardrailsMM", rail_m, rail_xforms, false)
+		var st_m := BoxMesh.new(); st_m.size = Vector3.ONE; st_m.material = mats["yellow_paint"]
+		_add_multimesh(parent, "PatnaMedianStripesMM", st_m, stripe_xforms, false)
+
+
+static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: Vector2, radius: float) -> void:
+	var curb := MeshInstance3D.new()
+	curb.position = Vector3(center.x, 0.25, center.y)
+	var cc := CylinderMesh.new()
+	cc.top_radius = radius
+	cc.bottom_radius = radius + 0.3
+	cc.height = 0.50
+	cc.radial_segments = 24
+	cc.material = mats["curb"]
+	curb.mesh = cc
+	parent.add_child(curb)
+
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.add_to_group("world_obstacle")
+	sb.position = Vector3(center.x, 0.35, center.y)
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = radius
+	sh.height = 0.70
+	cs.shape = sh
+	sb.add_child(cs)
+	parent.add_child(sb)
+
+	var lawn := MeshInstance3D.new()
+	lawn.position = Vector3(center.x, 0.52, center.y)
+	var lc := CylinderMesh.new()
+	lc.top_radius = radius - 0.5
+	lc.bottom_radius = radius - 0.5
+	lc.height = 0.08
+	lc.radial_segments = 24
+	lc.material = mats["park_grass"]
+	lawn.mesh = lc
+	parent.add_child(lawn)
+
+	# Central monument pillar + ring of leafy trees
+	var pillar := MeshInstance3D.new()
+	pillar.position = Vector3(center.x, 2.8, center.y)
+	var pm := CylinderMesh.new()
+	pm.top_radius = 1.2
+	pm.bottom_radius = 2.0
+	pm.height = 4.6
+	pm.material = mats["park_wall"]
+	pillar.mesh = pm
+	parent.add_child(pillar)
+
+
+static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Array[Dictionary]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 800001 # Patna pincode seed for deterministic greenery!
+
+	var trunk_xforms: Array[Transform3D] = []
+	var canopy_dark_xforms: Array[Transform3D] = []
+	var canopy_light_xforms: Array[Transform3D] = []
+
+	for pk: Dictionary in PatnaRoadGraph.PARKS:
+		var c: Vector2 = pk["center"]
+		var sz: Vector2 = pk["size"]
+		var tree_cnt: int = int(pk["trees"])
+
+		var lawn := MeshInstance3D.new()
+		lawn.name = "Park_%s" % str(pk["name"]).replace(" ", "_")
+		lawn.position = Vector3(c.x, 0.02, c.y)
+		lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var pm := BoxMesh.new()
+		pm.size = Vector3(sz.x, 0.05, sz.y)
+		pm.material = mats["park_grass"]
+		lawn.mesh = pm
+		parent.add_child(lawn)
+
+		# Low weathered gray plaster boundary wall with orange damp-stained base (Samaddar Park / Subhash / Shahi)
+		if str(pk["name"]) != "Gandhi Maidan Lawn":
+			var wall_h := 1.05
+			for side_info: Array in [
+				[Vector3(c.x, wall_h * 0.5, c.y - sz.y * 0.5), Vector3(sz.x, wall_h, 0.45), Vector3(c.x, 0.22, c.y - sz.y * 0.5), Vector3(sz.x + 0.04, 0.44, 0.49)],
+				[Vector3(c.x, wall_h * 0.5, c.y + sz.y * 0.5), Vector3(sz.x, wall_h, 0.45), Vector3(c.x, 0.22, c.y + sz.y * 0.5), Vector3(sz.x + 0.04, 0.44, 0.49)],
+				[Vector3(c.x - sz.x * 0.5, wall_h * 0.5, c.y), Vector3(0.45, wall_h, sz.y), Vector3(c.x - sz.x * 0.5, 0.22, c.y), Vector3(0.49, 0.44, sz.y + 0.04)],
+				[Vector3(c.x + sz.x * 0.5, wall_h * 0.5, c.y), Vector3(0.45, wall_h, sz.y), Vector3(c.x + sz.x * 0.5, 0.22, c.y), Vector3(0.49, 0.44, sz.y + 0.04)],
+			]:
+				var wmi := MeshInstance3D.new()
+				wmi.position = side_info[0] as Vector3
+				var wbm := BoxMesh.new()
+				wbm.size = side_info[1] as Vector3
+				wbm.material = mats["park_wall"]
+				wmi.mesh = wbm
+				parent.add_child(wmi)
+
+				var bmi := MeshInstance3D.new()
+				bmi.position = side_info[2] as Vector3
+				var bbm := BoxMesh.new()
+				bbm.size = side_info[3] as Vector3
+				bbm.material = mats["park_wall_base"]
+				bmi.mesh = bbm
+				parent.add_child(bmi)
+
+		for _ti: int in range(tree_cnt):
+			var tx: float = c.x + rng.randf_range(-sz.x * 0.42, sz.x * 0.42)
+			var tz: float = c.y + rng.randf_range(-sz.y * 0.42, sz.y * 0.42)
+			if _min_dist_to_roads(Vector2(tx, tz), segs) < 3.6:
+				continue
+			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng)
+
+	# Roadside avenue trees along S Gandhi Maidan Rd & Exhibition Rd
+	for s: Dictionary in segs:
+		if str(s["tier"]) == PatnaRoadGraph.TIER_ARTERIAL:
+			var a: Vector2 = s["a"]
+			var dir: Vector2 = s["dir"]
+			var right: Vector2 = s["right"]
+			var hw: float = float(s["width"]) * 0.5
+			var seg_len: float = float(s["len"])
+			var step_t: float = 16.0
+			while step_t < seg_len - 12.0:
+				for side: float in [-1.0, 1.0]:
+					var p2: Vector2 = a + dir * step_t + right * (side * (hw + 3.2))
+					if _min_dist_to_roads(p2, segs) >= hw + 2.4:
+						_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, p2.x, p2.y, rng, 0.85)
+				step_t += 22.0
+
+	# Scattered neem & peepal corner trees overhanging Daldali, Janak Kishore, Gali No 3, Kadamkuan & Thakurbari
+	for tc_node: String in ["daldali_park", "daldali_janak", "janak_mid", "kadamkuan_chauraha", "gali3_mid", "thakurbari_park", "pirmohani_chowk"]:
+		var np: Vector2 = PatnaRoadGraph.get_node_pos(tc_node)
+		for _k: int in range(3):
+			var tx: float = np.x + rng.randf_range(-16.0, 16.0)
+			var tz: float = np.y + rng.randf_range(-16.0, 16.0)
+			if _min_dist_to_roads(Vector2(tx, tz), segs) >= 2.8:
+				_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 0.92)
+
+	if not trunk_xforms.is_empty():
+		var trunk_m := CylinderMesh.new()
+		trunk_m.top_radius = 0.24
+		trunk_m.bottom_radius = 0.36
+		trunk_m.height = 1.0
+		trunk_m.radial_segments = 6
+		trunk_m.material = mats["tree_trunk"]
+		_add_multimesh(parent, "PatnaTreeTrunks", trunk_m, trunk_xforms, false)
+
+	if not canopy_dark_xforms.is_empty():
+		var leaf_d := SphereMesh.new()
+		leaf_d.radius = 1.0
+		leaf_d.height = 1.65
+		leaf_d.radial_segments = 8
+		leaf_d.rings = 5
+		leaf_d.material = mats["tree_leaf_dark"]
+		_add_multimesh(parent, "PatnaTreeCanopyDark", leaf_d, canopy_dark_xforms, false)
+
+	if not canopy_light_xforms.is_empty():
+		var leaf_l := SphereMesh.new()
+		leaf_l.radius = 1.0
+		leaf_l.height = 1.55
+		leaf_l.radial_segments = 8
+		leaf_l.rings = 5
+		leaf_l.material = mats["tree_leaf_light"]
+		_add_multimesh(parent, "PatnaTreeCanopyLight", leaf_l, canopy_light_xforms, false)
+
+
+static func _append_tree(
+	trunks: Array[Transform3D],
+	darks: Array[Transform3D],
+	lights: Array[Transform3D],
+	x: float,
+	z: float,
+	rng: RandomNumberGenerator,
+	scale_mult: float = 1.0
+) -> void:
+	var th: float = rng.randf_range(3.2, 5.2) * scale_mult
+	var rad: float = rng.randf_range(2.6, 4.4) * scale_mult
+	trunks.append(Transform3D(Basis.from_scale(Vector3(1.0, th, 1.0)), Vector3(x, th * 0.5, z)))
+	darks.append(Transform3D(Basis.from_scale(Vector3(rad, rad * 0.85, rad)), Vector3(x, th + rad * 0.45, z)))
+	lights.append(Transform3D(Basis.from_scale(Vector3(rad * 0.72, rad * 0.65, rad * 0.72)), Vector3(x + rng.randf_range(-0.9, 0.9), th + rad * 0.85, z + rng.randf_range(-0.9, 0.9))))
+
+
+static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Dictionary]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 202612
+
+	var b_xforms: Array[Transform3D] = []
+	var b_colors: Array[Color] = []
+	var awn_xforms: Array[Transform3D] = []
+	var awn_colors: Array[Color] = []
+	var fascia_xforms: Array[Transform3D] = []
+	var fascia_colors: Array[Color] = []
+	var chhajja_xforms: Array[Transform3D] = []
+	var shutter_xforms: Array[Transform3D] = []
+	var tank_xforms: Array[Transform3D] = []
+	var solar_xforms: Array[Transform3D] = []
+	var win_xforms: Array[Transform3D] = []
+
+	# 1. Road-hugging urban canyon facades along every street & gali (leaving clean intersection gaps!)
+	for s: Dictionary in segs:
+		var a: Vector2 = s["a"]
+		var dir: Vector2 = s["dir"]
+		var right: Vector2 = s["right"]
+		var hw: float = float(s["width"]) * 0.5
+		var seg_len: float = float(s["len"])
+		var has_shops: bool = bool(s["has_shops"])
+		var tier: String = str(s["tier"])
+		var is_arterial: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL)
+
+		var yaw: float = atan2(dir.x, dir.y)
+		var basis_rot := Basis(Vector3.UP, yaw)
+		var step_z: float = 9.8 if is_arterial else 8.2
+		var start_margin: float = 8.5 if is_arterial else 5.8
+		var end_margin: float = 8.5 if is_arterial else 5.8
+		if bool(s["dead_end"]):
+			end_margin = 9.5
+
+		var pos_d: float = start_margin
+		while pos_d + 3.2 < seg_len - end_margin:
+			for side: float in [-1.0, 1.0]:
+				var depth: float = rng.randf_range(6.8, 10.2) if is_arterial else rng.randf_range(5.6, 8.8)
+				var b_len: float = rng.randf_range(6.0, step_z - 0.5)
+				var b_h: float = rng.randf_range(7.0, 14.5) if not is_arterial else rng.randf_range(10.0, 20.0)
+				var setback: float = 2.8 if is_arterial else 1.85
+				var center2: Vector2 = a + dir * pos_d + right * (side * (hw + setback + depth * 0.5))
+
+				if _inside_any_park(center2, maxf(depth, b_len) * 0.5):
+					continue
+				if _is_too_close_to_other_road(center2, maxf(depth, b_len) * 0.56 + 1.2, segs, s):
+					continue
+				if _near_roundabout(center2, 26.5):
+					continue
+				if center2.x < -428.0 and absf(center2.y - 96.0) < 13.0:
+					continue
+
+				var sc_b := Basis.from_scale(Vector3(depth, b_h, b_len))
+				b_xforms.append(Transform3D(basis_rot * sc_b, Vector3(center2.x, b_h * 0.5, center2.y)))
+				b_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()])
+
+				# Rooftop Sintex water tank on ~45% of Patna buildings + solar panels along Exhibition Rd
+				if rng.randf() < 0.45:
+					var tp2 := center2 + Vector2(rng.randf_range(-1.4, 1.4), rng.randf_range(-1.4, 1.4))
+					tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.68, 1.15, 0.68)), Vector3(tp2.x, b_h + 0.57, tp2.y)))
+				if is_arterial and rng.randf() < 0.35:
+					solar_xforms.append(Transform3D(basis_rot * Basis(Vector3.RIGHT, 0.25) * Basis.from_scale(Vector3(2.8, 0.08, 3.6)), Vector3(center2.x, b_h + 0.45, center2.y)))
+
+				# Ground-floor shop shutter + corrugated awning + commercial fascia board facing the road
+				var face2: Vector2 = a + dir * pos_d + right * (side * (hw + setback - 0.08))
+				if has_shops and rng.randf() < 0.88:
+					var sh_sc := Basis.from_scale(Vector3(0.18, 2.55, b_len * 0.68))
+					shutter_xforms.append(Transform3D(basis_rot * sh_sc, Vector3(face2.x, 1.28, face2.y)))
+
+					var awn_off := right * (-side * 0.72)
+					var awn_p := face2 + awn_off
+					var awn_tilt := Basis(Vector3.FORWARD, side * 0.16)
+					var awn_sc := Basis.from_scale(Vector3(1.55, 0.10, b_len * 0.82))
+					awn_xforms.append(Transform3D(basis_rot * awn_tilt * awn_sc, Vector3(awn_p.x, 3.05, awn_p.y)))
+					awn_colors.append(PALETTE_AWNINGS[rng.randi() % PALETTE_AWNINGS.size()])
+
+					if rng.randf() < 0.65:
+						var fas_p := face2 + right * (-side * 0.14)
+						var fas_sc := Basis.from_scale(Vector3(0.16, 0.78, b_len * 0.76))
+						fascia_xforms.append(Transform3D(basis_rot * fas_sc, Vector3(fas_p.x, 3.62, fas_p.y)))
+						fascia_colors.append(PALETTE_FASCIAS[rng.randi() % PALETTE_FASCIAS.size()])
+
+				# Upper-floor dark window band + projecting concrete chhajja sunshades
+				var floors: int = clampi(int(b_h / 3.4) - 1, 1, 4)
+				for fl: int in range(floors):
+					var wy: float = 4.6 + float(fl) * 3.1
+					if wy + 1.1 > b_h:
+						break
+					var win_sc := Basis.from_scale(Vector3(0.14, 1.15, b_len * 0.62))
+					win_xforms.append(Transform3D(basis_rot * win_sc, Vector3(face2.x, wy, face2.y)))
+					var ch_p := face2 + right * (-side * 0.34)
+					var ch_sc := Basis.from_scale(Vector3(0.68, 0.14, b_len * 0.70))
+					chhajja_xforms.append(Transform3D(basis_rot * ch_sc, Vector3(ch_p.x, wy + 0.68, ch_p.y)))
+
+				# Solid simplified building wall collider along narrow/market streets
+				var sb := StaticBody3D.new()
+				sb.collision_layer = 1
+				sb.add_to_group("world_obstacle")
+				sb.position = Vector3(center2.x, b_h * 0.5, center2.y)
+				sb.rotation.y = yaw
+				var col := CollisionShape3D.new()
+				var bx := BoxShape3D.new()
+				bx.size = Vector3(depth, b_h, b_len)
+				col.shape = bx
+				sb.add_child(col)
+				parent.add_child(sb)
+
+			pos_d += step_z
+
+	# 2. Inner courtyard infill blocks (low-cost MultiMesh only, matching dense Patna satellite roof mosaic!)
+	for gx in range(int(WORLD_MIN_X + 35), int(WORLD_MAX_X - 30), 22):
+		for gz in range(int(WORLD_MIN_Z + 35), int(WORLD_MAX_Z - 30), 22):
+			var p2 := Vector2(float(gx) + rng.randf_range(-4.0, 4.0), float(gz) + rng.randf_range(-4.0, 4.0))
+			if _inside_any_park(p2, 9.0) or _near_roundabout(p2, 30.0):
+				continue
+			if p2.x < -428.0 and absf(p2.y - 96.0) < 15.0:
+				continue
+			if _min_dist_to_roads(p2, segs) < 12.5:
+				continue
+			var iw: float = rng.randf_range(10.0, 17.0)
+			var il: float = rng.randf_range(10.0, 17.0)
+			var ih: float = rng.randf_range(6.5, 13.5)
+			b_xforms.append(Transform3D(Basis.from_scale(Vector3(iw, ih, il)), Vector3(p2.x, ih * 0.5, p2.y)))
+			b_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()].darkened(rng.randf_range(0.0, 0.14)))
+			if rng.randf() < 0.35:
+				tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.75, 1.2, 0.75)), Vector3(p2.x + 2.0, ih + 0.6, p2.y - 1.5)))
+
+	if not b_xforms.is_empty():
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE
+		_add_colored_multimesh(parent, "PatnaBuildingsMM", bm, b_xforms, b_colors, false, mats["building_facade_mm"] as StandardMaterial3D)
+		# Flat concrete roof caps so facade window textures NEVER wrap onto horizontal roofs!
+		var roof_xforms: Array[Transform3D] = []
+		for bt: Transform3D in b_xforms:
+			var sc_x: float = bt.basis.x.length()
+			var sc_y: float = bt.basis.y.length()
+			var sc_z: float = bt.basis.z.length()
+			var flat_b := Basis(bt.basis.x.normalized() * (sc_x + 0.16), Vector3.UP * 0.28, bt.basis.z.normalized() * (sc_z + 0.16))
+			roof_xforms.append(Transform3D(flat_b, bt.origin + Vector3(0.0, sc_y * 0.5 + 0.12, 0.0)))
+		var rm := BoxMesh.new()
+		rm.size = Vector3.ONE
+		rm.material = mats["chhajja"]
+		_add_multimesh(parent, "PatnaRoofCapsMM", rm, roof_xforms, false)
+
+	if not shutter_xforms.is_empty():
+		var shm := BoxMesh.new()
+		shm.size = Vector3.ONE
+		shm.material = mats["shutter"]
+		_add_multimesh(parent, "PatnaShopShuttersMM", shm, shutter_xforms, false)
+
+	if not win_xforms.is_empty():
+		var wm := BoxMesh.new()
+		wm.size = Vector3.ONE
+		wm.material = mats["window_dark"]
+		_add_multimesh(parent, "PatnaWindowsMM", wm, win_xforms, false)
+
+	if not awn_xforms.is_empty():
+		var am := BoxMesh.new()
+		am.size = Vector3.ONE
+		am.material = mats["building_white"]
+		_add_colored_multimesh(parent, "PatnaShopAwningsMM", am, awn_xforms, awn_colors, false)
+
+	if not fascia_xforms.is_empty():
+		var fm := BoxMesh.new()
+		fm.size = Vector3.ONE
+		fm.material = mats["building_white"]
+		_add_colored_multimesh(parent, "PatnaShopFasciasMM", fm, fascia_xforms, fascia_colors, false)
+
+	if not chhajja_xforms.is_empty():
+		var cm := BoxMesh.new()
+		cm.size = Vector3.ONE
+		cm.material = mats["chhajja"]
+		_add_multimesh(parent, "PatnaChhajjasMM", cm, chhajja_xforms, false)
+
+	if not solar_xforms.is_empty():
+		var sm := BoxMesh.new()
+		sm.size = Vector3.ONE
+		sm.material = mats["solar_panel"]
+		_add_multimesh(parent, "PatnaSolarPanelsMM", sm, solar_xforms, false)
+
+	if not tank_xforms.is_empty():
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.72
+		tm.bottom_radius = 0.72
+		tm.height = 1.0
+		tm.radial_segments = 8
+		tm.material = mats["tank_blue"]
+		_add_multimesh(parent, "PatnaWaterTanksMM", tm, tank_xforms, false)
+
+
+static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats: Dictionary, segs: Array[Dictionary]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 424242
+
+	var wire_xforms: Array[Transform3D] = []
+	var pole_xforms: Array[Transform3D] = []
+	var tx_xforms: Array[Transform3D] = []
+	var banner_orange: Array[Transform3D] = []
+	var banner_yellow: Array[Transform3D] = []
+	var banner_green: Array[Transform3D] = []
+
+	for s: Dictionary in segs:
+		var a: Vector2 = s["a"]
+		var dir: Vector2 = s["dir"]
+		var right: Vector2 = s["right"]
+		var w: float = float(s["width"])
+		var seg_len: float = float(s["len"])
+		var tier: String = str(s["tier"])
+		var sname: String = str(s["name"])
+		var yaw: float = atan2(dir.x, dir.y)
+		var yaw_deg: float = rad_to_deg(yaw)
+
+		# Overhead sagging electric wires, concrete utility poles & green transformer inside narrow galis
+		if tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI:
+			var wd: float = 10.0
+			var bi: int = 0
+			while wd < seg_len - 10.0:
+				var p2: Vector2 = a + dir * wd
+				var span_sc := Basis.from_scale(Vector3(w + 2.6, 0.04, 0.04))
+				wire_xforms.append(Transform3D(Basis(Vector3.UP, yaw) * span_sc, Vector3(p2.x, 5.1, p2.y)))
+				# Concrete utility pole alternating sides cleanly outside carriageway + awning setback
+				var pole_side := -1.0 if bi % 2 == 0 else 1.0
+				var pole_p := p2 + right * (pole_side * (w * 0.5 + 1.15))
+				if p2.distance_to(Vector2(2.0, -24.0)) > 10.0: # keep hero spawn sightline unobstructed
+					pole_xforms.append(Transform3D(Basis.from_scale(Vector3(0.18, 6.0, 0.18)), Vector3(pole_p.x, 3.0, pole_p.y)))
+				if sname.contains("Daldali") and bi == 1:
+					var tx_p := pole_p + right * (pole_side * 0.35)
+					tx_xforms.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(0.85, 1.05, 0.62)), Vector3(tx_p.x, 3.6, tx_p.y)))
+				if bool(s["has_shops"]) and bi % 3 == 1:
+					var bsc := Basis.from_scale(Vector3(w + 2.2, 0.42, 0.06))
+					var bt := Transform3D(Basis(Vector3.UP, yaw + rng.randf_range(-0.08, 0.08)) * bsc, Vector3(p2.x, 4.7, p2.y))
+					match bi % 3:
+						0: banner_orange.append(bt)
+						1: banner_yellow.append(bt)
+						_: banner_green.append(bt)
+				wd += 22.0
+				bi += 1
+
+		# Speed breakers on busy galis (Daldali Rd, Janak Kishore, Park Rd, Loha Singh, Thakurbari)
+		if seg_len > 36.0 and (sname.contains("Daldali") or sname.contains("Janak") or sname.contains("Park Rd") or sname.contains("Loha Singh")):
+			var bpos2: Vector2 = a + dir * (seg_len * 0.5)
+			_place_speed_breaker(parent, load_model_cb, Vector3(bpos2.x, 0.0, bpos2.y), yaw_deg, w)
+
+		# Potholes scattered on worn lanes
+		if (tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI) and seg_len > 28.0:
+			var p2: Vector2 = a + dir * rng.randf_range(12.0, seg_len - 12.0) + right * rng.randf_range(-w * 0.24, w * 0.24)
+			_place_pothole(parent, load_model_cb, Vector3(p2.x, 0.0, p2.y), rng.randf_range(0.0, 180.0))
+
+		# Roadside vegetable thelas & parked scooters (tucked strictly on edge so >=2.9m stays clear!)
+		if bool(s["has_shops"]) and seg_len > 28.0:
+			var side_t: float = -1.0 if rng.randf() < 0.5 else 1.0
+			var edge_off: float = maxf(w * 0.5 - 0.35, 1.35)
+			var tpos2: Vector2 = a + dir * (seg_len * 0.34) + right * (side_t * edge_off)
+			_place_obstacle_prop(parent, load_model_cb, "props/vegetable_thela.glb", Vector3(tpos2.x, 0.0, tpos2.y), yaw_deg, Vector3(0.92, 1.25, 1.72))
+
+			if seg_len > 42.0:
+				var spos2: Vector2 = a + dir * (seg_len * 0.72) + right * (-side_t * edge_off)
+				_place_obstacle_prop(parent, load_model_cb, "vehicles/parked_scooter.glb", Vector3(spos2.x, 0.0, spos2.y), yaw_deg + 14.0, Vector3(0.62, 1.08, 1.55))
+
+		# Dead-end painted warning barricade so riders visibly recognize palta-gali turnaround pockets
+		if bool(s["dead_end"]):
+			var ep2: Vector2 = s["b"] + dir * 5.6
+			var bar_sb := StaticBody3D.new()
+			bar_sb.collision_layer = 1
+			bar_sb.add_to_group("world_obstacle")
+			bar_sb.position = Vector3(ep2.x, 0.65, ep2.y)
+			bar_sb.rotation.y = yaw
+			var bcol := CollisionShape3D.new()
+			var bbox := BoxShape3D.new()
+			bbox.size = Vector3(6.8, 1.3, 0.6)
+			bcol.shape = bbox
+			bar_sb.add_child(bcol)
+			var bmi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = bbox.size
+			bm.material = mats["yellow_paint"]
+			bmi.mesh = bm
+			bar_sb.add_child(bmi)
+			parent.add_child(bar_sb)
+
+	if not wire_xforms.is_empty():
+		var wm := BoxMesh.new()
+		wm.size = Vector3.ONE
+		wm.material = mats["wire"]
+		_add_multimesh(parent, "PatnaGaliWiresMM", wm, wire_xforms, false)
+	if not pole_xforms.is_empty():
+		var pm := BoxMesh.new()
+		pm.size = Vector3.ONE
+		pm.material = mats["pole_concrete"]
+		_add_multimesh(parent, "PatnaUtilityPolesMM", pm, pole_xforms, false)
+	if not tx_xforms.is_empty():
+		var tm := BoxMesh.new()
+		tm.size = Vector3.ONE
+		tm.material = mats["transformer_green"]
+		_add_multimesh(parent, "PatnaTransformersMM", tm, tx_xforms, false)
+	if not banner_orange.is_empty():
+		var bo := BoxMesh.new(); bo.size = Vector3.ONE; bo.material = mats["banner_orange"]
+		_add_multimesh(parent, "PatnaBannersOrangeMM", bo, banner_orange, false)
+	if not banner_yellow.is_empty():
+		var by := BoxMesh.new(); by.size = Vector3.ONE; by.material = mats["banner_yellow"]
+		_add_multimesh(parent, "PatnaBannersYellowMM", by, banner_yellow, false)
+	if not banner_green.is_empty():
+		var bg := BoxMesh.new(); bg.size = Vector3.ONE; bg.material = mats["banner_green"]
+		_add_multimesh(parent, "PatnaBannersGreenMM", bg, banner_green, false)
+
+
+static func _build_landmark_signboards(parent: Node3D, mats: Dictionary) -> void:
+	for lb: Dictionary in PatnaRoadGraph.LANDMARK_BOARDS:
+		var np: Vector2 = PatnaRoadGraph.get_node_pos(str(lb["node"]))
+		var holder := Node3D.new()
+		holder.name = "Sign_%s" % str(lb["node"])
+		holder.position = Vector3(np.x + 3.4, 0.0, np.y - 3.4)
+
+		var post := MeshInstance3D.new()
+		post.position = Vector3(0.0, 2.2, 0.0)
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.07; pm.bottom_radius = 0.08; pm.height = 4.4
+		pm.material = mats["sign_post"]
+		post.mesh = pm
+		holder.add_child(post)
+
+		var board := MeshInstance3D.new()
+		board.position = Vector3(0.0, 4.1, 0.0)
+		var bm := BoxMesh.new()
+		bm.size = Vector3(3.4, 1.15, 0.14)
+		bm.material = mats["sign_green"]
+		board.mesh = bm
+		holder.add_child(board)
+
+		var lbl := Label3D.new()
+		lbl.text = "%s\n%s" % [str(lb["title"]), str(lb["sub"])]
+		lbl.font_size = 42
+		lbl.pixel_size = 0.008
+		lbl.modulate = Color(0.98, 0.98, 0.96)
+		lbl.position = Vector3(0.0, 4.1, 0.10)
+		lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		holder.add_child(lbl)
+
+		parent.add_child(holder)
+
+
+static func _build_perimeter_walls(parent: Node3D, mats: Dictionary, is_free_roam: bool) -> void:
+	var w: float = WORLD_MAX_X - WORLD_MIN_X
+	var d: float = WORLD_MAX_Z - WORLD_MIN_Z
+	var cx: float = (WORLD_MIN_X + WORLD_MAX_X) * 0.5
+	var cz: float = (WORLD_MIN_Z + WORLD_MAX_Z) * 0.5
+
+	for info: Array in [
+		["PatnaWallN", Vector3(cx, 1.0, WORLD_MIN_Z + 1.0), Vector3(w, 2.0, 2.0)],
+		["PatnaWallS", Vector3(cx, 1.0, WORLD_MAX_Z - 1.0), Vector3(w, 2.0, 2.0)],
+		["PatnaWallE", Vector3(WORLD_MAX_X - 1.0, 1.0, cz), Vector3(2.0, 2.0, d)],
+	]:
+		_make_wall(parent, str(info[0]), info[1] as Vector3, info[2] as Vector3, mats["park_wall"])
+
+	if not is_free_roam:
+		_make_wall(parent, "PatnaWallW", Vector3(WORLD_MIN_X + 1.0, 1.0, cz), Vector3(2.0, 2.0, d), mats["park_wall"])
+	else:
+		# Leave west opening around local Z=+100 (world Z=-240) for CityArterial connector!
+		_make_wall(parent, "PatnaWallW_N", Vector3(WORLD_MIN_X + 1.0, 1.0, -115.0), Vector3(2.0, 2.0, 410.0), mats["park_wall"])
+		_make_wall(parent, "PatnaWallW_S", Vector3(WORLD_MIN_X + 1.0, 1.0, 210.0), Vector3(2.0, 2.0, 200.0), mats["park_wall"])
+		# Also prevent buildings blocking west entry connector corridor
+		_make_wall(parent, "PatnaEntryCurbN", Vector3(-476.0, 0.35, 89.0), Vector3(88.0, 0.7, 0.5), mats["park_wall"])
+		_make_wall(parent, "PatnaEntryCurbS", Vector3(-476.0, 0.35, 103.5), Vector3(88.0, 0.7, 0.5), mats["park_wall"])
+
+
+static func _make_wall(parent: Node3D, wname: String, pos: Vector3, sz: Vector3, mat: StandardMaterial3D) -> void:
+	var sb := StaticBody3D.new()
+	sb.name = wname
+	sb.position = pos
+	sb.collision_layer = 1
+	sb.add_to_group("world_obstacle")
+	var col := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = sz
+	col.shape = bx
+	sb.add_child(col)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	bm.material = mat
+	mi.mesh = bm
+	sb.add_child(mi)
+	parent.add_child(sb)
+
+
+static func _populate_graph_traffic_and_hazards(
+	parent: Node3D,
+	load_model_cb: Callable,
+	bike: MotorcycleBody,
+	traffic_dir: TrafficDirector
+) -> Dictionary:
+	# Loop routes circulating cleanly across real Patna loops (zero straight-line boring traps!)
+	var loops: Array[Dictionary] = [
+		{
+			"model": "vehicles/e_rickshaw.glb",
+			"type": "e_rickshaw",
+			"speed": 4.8,
+			"offset": -0.9,
+			"nodes": ["daldali_park", "daldali_kabiraj", "daldali_janak", "janak_mid", "rajendra_janak", "thakurbari_kabiraj", "thakurbari_park", "park_mid"],
+		},
+		{
+			"model": "vehicles/auto_rickshaw.glb",
+			"type": "auto_rickshaw",
+			"speed": 6.4,
+			"offset": 0.9,
+			"nodes": ["daldali_janak", "daldali_loha", "daldali_pahli", "pirmohani_chowk", "rajendra_s", "kadamkuan_chauraha", "rajendra_janak", "janak_mid"],
+		},
+		{
+			"model": "vehicles/e_rickshaw.glb",
+			"type": "e_rickshaw",
+			"speed": 4.6,
+			"offset": 0.8,
+			"nodes": ["daldali_pahli", "lane2_s", "gali1_s", "gali3_mid", "lane2_n", "daldali_janak", "daldali_loha"],
+		},
+		{
+			"model": "vehicles/indian_car.glb",
+			"type": "indian_car",
+			"speed": 9.2,
+			"offset": 2.4,
+			"nodes": ["ex_north", "sgm_1", "sgm_2", "sgm_3", "egm_north", "egm_bakarganj", "bak_thakurbari", "thakurbari_park", "thakurbari_kabiraj", "rajendra_janak", "kadamkuan_chauraha", "rajendra_s", "pirmohani_chowk", "shahi_s", "ex_mid", "ex_kabari", "ex_ambedkar", "ex_north"],
+		},
+		{
+			"model": "vehicles/indian_bus.glb",
+			"type": "indian_bus",
+			"speed": 8.0,
+			"offset": -2.8,
+			"nodes": ["ex_north", "ex_ambedkar", "ex_kabari", "ex_mid", "shahi_s", "pirmohani_chowk", "rajendra_s", "kadamkuan_chauraha", "congress_s", "congress_rk", "dariyapur_mid", "bak_east", "bak_rajendra_ne", "bak_thakurbari", "bak_bajaja", "egm_bakarganj", "egm_north", "sgm_3", "sgm_2", "sgm_1"],
+		},
+		{
+			"model": "vehicles/auto_rickshaw.glb",
+			"type": "auto_rickshaw",
+			"speed": 5.8,
+			"offset": -1.2,
+			"nodes": ["rajendra_janak", "chudi_gali_n", "congress_rk", "dariyapur_mid", "bak_east", "bak_rajendra_ne", "rajendra_mid_ne"],
+		},
+		{
+			"model": "vehicles/indian_car.glb",
+			"type": "indian_car",
+			"speed": 7.4,
+			"offset": 1.6,
+			"nodes": ["kadamkuan_chauraha", "congress_s", "khaderan_mid", "rajendra_janak", "thakurbari_kabiraj", "thakurbari_park", "bak_thakurbari", "bak_rajendra_ne", "rajendra_mid_ne", "rajendra_janak"],
+		},
+	]
+
+	var spawned_agents: Array[TrafficAgent] = []
+	for lp: Dictionary in loops:
+		var wps: Array[Vector3] = []
+		var node_ids: Array = lp["nodes"]
+		var lat_off: float = float(lp["offset"])
+		for i: int in range(node_ids.size()):
+			var cur_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[i]))
+			var nxt_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i + 1) % node_ids.size()]))
+			var d := (nxt_p - cur_p).normalized()
+			var r := Vector2(-d.y, d.x)
+			var p2 := cur_p + r * lat_off
+			wps.append(parent.position + Vector3(p2.x, 0.0, p2.y))
+		var ag := TrafficAgent.new()
+		parent.add_child(ag)
+		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike)
+		if traffic_dir != null:
+			traffic_dir.register_agent(ag)
+		spawned_agents.append(ag)
+
+	# Blind-corner pedestrians, stray cows & stray dogs at key Patna gali junctions
+	var hazard_specs: Array[Dictionary] = [
+		{"node": "daldali_kabiraj", "off": Vector2(-1.8, -4.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
+		{"node": "daldali_janak", "off": Vector2(1.9, 6.0), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.LEFT},
+		{"node": "daldali_loha", "off": Vector2(-1.8, -5.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
+		{"node": "janak_mid", "off": Vector2(0.0, -2.1), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.BACK},
+		{"node": "chudi_gali_mid", "off": Vector2(-1.5, 0.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
+		{"node": "kadamkuan_chauraha", "off": Vector2(-3.2, -2.5), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.RIGHT},
+		{"node": "pirmohani_chowk", "off": Vector2(3.0, -2.8), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.LEFT},
+		{"node": "park_mid", "off": Vector2(0.0, 2.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.FORWARD},
+		{"node": "lane2_s", "off": Vector2(-1.4, -4.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
+	]
+	for hs: Dictionary in hazard_specs:
+		var np: Vector2 = PatnaRoadGraph.get_node_pos(str(hs["node"])) + (hs["off"] as Vector2)
+		var hz := GaliHazardAI.new()
+		hz.position = parent.position + Vector3(np.x, 0.0, np.y)
+		parent.add_child(hz)
+		hz.setup_hazard(_load_scene(load_model_cb, str(hs["model"])), hs["kind"], hs["dir"] as Vector3, bike)
+		if traffic_dir != null:
+			traffic_dir.register_hazard(hz)
+
+	return {"agents": spawned_agents}
+
+
+static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable, segs: Array[Dictionary]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 556677
+
+	var chai_ps := _load_scene(load_model_cb, "props/chai_stall.glb")
+	var chair_ps := _load_scene(load_model_cb, "props/plastic_chairs_table.glb")
+	var sit_cow_ps := _load_scene(load_model_cb, "props/sitting_cow.glb")
+	var bunting_ps := _load_scene(load_model_cb, "props/bunting_festoon.glb")
+	var flex_ps := _load_scene(load_model_cb, "props/flex_board_coaching.glb")
+	var lamp_ps := _load_scene(load_model_cb, "props/street_light_modern.glb")
+	var neem_ps := _load_scene(load_model_cb, "props/neem_tree.glb")
+	var peepal_ps := _load_scene(load_model_cb, "props/peepal_tree.glb")
+	var palm_ps := _load_scene(load_model_cb, "props/palm_tree.glb")
+	var scooter_ps := _load_scene(load_model_cb, "vehicles/parked_scooter.glb")
+	var bird_ps := _load_scene(load_model_cb, "props/pigeon_bird.glb")
+
+	var chai_count := 0
+	var cow_count := 0
+	var bunting_count := 0
+	var flex_count := 0
+	var lamp_count := 0
+	var tree_count := 0
+
+	for s: Dictionary in segs:
+		var a: Vector2 = s["a"]
+		var dir: Vector2 = s["dir"]
+		var right: Vector2 = s["right"]
+		var w: float = float(s["width"])
+		var seg_len: float = float(s["len"])
+		var tier: String = str(s["tier"])
+		var yaw: float = atan2(dir.x, dir.y)
+
+		# Busy market street dressing (kept strictly on curb edges so >=2.9m lane stays clear!)
+		if bool(s["has_shops"]) and seg_len > 26.0:
+			var edge_off: float = maxf(w * 0.5 + 0.55, 2.25)
+			var side_a: float = -1.0 if rng.randf() < 0.5 else 1.0
+
+			if chai_ps != null and chai_count < 24 and rng.randf() < 0.65:
+				var cp2: Vector2 = a + dir * (seg_len * rng.randf_range(0.22, 0.44)) + right * (side_a * (edge_off + 0.55))
+				if cp2.distance_to(Vector2(2.0, -24.0)) > 9.0:
+					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5), 1.0, false)
+					chai_count += 1
+					if chair_ps != null:
+						var chp2: Vector2 = cp2 + dir * 2.1
+						_spawn_deco(parent, chair_ps, Vector3(chp2.x, 0.0, chp2.y), yaw, 0.95, false)
+
+			# Parked scooter clusters outside market shops / coaching hubs
+			if scooter_ps != null and seg_len > 36.0:
+				var sp_base: Vector2 = a + dir * (seg_len * 0.62) + right * (-side_a * maxf(w * 0.5 - 0.30, 1.55))
+				for k: int in range(2):
+					var spk := sp_base + dir * (float(k) * 1.45)
+					_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), yaw + rng.randf_range(-0.35, 0.35), 1.0, false)
+
+			# Sitting cows calmly resting beside drains
+			if sit_cow_ps != null and cow_count < 10 and rng.randf() < 0.32:
+				var cowp: Vector2 = a + dir * (seg_len * rng.randf_range(0.30, 0.75)) + right * (side_a * maxf(w * 0.5 - 0.15, 1.65))
+				if cowp.distance_to(Vector2(2.0, -24.0)) > 12.0:
+					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), yaw + rng.randf_range(-0.5, 0.5), 1.0, false)
+					cow_count += 1
+
+			# Colorful bunting festoons spanning narrow market galis
+			if bunting_ps != null and (tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI) and bunting_count < 28:
+				var bp: Vector2 = a + dir * (seg_len * 0.48)
+				var b_inst := _spawn_deco(parent, bunting_ps, Vector3(bp.x, 4.95, bp.y), yaw, clampf(w / 5.2, 0.85, 1.45), false)
+				if b_inst != null:
+					bunting_count += 1
+
+		# Coaching & commercial flex boards on main roads & chaurahas
+		if flex_ps != null and flex_count < 18 and seg_len > 34.0 and (tier == PatnaRoadGraph.TIER_ARTERIAL or bool(s["has_shops"])):
+			var fp: Vector2 = a + dir * (seg_len * 0.25) + right * ((w * 0.5 + 1.8) * (1.0 if flex_count % 2 == 0 else -1.0))
+			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5), 1.0, false)
+			flex_count += 1
+
+		# Modern warm LED streetlights lining arterials & main connectors
+		if lamp_ps != null and lamp_count < 32 and seg_len > 42.0:
+			var lp: Vector2 = a + dir * (seg_len * 0.5) + right * (w * 0.5 + 0.9)
+			_spawn_deco(parent, lamp_ps, Vector3(lp.x, 0.0, lp.y), yaw + PI, 1.0, false)
+			lamp_count += 1
+
+		# Multi-branch realistic neem / peepal / palm trees along corners & arterials
+		if tree_count < 42 and seg_len > 32.0:
+			var chosen_tree: PackedScene = neem_ps if tree_count % 3 == 0 else (peepal_ps if tree_count % 3 == 1 else palm_ps)
+			if chosen_tree != null:
+				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + 3.2) * (1.0 if tree_count % 2 == 0 else -1.0))
+				if _inside_any_park(tp, -1.0) or _min_dist_to_roads(tp, segs) > 1.8:
+					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.88, 1.22), true)
+					tree_count += 1
+
+	# Rich multi-branch neem/peepal/palm clusters inside Subhash Park, Samaddar Park & JP Golambar
+	for park_center: Vector2 in [Vector2(-102.0, -142.0), Vector2(128.0, -78.0), Vector2(-212.0, 212.0), Vector2(-460.0, -242.0)]:
+		for k: int in range(6):
+			var tp := park_center + Vector2(rng.randf_range(-16.0, 16.0), rng.randf_range(-16.0, 16.0))
+			var chosen: PackedScene = palm_ps if k % 3 == 0 else (peepal_ps if k % 2 == 0 else neem_ps)
+			if chosen != null:
+				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.95, 1.30), true)
+
+	# Circling pigeon flock high above Daldali / Subhash Park
+	if bird_ps != null:
+		var flock := Node3D.new()
+		flock.name = "PatnaBirdFlock"
+		flock.position = Vector3(-40.0, 22.0, -40.0)
+		for bi: int in range(10):
+			var ang := (float(bi) / 10.0) * TAU
+			var b := bird_ps.instantiate() as Node3D
+			b.position = Vector3(cos(ang) * rng.randf_range(14.0, 32.0), rng.randf_range(-3.0, 4.0), sin(ang) * rng.randf_range(14.0, 32.0))
+			b.rotation.y = -ang + PI * 0.5
+			b.scale = Vector3.ONE * rng.randf_range(0.9, 1.35)
+			flock.add_child(b)
+		parent.add_child(flock)
+
+
+static func _spawn_deco(parent: Node3D, ps: PackedScene, pos: Vector3, yaw: float, sc: float, cast_sh: bool) -> Node3D:
+	if ps == null:
+		return null
+	var inst := ps.instantiate() as Node3D
+	inst.position = pos
+	inst.rotation.y = yaw
+	inst.scale = Vector3.ONE * sc
+	if not cast_sh:
+		for mi in inst.find_children("*", "GeometryInstance3D", true, false):
+			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+	return inst
+
+
+static func _place_speed_breaker(parent: Node3D, load_model_cb: Callable, pos: Vector3, rot_y_deg: float, width_m: float) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees.y = rot_y_deg
+	var ps := _load_scene(load_model_cb, "props/speed_breaker.glb")
+	if ps != null:
+		var inst := ps.instantiate() as Node3D
+		inst.scale = Vector3(clampf(width_m / 4.2, 0.78, 1.35), 1.0, 1.0)
+		holder.add_child(inst)
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.add_to_group("surface_speed_breaker")
+	var col := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(width_m * 0.9, 0.12, 0.55)
+	col.shape = b
+	col.position = Vector3(0.0, 0.06, 0.0)
+	sb.add_child(col)
+	holder.add_child(sb)
+	parent.add_child(holder)
+
+
+static func _place_pothole(parent: Node3D, load_model_cb: Callable, pos: Vector3, rot_y_deg: float) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees.y = rot_y_deg
+	var ps := _load_scene(load_model_cb, "props/pothole_patch.glb")
+	if ps != null:
+		holder.add_child(ps.instantiate())
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.add_to_group("surface_pothole")
+	var col := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(1.25, 0.03, 1.25)
+	col.shape = b
+	col.position = Vector3(0.0, 0.015, 0.0)
+	sb.add_child(col)
+	holder.add_child(sb)
+	parent.add_child(holder)
+
+
+static func _place_obstacle_prop(parent: Node3D, load_model_cb: Callable, rel_path: String, pos: Vector3, rot_y_deg: float, col_size: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees.y = rot_y_deg
+	var ps := _load_scene(load_model_cb, rel_path)
+	if ps != null:
+		holder.add_child(ps.instantiate())
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.add_to_group("world_obstacle")
+	var col := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = col_size
+	col.shape = b
+	col.position = Vector3(0.0, col_size.y * 0.5, 0.0)
+	sb.add_child(col)
+	holder.add_child(sb)
+	parent.add_child(holder)
+
+
+static func _load_scene(load_model_cb: Callable, rel_path: String) -> PackedScene:
+	if load_model_cb.is_valid():
+		var loaded: Variant = load_model_cb.call(rel_path)
+		if loaded is PackedScene:
+			return loaded as PackedScene
+	var full := "res://assets/models/" + rel_path
+	if ResourceLoader.exists(full):
+		return load(full) as PackedScene
+	return null
+
+
+# --- Geometry helpers (Godot front-face winding is CLOCKWISE viewed from +Y!) ---
+
+static func _add_quad_xz(st: SurfaceTool, a: Vector2, b: Vector2, right: Vector2, half_w: float, y: float, uv_sx: float, uv_sy: float) -> void:
+	var p0 := Vector3(a.x - right.x * half_w, y, a.y - right.y * half_w)
+	var p1 := Vector3(a.x + right.x * half_w, y, a.y + right.y * half_w)
+	var p2 := Vector3(b.x + right.x * half_w, y, b.y + right.y * half_w)
+	var p3 := Vector3(b.x - right.x * half_w, y, b.y - right.y * half_w)
+	var u_len: float = half_w * 2.0 * uv_sx
+	var v_len: float = a.distance_to(b) * uv_sy
+	# In Godot right-handed coords, viewed from +Y looking down at XZ plane,
+	# CLOCKWISE winding has (p1-p0)x(p2-p0).y < 0 (front-face normal points +Y).
+	var cross_y: float = (p1 - p0).cross(p2 - p0).y
+	st.set_normal(Vector3.UP)
+	if cross_y <= 0.0:
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(u_len, 0.0)); st.add_vertex(p1)
+		st.set_uv(Vector2(u_len, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(u_len, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(0.0, v_len)); st.add_vertex(p3)
+	else:
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(u_len, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(u_len, 0.0)); st.add_vertex(p1)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(0.0, v_len)); st.add_vertex(p3)
+		st.set_uv(Vector2(u_len, v_len)); st.add_vertex(p2)
+
+
+static func _add_line_strip_xz(st: SurfaceTool, a: Vector2, b: Vector2, right: Vector2, offset_r: float, width: float, y: float) -> void:
+	if a.distance_to(b) < 0.2:
+		return
+	_add_quad_xz(st, a + right * offset_r, b + right * offset_r, right, width * 0.5, y, 1.0, 1.0)
+
+
+static func _add_disc_xz(st: SurfaceTool, center: Vector2, radius: float, y: float, segs: int) -> void:
+	st.set_normal(Vector3.UP)
+	var c3 := Vector3(center.x, y, center.y)
+	for i: int in range(segs):
+		var a0: float = (float(i) / float(segs)) * TAU
+		var a1: float = (float(i + 1) / float(segs)) * TAU
+		var p0 := Vector3(center.x + cos(a0) * radius, y, center.y + sin(a0) * radius)
+		var p1 := Vector3(center.x + cos(a1) * radius, y, center.y + sin(a1) * radius)
+		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(c3)
+		st.set_uv(Vector2(0.5 + cos(a0) * 0.5, 0.5 + sin(a0) * 0.5)); st.add_vertex(p0)
+		st.set_uv(Vector2(0.5 + cos(a1) * 0.5, 0.5 + sin(a1) * 0.5)); st.add_vertex(p1)
+
+
+static func _add_ring_xz(st: SurfaceTool, center: Vector2, r_in: float, r_out: float, y: float, segs: int) -> void:
+	st.set_normal(Vector3.UP)
+	for i: int in range(segs):
+		var a0: float = (float(i) / float(segs)) * TAU
+		var a1: float = (float(i + 1) / float(segs)) * TAU
+		var i0 := Vector3(center.x + cos(a0) * r_in, y, center.y + sin(a0) * r_in)
+		var o0 := Vector3(center.x + cos(a0) * r_out, y, center.y + sin(a0) * r_out)
+		var o1 := Vector3(center.x + cos(a1) * r_out, y, center.y + sin(a1) * r_out)
+		var i1 := Vector3(center.x + cos(a1) * r_in, y, center.y + sin(a1) * r_in)
+		st.add_vertex(i0); st.add_vertex(o0); st.add_vertex(o1)
+		st.add_vertex(i0); st.add_vertex(o1); st.add_vertex(i1)
+
+
+static func _commit_surface_mesh(parent: Node3D, mname: String, st: SurfaceTool, mat: StandardMaterial3D, cast_shadow: bool) -> void:
+	var mesh := st.commit()
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = mname
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 0.0
+	parent.add_child(mi)
+
+
+static func _add_multimesh(parent: Node3D, mm_name: String, mesh: Mesh, xforms: Array[Transform3D], cast_shadow: bool) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i: int in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.name = mm_name
+	inst.multimesh = mm
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.visibility_range_end = 0.0
+	parent.add_child(inst)
+
+
+static func _add_colored_multimesh(parent: Node3D, mm_name: String, mesh: Mesh, xforms: Array[Transform3D], colors: Array[Color], cast_shadow: bool, mat_override: StandardMaterial3D = null) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i: int in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mat := mat_override
+	if mat == null:
+		mat = StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.84
+	var inst := MultiMeshInstance3D.new()
+	inst.name = mm_name
+	inst.multimesh = mm
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.visibility_range_end = 0.0
+	parent.add_child(inst)
+
+
+# --- Spatial clearance helpers ---
+
+static func _min_dist_to_roads(p: Vector2, segs: Array[Dictionary]) -> float:
+	var best: float = 1e9
+	for s: Dictionary in segs:
+		var a: Vector2 = s["a"]
+		var b: Vector2 = s["b"]
+		var ab := b - a
+		var t: float = clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		var cp := a + ab * t
+		var d: float = p.distance_to(cp) - float(s["width"]) * 0.5
+		if d < best:
+			best = d
+	return best
+
+
+static func _is_too_close_to_other_road(p: Vector2, pad: float, segs: Array[Dictionary], own_seg: Dictionary) -> bool:
+	for s: Dictionary in segs:
+		if s == own_seg:
+			continue
+		var a: Vector2 = s["a"]
+		var b: Vector2 = s["b"]
+		var ab := b - a
+		var t: float = clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		var cp := a + ab * t
+		if p.distance_to(cp) < (float(s["width"]) * 0.5 + pad):
+			return true
+	return false
+
+
+static func _inside_any_park(p: Vector2, pad: float) -> bool:
+	for pk: Dictionary in PatnaRoadGraph.PARKS:
+		var c: Vector2 = pk["center"]
+		var hs: Vector2 = (pk["size"] as Vector2) * 0.5 + Vector2(pad, pad)
+		if absf(p.x - c.x) <= hs.x and absf(p.y - c.y) <= hs.y:
+			return true
+	return false
+
+
+static func _near_roundabout(p: Vector2, radius: float) -> bool:
+	for nid: String in ["jp_golambar", "ex_south"]:
+		var rp := PatnaRoadGraph.get_node_pos(nid)
+		if p.distance_to(rp) < radius:
+			return true
+	return false

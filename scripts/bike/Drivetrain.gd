@@ -35,10 +35,17 @@ var stall_risk: float = 0.0
 var last_stall_reason: String = ""
 var last_event: String = ""
 var last_lurch_impulse: float = 0.0
+var rev_mismatch_chirp_count: int = 0
+var last_rev_mismatch_rpm_gap: float = 0.0
+var shift_grind_count: int = 0
 
 var _prev_clutch_release: float = 1.0
 var _low_rpm_timer: float = 0.0
 var _clutch_dump_timer: float = 0.0
+var _recent_fast_release: float = 0.0
+var _downshift_mismatch_armed: bool = false
+var _last_wheel_angular_vel_rad: float = 0.0
+var _last_bike_speed_mps: float = 0.0
 
 
 func _init(p_config: BikeConfig = null) -> void:
@@ -67,9 +74,16 @@ func reset() -> void:
 	last_stall_reason = ""
 	last_event = ""
 	last_lurch_impulse = 0.0
+	rev_mismatch_chirp_count = 0
+	last_rev_mismatch_rpm_gap = 0.0
+	shift_grind_count = 0
 	_prev_clutch_release = 1.0
 	_low_rpm_timer = 0.0
 	_clutch_dump_timer = 0.0
+	_recent_fast_release = 0.0
+	_downshift_mismatch_armed = false
+	_last_wheel_angular_vel_rad = 0.0
+	_last_bike_speed_mps = 0.0
 
 
 func set_clutch_lever(pulled: float) -> void:
@@ -79,11 +93,31 @@ func set_clutch_lever(pulled: float) -> void:
 	in_biting_zone = (clutch_release > config.clutch_free_play_end and clutch_release < config.clutch_bite_end)
 
 
+func _can_shift_to(target_gear: int) -> bool:
+	if not engine_running:
+		return true
+	if clutch_lever_pulled >= config.shift_min_clutch_pulled:
+		return true
+	# Allow clutchless rev-matched gear shifts while moving if RPM matches target gear speed
+	if target_gear != 0 and _last_bike_speed_mps >= 2.0:
+		var wheel_rpm := (_last_wheel_angular_vel_rad * 60.0) / TAU
+		var target_coupled_rpm := maxf(0.0, wheel_rpm * config.get_total_ratio(target_gear))
+		if absf(engine_rpm - target_coupled_rpm) <= config.shift_rev_match_band_rpm:
+			return true
+	return false
+
+
 func shift_up() -> bool:
 	if gear_order_idx >= GEAR_ORDER.size() - 1:
 		return false
+	var next_gear: int = GEAR_ORDER[gear_order_idx + 1]
+	if not _can_shift_to(next_gear):
+		shift_grind_count += 1
+		last_event = "shift_grind_no_clutch"
+		return false
 	gear_order_idx += 1
-	current_gear = GEAR_ORDER[gear_order_idx]
+	current_gear = next_gear
+	_downshift_mismatch_armed = false
 	last_event = "shifted_to_%s" % get_gear_label()
 	if side_stand_down and current_gear != 0 and engine_running:
 		_trigger_stall("side_stand_in_gear")
@@ -93,17 +127,38 @@ func shift_up() -> bool:
 func shift_down() -> bool:
 	if gear_order_idx <= 0:
 		return false
+	var prev_gear := current_gear
+	var next_gear: int = GEAR_ORDER[gear_order_idx - 1]
+	if not _can_shift_to(next_gear):
+		shift_grind_count += 1
+		last_event = "shift_grind_no_clutch"
+		return false
 	gear_order_idx -= 1
-	current_gear = GEAR_ORDER[gear_order_idx]
+	current_gear = next_gear
 	last_event = "shifted_to_%s" % get_gear_label()
 	if side_stand_down and current_gear != 0 and engine_running:
+		_downshift_mismatch_armed = false
 		_trigger_stall("side_stand_in_gear")
+		return true
+
+	# Arm downshift rev-mismatch check when shifting into a lower driving gear (5->4, 4->3, 3->2, 2->1, or N->1 at speed)
+	if engine_running and current_gear != 0 and (prev_gear > current_gear or (prev_gear == 0 and _last_bike_speed_mps >= config.rev_mismatch_min_speed_mps)):
+		_downshift_mismatch_armed = true
+		if not in_biting_zone and clutch_engagement >= 0.75 and _last_bike_speed_mps >= config.rev_mismatch_min_speed_mps:
+			var wheel_rpm := (_last_wheel_angular_vel_rad * 60.0) / TAU
+			var next_coupled_rpm := maxf(0.0, wheel_rpm * config.get_total_ratio(current_gear))
+			var rpm_gap := next_coupled_rpm - engine_rpm
+			if rpm_gap >= config.rev_mismatch_rpm_threshold and next_coupled_rpm > config.idle_rpm + 1100.0:
+				_trigger_rev_mismatch_chirp(rpm_gap)
+	else:
+		_downshift_mismatch_armed = false
 	return true
 
 
 func shift_to_neutral() -> void:
 	gear_order_idx = 1
 	current_gear = 0
+	_downshift_mismatch_armed = false
 	last_event = "shifted_to_N"
 
 
@@ -139,6 +194,9 @@ func unfold_kick_lever(unfolded: bool) -> void:
 
 func attempt_kick_start(swipe_velocity: float, throttle: float) -> Dictionary:
 	last_lurch_impulse = 0.0
+	if engine_running:
+		last_event = "kick_ignored_running"
+		return {"started": false, "reason": "already_running"}
 	if not ignition_on:
 		last_event = "kick_fail_ignition_off"
 		return {"started": false, "reason": "ignition_off"}
@@ -159,7 +217,7 @@ func attempt_kick_start(swipe_velocity: float, throttle: float) -> Dictionary:
 	if throttle > config.flood_throttle_threshold:
 		last_event = "kick_fail_flooded"
 		return {"started": false, "reason": "flooded_throttle"}
-	if cold_engine and throttle < 0.02 and swipe_velocity < 0.72:
+	if cold_engine and throttle < config.cold_blip_min_throttle and swipe_velocity < config.cold_kick_velocity:
 		last_event = "kick_fail_cold_needs_blip"
 		return {"started": false, "reason": "cold_needs_throttle_blip"}
 
@@ -212,13 +270,20 @@ func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_m
 	last_lurch_impulse = 0.0
 	output_wheel_torque_nm = 0.0
 	throttle = clampf(throttle, 0.0, 1.0)
+	_last_wheel_angular_vel_rad = wheel_angular_vel_rad
+	_last_bike_speed_mps = bike_speed_mps
 
-	var release_rate := (clutch_release - _prev_clutch_release) / maxf(dt, 0.0001)
+	var safe_dt := maxf(dt, 0.0001)
+	var delta_release := clutch_release - _prev_clutch_release
+	var release_rate := delta_release / safe_dt
 	_prev_clutch_release = clutch_release
 
 	if not engine_running:
 		engine_rpm = move_toward(engine_rpm, 0.0, 3500.0 * dt)
 		stall_risk = 0.0
+		_recent_fast_release = 0.0
+		_clutch_dump_timer = 0.0
+		_downshift_mismatch_armed = false
 		return
 
 	if side_stand_down and current_gear != 0:
@@ -229,10 +294,15 @@ func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_m
 	var wheel_rpm := (wheel_angular_vel_rad * 60.0) / TAU
 	var coupled_rpm := maxf(0.0, wheel_rpm * total_ratio)
 
-	# Detect sudden clutch dump at low speed in gear
-	if current_gear != 0 and release_rate > 2.4 and clutch_release > 0.58 and bike_speed_mps < 2.2 and throttle < 0.35:
+	# Track rapid clutch-dump release across 1 or more frames (1st gear standstill dump)
+	if release_rate > config.clutch_dump_release_rate and delta_release > 0.0:
+		_recent_fast_release = minf(1.0, _recent_fast_release + delta_release)
+	else:
+		_recent_fast_release = maxf(0.0, _recent_fast_release - 3.5 * dt)
+
+	if current_gear == 1 and not is_braking and _recent_fast_release > 0.30 and clutch_release > 0.58 and bike_speed_mps < 2.2 and throttle < 0.35:
 		_clutch_dump_timer += dt
-		if _clutch_dump_timer >= 0.05:
+		if delta_release >= 0.45 or _clutch_dump_timer >= 0.05:
 			last_lurch_impulse = 2.4
 			_trigger_stall("clutch_dump")
 			return
@@ -242,7 +312,7 @@ func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_m
 	# Compute free-revving target RPM & combustion torque
 	var engine_torque := config.compute_engine_torque(engine_rpm, throttle)
 	var free_target_rpm := config.idle_rpm + throttle * (config.max_rpm - config.idle_rpm)
-	var idle_governor := clampf((config.idle_rpm - engine_rpm) * 0.012, 0.0, 4.5)
+	var idle_governor := clampf((config.idle_rpm - engine_rpm) * 0.018, 0.0, 5.5)
 	var net_engine_torque := engine_torque + idle_governor - config.engine_friction_nm
 
 	# Neutral or fully pulled clutch: engine revs freely
@@ -253,34 +323,72 @@ func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_m
 		stall_risk = 0.0
 		return
 
+	# Check high-speed downshift rev-mismatch when engaging clutch without slip or rev-match
+	var chirp_brake_spike := 0.0
+	if _downshift_mismatch_armed:
+		var rpm_gap := coupled_rpm - engine_rpm
+		if rpm_gap < config.rev_mismatch_rpm_threshold * 0.75:
+			# Smooth clutch slip or throttle rev-match closed the RPM gap cleanly
+			_downshift_mismatch_armed = false
+		elif not in_biting_zone and clutch_engagement >= 0.75:
+			if bike_speed_mps >= config.rev_mismatch_min_speed_mps and rpm_gap >= config.rev_mismatch_rpm_threshold and coupled_rpm > config.idle_rpm + 1100.0:
+				_trigger_rev_mismatch_chirp(rpm_gap)
+				chirp_brake_spike = -clampf(rpm_gap * 0.0028, 1.5, 6.5)
+			else:
+				_downshift_mismatch_armed = false
+
 	# Engaged or slipping in the clutch biting zone
 	var rpm_diff := engine_rpm - coupled_rpm
 	var clutch_capacity := config.max_clutch_torque_nm * clutch_engagement
-	var transferred_engine_torque := clampf(net_engine_torque + rpm_diff * 0.018 * clutch_engagement, -clutch_capacity, clutch_capacity)
+	var transferred_engine_torque := clampf(net_engine_torque + rpm_diff * 0.011 * clutch_engagement, -clutch_capacity, clutch_capacity)
 
-	# Engine braking when off-throttle above coupled idle
+	# Engine braking when off-throttle above coupled idle (or chirp spike on un-matched downshift)
 	if throttle < 0.04 and coupled_rpm > config.idle_rpm + 350.0:
-		var eng_brake := -clampf((coupled_rpm - config.idle_rpm) * 0.0045, 0.5, 11.0) * clutch_engagement
+		var eng_brake := -clampf((coupled_rpm - config.idle_rpm) * 0.0018, 0.25, 4.2) * clutch_engagement
 		transferred_engine_torque = minf(transferred_engine_torque, eng_brake)
+	if chirp_brake_spike < 0.0:
+		transferred_engine_torque = clampf(transferred_engine_torque + chirp_brake_spike, -clutch_capacity, clutch_capacity)
 
 	# High-gear low-speed load penalty (models stalling when trying to start in 2nd/3rd/4th/5th)
 	var ratio_1st := config.get_total_ratio(1)
 	var gear_difficulty := pow(ratio_1st / maxf(total_ratio, 0.5), 1.55)
-	var slope_resistance := maxf(0.0, sin(road_grade_rad)) * 18.0
+	var slope_resistance := maxf(0.0, sin(road_grade_rad)) * 20.0
+	var base_launch_drag := 1.8 if current_gear == 1 else 3.6 * gear_difficulty
 	var launch_resistance := 0.0
 	if bike_speed_mps < 2.8:
-		# Stationary inertia fights the engine heavily in high gears!
-		launch_resistance = (1.0 - clampf(bike_speed_mps / 2.8, 0.0, 1.0)) * (3.2 * gear_difficulty + slope_resistance) * clutch_engagement
+		# Stationary inertia fights the engine heavily in high gears and on uphill slopes
+		launch_resistance = (1.0 - clampf(bike_speed_mps / 2.8, 0.0, 1.0)) * (base_launch_drag + slope_resistance) * clutch_engagement
+
+	# Braking without pulling clutch resists the drivetrain when brakes hold the rear wheel
+	var brake_drag := 0.0
+	var clutch_not_pulled := (not in_biting_zone) or (clutch_engagement > 0.80 and throttle < 0.04)
+	if is_braking and clutch_not_pulled and bike_speed_mps < 2.2:
+		brake_drag = 6.5 * clutch_engagement
 
 	# Apply wheel torque (scaled by total gear ratio)
 	output_wheel_torque_nm = transferred_engine_torque * total_ratio
 
 	# Update engine RPM under drivetrain load
-	var load_drag := (launch_resistance + maxf(0.0, (engine_rpm - coupled_rpm) * 0.0075 * gear_difficulty)) * clutch_engagement
+	var slip_drag := maxf(0.0, rpm_diff) * 0.0028 * gear_difficulty * clutch_engagement
+	var load_drag := launch_resistance + slip_drag + brake_drag
 	var rpm_delta_drive := ((net_engine_torque - load_drag) / config.engine_inertia) * 9.549 * dt
-	# When heavily engaged, pull engine_rpm toward coupled_rpm
-	var lock_pull := (coupled_rpm - engine_rpm) * clampf(clutch_engagement * 12.0 * dt, 0.0, 0.85)
-	engine_rpm = clampf(engine_rpm + rpm_delta_drive * (1.0 - 0.6 * clutch_engagement) + lock_pull, 0.0, config.max_rpm)
+
+	# Clutch coupling pulls engine_rpm toward coupled_rpm:
+	# - Gentle slip in 1st-gear biting zone enables smooth idle creep & low-speed rear-brake drag
+	# - Overrun (coupled_rpm > engine_rpm) spins the engine up smoothly
+	# - High engagement or high-gear launch from stop locks tightly
+	var lock_factor: float
+	if coupled_rpm > engine_rpm:
+		lock_factor = clutch_engagement * (0.45 if in_biting_zone else 1.0)
+	elif not in_biting_zone or (is_braking and clutch_engagement > 0.80 and throttle < 0.04):
+		lock_factor = clutch_engagement
+	elif current_gear >= 2 and bike_speed_mps < 2.2:
+		lock_factor = clampf(pow(clutch_engagement, 1.4) * 0.55 * gear_difficulty * 0.5, 0.0, 1.0)
+	else:
+		lock_factor = 0.0
+
+	var lock_pull := (coupled_rpm - engine_rpm) * clampf(lock_factor * 12.0 * dt, 0.0, 0.85)
+	engine_rpm = clampf(engine_rpm + rpm_delta_drive * (1.0 - 0.6 * lock_factor) + lock_pull, 0.0, config.max_rpm)
 
 	# Evaluate stall risk and authentic stall triggers
 	stall_risk = clampf((config.stall_rpm + 280.0 - engine_rpm) / 380.0, 0.0, 1.0) if clutch_engagement > 0.25 else 0.0
@@ -301,10 +409,18 @@ func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_m
 		_low_rpm_timer = 0.0
 
 
+func _trigger_rev_mismatch_chirp(rpm_gap: float) -> void:
+	_downshift_mismatch_armed = false
+	rev_mismatch_chirp_count += 1
+	last_rev_mismatch_rpm_gap = rpm_gap
+	last_event = "rev_mismatch_chirp"
+
+
 func _trigger_stall(reason: String) -> void:
 	engine_running = false
 	engine_rpm = 0.0
 	output_wheel_torque_nm = 0.0
 	stall_risk = 1.0
+	_downshift_mismatch_armed = false
 	last_stall_reason = reason
 	last_event = "stalled:" + reason

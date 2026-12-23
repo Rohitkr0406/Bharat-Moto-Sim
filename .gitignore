@@ -1,0 +1,36 @@
+# Godot 4 editor & import cache
+.godot/
+.nomedia
+
+# Build outputs & signing credentials (NEVER commit keystores or APKs)
+build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env
+.env.*
+
+# Duplicate nested workspace folder & local tooling state
+Bike_simulator/
+.github/modernize/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+*.swp
+.vscode/
+.idea/

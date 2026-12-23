@@ -1,0 +1,7 @@
+﻿{
+    "android_sdk":  "C:\\Users\\rks93\\AppData\\Local\\Android\\Sdk",
+    "blender":  "C:\\Users\\rks93\\AppData\\Local\\Programs\\BharatMotoToolchain\\blender-5.3.1\\blender-5.3.1-windows-x64\\blender.exe",
+    "godot":  "C:\\Users\\rks93\\AppData\\Local\\Microsoft\\WinGet\\Packages\\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\\Godot_v4.8-stable_win64_console.exe",
+    "keystore":  "C:\\Users\\rks93\\Downloads\\Bike_simulator\\build\\debug.keystore",
+    "jdk17":  "C:\\Users\\rks93\\AppData\\Local\\Programs\\BharatMotoToolchain\\temurin-17\\jdk-17.0.21.1+2"
+}
