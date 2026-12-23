@@ -130,10 +130,14 @@ def _build_trim_sheet():
     # tints work cleanly!) + patchy damp rising base + moss + brick peel
     # ------------------------------------------------------------------
     h, w = 512, SZ
-    pl_c = _load_tiled("Plaster001", "Color", w, h, 4, 1)
+    pl_c_raw = _load_tiled("Plaster001", "Color", w, h, 4, 1)
+    pl_c_rot = np.rot90(_load_tiled("Plaster001", "Color", h, w, 1, 4), k=1)
+    pl_c = 0.5 * pl_c_raw + 0.5 * pl_c_rot
     pl_lum = np.mean(pl_c, axis=-1, keepdims=True)
-    pl_neu = _mix(pl_lum, pl_c, 0.25)
-    pl_n = _neutralize_normal_strength(_load_tiled("Plaster001", "NormalGL", w, h, 4, 1, is_normal=True), 0.65)
+    pl_neu = _mix(pl_lum, pl_c, 0.16)
+    pl_n_raw = _load_tiled("Plaster001", "NormalGL", w, h, 4, 1, is_normal=True)
+    pl_n_rot = np.rot90(_load_tiled("Plaster001", "NormalGL", h, w, 1, 4, is_normal=True), k=1)
+    pl_n = _neutralize_normal_strength(0.5 * pl_n_raw + 0.5 * pl_n_rot, 0.38)
     pl_r = _load_tiled("Plaster001", "Roughness", w, h, 4, 1, default_val=0.90)
     pl_ao = _load_tiled("Plaster001", "AmbientOcclusion", w, h, 4, 1, default_val=1.0)
     br_c = _load_tiled("Bricks059", "Color", w, h, 4, 1)
@@ -200,19 +204,25 @@ def _build_trim_sheet():
     # Isotropic patchy grime ONLY near top slab edge & bottom sill line.
     # ------------------------------------------------------------------
     h, w = 512, SZ
-    pp_c = _load_tiled("PaintedPlaster001", "Color", w, h, 4, 1)
+    # Cross-blend original + 90-degree rotated PaintedPlaster001 to eliminate ALL directional brush/wood grain!
+    pp_c_raw = _load_tiled("PaintedPlaster001", "Color", w, h, 4, 1)
+    pp_c_rot = np.rot90(_load_tiled("PaintedPlaster001", "Color", h, w, 1, 4), k=1)
+    pp_c = 0.5 * pp_c_raw + 0.5 * pp_c_rot
     pp_lum = np.mean(pp_c, axis=-1, keepdims=True)
-    # Keep almost pure masonry luminance so vertex tint controls building color cleanly!
-    pp_neu = _mix(pp_lum, pp_c, 0.06)
-    pp_n = _neutralize_normal_strength(_load_tiled("PaintedPlaster001", "NormalGL", w, h, 4, 1, is_normal=True), 0.55)
-    pp_r = _load_tiled("PaintedPlaster001", "Roughness", w, h, 4, 1, default_val=0.88)
+    # Pure neutral lime-stucco luminance so ochre/cream/terracotta vertex tints read as matte plaster!
+    pp_neu = _mix(pp_lum, pp_c, 0.03)
+    # Soften high-frequency vertical noise in normal map too (isotropic cross-blend)
+    pp_n_raw = _load_tiled("PaintedPlaster001", "NormalGL", w, h, 4, 1, is_normal=True)
+    pp_n_rot = np.rot90(_load_tiled("PaintedPlaster001", "NormalGL", h, w, 1, 4, is_normal=True), k=1)
+    pp_n = _neutralize_normal_strength(0.5 * pp_n_raw + 0.5 * pp_n_rot, 0.34)
+    pp_r = _load_tiled("PaintedPlaster001", "Roughness", w, h, 4, 1, default_val=0.90)
     pp_ao = _load_tiled("PaintedPlaster001", "AmbientOcclusion", w, h, 4, 1, default_val=1.0)
 
-    # Matte warm off-white plaster grain (subtle blotches, NO stripes!)
+    # Matte warm off-white stucco grain (subtle isotropic blotches, ZERO vertical streaks or brush lines!)
     blotch1 = _fbm_iso(h, w, 401)
-    c1 = np.clip(pp_neu * 1.48, 0.0, 1.0) * (0.90 + 0.14 * blotch1[..., None])
+    c1 = np.clip(pp_neu * 1.46, 0.0, 1.0) * (0.93 + 0.11 * blotch1[..., None])
     n1 = pp_n.copy()
-    r1 = np.clip(pp_r * 0.94 + 0.10, 0.76, 0.98)
+    r1 = np.clip(pp_r * 0.90 + 0.14, 0.82, 0.98)
     ao1 = pp_ao.copy()
 
     # Soft chalky peeling/repair patches (isotropic!)

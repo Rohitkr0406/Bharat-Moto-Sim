@@ -172,7 +172,10 @@ static func _precompute_edge_segments() -> Array[Dictionary]:
 
 
 static func _create_materials() -> Dictionary:
-	var asphalt_mat := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.76, 0.78, 0.80), 0.78, Vector3.ONE, false, 0.16)
+	# Warm neutral charcoal-grey Patna asphalt (kills midnight blue sky tint!)
+	var asphalt_mat := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.86, 0.82, 0.75), 0.91, Vector3.ONE, false, 0.16)
+	asphalt_mat.metallic = 0.0
+	asphalt_mat.metallic_specular = 0.24
 	var dust_mat := _pbr_mat("res://assets/textures/pbr/sand_diara.png", TEXTURE_CONCRETE_NRM, Color(0.68, 0.63, 0.54), 0.94, Vector3(0.28, 0.28, 0.28), true, 0.12)
 	var facade_mm_mat := _pbr_mat(TEXTURE_FACADE_SHOP, TEXTURE_FACADE_SHOP_NRM, Color(1.0, 1.0, 1.0), 0.86, Vector3(0.085, 0.085, 0.085), true, 0.38)
 	facade_mm_mat.vertex_color_use_as_albedo = true
