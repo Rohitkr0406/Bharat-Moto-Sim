@@ -10,8 +10,8 @@ uniform sampler2D asphalt_albedo : source_color, filter_linear_mipmap, repeat_en
 uniform sampler2D asphalt_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dust_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 asphalt_tint : source_color = vec3(0.42, 0.40, 0.37); // warm neutral charcoal-grey (NO blue tint!)
-uniform vec3 dust_tint : source_color = vec3(0.56, 0.48, 0.36);
-uniform vec3 mud_tint : source_color = vec3(0.28, 0.23, 0.17);
+uniform vec3 dust_tint : source_color = vec3(0.46, 0.42, 0.36); // muted Patna grey-taupe dust (no orange sand!)
+uniform vec3 mud_tint : source_color = vec3(0.24, 0.21, 0.17);
 uniform float uv_scale = 0.26;
 uniform float shoulder_width = 0.26; // fraction of UV.x from edge blended to dust/mud
 uniform float normal_strength = 0.32;
@@ -62,12 +62,12 @@ void fragment() {
 	// Edge dust/mud blend driven by UV.x (0 = left curb, 1 = right curb) + organic noise
 	float edge_d = min(UV.x, 1.0 - UV.x);
 	float n_edge = fbm(v_world_pos.xz * 0.28);
-	float dust_mask = smoothstep(shoulder_width + 0.08, 0.02, edge_d + (n_edge - 0.5) * 0.14);
+	float dust_mask = smoothstep(shoulder_width + 0.06, 0.02, edge_d + (n_edge - 0.5) * 0.14);
 
 	// Subtle patchy dust scattered in tire ruts + darker damp drain-side streaks
 	float n_patch = fbm(v_world_pos.xz * 0.16 + vec2(11.3, 7.1));
-	float grime_patch = smoothstep(0.56, 0.78, n_patch) * 0.28;
-	vec3 col = mix(a_col, d_col, clamp(dust_mask * 0.88 + grime_patch, 0.0, 0.92));
+	float grime_patch = smoothstep(0.56, 0.78, n_patch) * 0.24;
+	vec3 col = mix(a_col, d_col, clamp(dust_mask * 0.78 + grime_patch, 0.0, 0.85));
 
 	// Occasional damp darker mud spots near the concrete drain edge
 	float n_damp = fbm(v_world_pos.xz * 0.42 + vec2(3.7, 19.4));
