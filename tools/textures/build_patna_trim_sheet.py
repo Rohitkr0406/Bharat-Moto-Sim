@@ -158,17 +158,18 @@ def _build_trim_sheet():
     c0 = _mix(c0, np.array([0.58, 0.57, 0.54], dtype=np.float32) * (0.90 + 0.18 * blotch0[..., None]), rep_blob * 0.72)
     r0 = _mix(r0, np.full_like(r0, 0.93), rep_blob * 0.6)
 
-    # Subtle patchy peeled plaster exposing brick near lower-mid wall
+    # Subtle patchy peeled plaster exposing tiny brick specks away from pillar U=0 edge
     yy = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]  # 0=top, 1=bottom (ground)
     fbm_patch = _fbm_iso(h, w, 101)
-    patch_mask = _clamp01((fbm_patch - 0.68) * 11.0) * _clamp01((yy - 0.28) * 2.4)
-    brick_tinted = br_c * np.array([0.88, 0.64, 0.54], dtype=np.float32)
+    u_fade = np.clip(np.sin(np.linspace(0.0, 2.0 * np.pi, w, dtype=np.float32)) ** 2, 0.0, 1.0)[None, :]
+    patch_mask = _clamp01((fbm_patch - 0.78) * 9.0) * _clamp01((yy - 0.45) * 2.5) * u_fade * 0.55
+    brick_tinted = br_c * np.array([0.82, 0.58, 0.48], dtype=np.float32)
     c0 = _mix(c0, brick_tinted, patch_mask)
     n0 = _mix(n0, br_n, patch_mask)
     r0 = _mix(r0, br_r, patch_mask)
-    ao0 = _mix(ao0, br_ao * 0.80, patch_mask)
-    edge_ring = _clamp01(1.0 - np.abs(fbm_patch - 0.68) * 38.0) * _clamp01((yy - 0.28) * 2.4)
-    c0 *= (1.0 - 0.30 * edge_ring[..., None])
+    ao0 = _mix(ao0, br_ao * 0.86, patch_mask)
+    edge_ring = _clamp01(1.0 - np.abs(fbm_patch - 0.78) * 32.0) * _clamp01((yy - 0.45) * 2.5) * u_fade * 0.45
+    c0 *= (1.0 - 0.16 * edge_ring[..., None])
 
     # Gentle top lintel dampness (patchy, NOT wood-like stripes!)
     top_d = _subtle_edge_drip(h, w, 23, max_strength=0.22)
