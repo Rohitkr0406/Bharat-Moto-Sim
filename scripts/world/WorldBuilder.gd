@@ -259,120 +259,106 @@ func _make_connector_strip(parent: Node3D, size: Vector3, pos: Vector3, mat: Sta
 
 
 func _add_environment(parent: Node3D, world_name: String) -> void:
+	apply_shared_environment(parent, world_name, time_of_day, graphics_quality)
+
+
+static func apply_shared_environment(parent: Node3D, world_name: String, mood_override: String = "", quality_override: String = "") -> void:
+	var mood: String = mood_override if not mood_override.is_empty() else time_of_day
+	if mood == "daylight":
+		mood = "morning"
+	var qual: String = quality_override if not quality_override.is_empty() else graphics_quality
 	var env_node: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
 	var sky: Sky = Sky.new()
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
 	var is_md: bool = (world_name == "MarineDrive" or world_name == "IndianHighway")
-	if time_of_day == "morning":
-		sky_mat.sky_top_color = Color(0.10, 0.42, 0.88)
-		sky_mat.sky_horizon_color = Color(0.76, 0.84, 0.90)
-		sky_mat.ground_horizon_color = Color(0.50, 0.48, 0.44)
-		sky_mat.ground_bottom_color = Color(0.18, 0.18, 0.17)
-		sky_mat.sun_angle_max = 18.0
-		sky_mat.sun_curve = 0.08
-		env.fog_light_color = Color(0.74, 0.80, 0.86)
-		env.fog_density = 0.00032 if is_md else 0.0011
-		env.fog_sky_affect = 0.16
-		env.ambient_light_energy = 0.54
-		env.tonemap_exposure = 0.96
-		env.glow_intensity = 0.14
-	elif time_of_day == "dusk":
-		sky_mat.sky_top_color = Color(0.05, 0.10, 0.28)
-		sky_mat.sky_horizon_color = Color(0.92, 0.42, 0.20)
-		sky_mat.ground_horizon_color = Color(0.28, 0.16, 0.14)
-		sky_mat.ground_bottom_color = Color(0.06, 0.06, 0.09)
-		sky_mat.sun_angle_max = 26.0
-		sky_mat.sun_curve = 0.12
-		env.fog_light_color = Color(0.54, 0.28, 0.20)
-		env.fog_density = 0.00055 if is_md else 0.0018
-		env.fog_sky_affect = 0.28
-		env.ambient_light_energy = 0.26
-		env.tonemap_exposure = 0.98
-		env.glow_intensity = 0.34
-	elif world_name == "DaldaliGali":
-		# Rich golden-hour Patna sky with deep blue zenith & balanced warm horizon
-		sky_mat.sky_top_color = Color(0.08, 0.28, 0.72)
-		sky_mat.sky_horizon_color = Color(0.80, 0.65, 0.48)
-		sky_mat.ground_horizon_color = Color(0.48, 0.40, 0.32)
-		sky_mat.ground_bottom_color = Color(0.16, 0.14, 0.12)
-		sky_mat.sun_angle_max = 20.0
-		sky_mat.sun_curve = 0.10
-		env.fog_light_color = Color(0.76, 0.64, 0.50)
-		env.fog_density = 0.0014
-		env.fog_sky_affect = 0.22
-		env.ambient_light_energy = 0.44
-		env.tonemap_exposure = 0.94
-		env.glow_intensity = 0.16
-	elif is_md:
-		# Deep vivid riverfront azure sky + crisp golden horizon along Ganga
-		sky_mat.sky_top_color = Color(0.05, 0.25, 0.70)
-		sky_mat.sky_horizon_color = Color(0.74, 0.68, 0.56)
-		sky_mat.ground_horizon_color = Color(0.42, 0.40, 0.34)
-		sky_mat.ground_bottom_color = Color(0.14, 0.16, 0.14)
-		sky_mat.sun_angle_max = 18.0
-		sky_mat.sun_curve = 0.08
-		env.fog_light_color = Color(0.68, 0.65, 0.58)
-		env.fog_density = 0.00032
+	var hdri_path := "res://assets/textures/hdri/kloofendal_48d_puresky_1k.hdr"
+
+	if mood == "dusk":
+		var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color(0.06, 0.14, 0.36)
+		sky_mat.sky_horizon_color = Color(0.32, 0.34, 0.54)
+		sky_mat.ground_horizon_color = Color(0.16, 0.18, 0.26)
+		sky_mat.ground_bottom_color = Color(0.06, 0.07, 0.11)
+		sky_mat.sun_angle_max = 24.0
+		sky_mat.sun_curve = 0.14
+		sky.sky_material = sky_mat
+		env.ambient_light_color = Color(0.52, 0.64, 0.90)
+		env.ambient_light_energy = 0.50
+		env.ambient_light_sky_contribution = 0.80
+		env.fog_light_color = Color(0.26, 0.30, 0.46)
+		env.fog_density = 0.00055 if is_md else 0.0014
+		env.fog_sky_affect = 0.24
+		env.tonemap_exposure = 1.08
+		env.glow_intensity = 0.22
+	elif ResourceLoader.exists(hdri_path):
+		# Shared verified Poly Haven CC0 1K HDRI sky used by BOTH full game & preview tools!
+		var pm := PanoramaSkyMaterial.new()
+		pm.panorama = load(hdri_path) as Texture2D
+		pm.energy_multiplier = 0.60 if mood == "morning" else 0.54
+		sky.sky_material = pm
+		env.ambient_light_energy = 0.62 if mood == "morning" else 0.56
+		env.ambient_light_sky_contribution = 0.90
+		env.fog_light_color = Color(0.76, 0.80, 0.85) if mood == "morning" else Color(0.84, 0.74, 0.60)
+		env.fog_density = 0.00032 if is_md else (0.0009 if mood == "morning" else 0.0011)
 		env.fog_sky_affect = 0.18
-		env.ambient_light_energy = 0.44
-		env.tonemap_exposure = 0.94
-		env.glow_intensity = 0.16
+		env.tonemap_exposure = 0.98
+		env.glow_intensity = 0.14
 	else:
-		# Crisp sunny golden-daylight training/RTO/city atmosphere
-		sky_mat.sky_top_color = Color(0.07, 0.28, 0.74)
-		sky_mat.sky_horizon_color = Color(0.78, 0.68, 0.54)
-		sky_mat.ground_horizon_color = Color(0.46, 0.42, 0.36)
-		sky_mat.ground_bottom_color = Color(0.16, 0.15, 0.13)
-		sky_mat.sun_angle_max = 20.0
-		sky_mat.sun_curve = 0.09
-		env.fog_light_color = Color(0.72, 0.65, 0.56)
-		env.fog_density = 0.0012
-		env.fog_sky_affect = 0.20
-		env.ambient_light_energy = 0.44
-		env.tonemap_exposure = 0.94
-		env.glow_intensity = 0.16
-	sky.sky_material = sky_mat
+		var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+		sky_mat.sky_top_color = Color(0.10, 0.40, 0.84)
+		sky_mat.sky_horizon_color = Color(0.80, 0.74, 0.64)
+		sky_mat.ground_horizon_color = Color(0.48, 0.44, 0.38)
+		sky_mat.ground_bottom_color = Color(0.18, 0.17, 0.15)
+		sky.sky_material = sky_mat
+		env.ambient_light_energy = 0.58
+		env.ambient_light_sky_contribution = 0.88
+		env.fog_light_color = Color(0.78, 0.74, 0.66)
+		env.fog_density = 0.00032 if is_md else 0.0010
+		env.fog_sky_affect = 0.18
+		env.tonemap_exposure = 0.98
+		env.glow_intensity = 0.14
+
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 2.2
-	env.glow_enabled = (graphics_quality != "low")
-	env.glow_bloom = 0.045 if time_of_day == "dusk" else 0.025
-	env.glow_hdr_threshold = 1.12 if time_of_day == "dusk" else 1.38
+	env.tonemap_white = 4.0
+	env.glow_enabled = (qual != "low")
+	env.glow_bloom = 0.035 if mood == "dusk" else 0.020
+	env.glow_hdr_threshold = 1.18 if mood == "dusk" else 1.45
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.14
-	env.adjustment_saturation = 1.26
-	env.adjustment_brightness = 1.00
+	env.adjustment_contrast = 1.03
+	env.adjustment_saturation = 1.08
+	env.adjustment_brightness = 1.02
 	env.fog_enabled = true
 	env_node.environment = env
 	parent.add_child(env_node)
 
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	if time_of_day == "dusk":
-		sun.rotation_degrees = Vector3(-11.0, 58.0, 0.0)
-		sun.light_color = Color(1.0, 0.54, 0.28)
-		sun.light_energy = 1.05
-	elif time_of_day == "morning":
-		sun.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
-		sun.light_color = Color(1.0, 0.96, 0.90)
-		sun.light_energy = 1.55
-	else:
-		sun.rotation_degrees = Vector3(-36.0, 42.0, 0.0)
-		sun.light_color = Color(1.0, 0.90, 0.72)
+	if mood == "dusk":
+		sun.rotation_degrees = Vector3(-24.0, -42.0, 0.0)
+		sun.light_color = Color(0.58, 0.68, 0.94)
+		sun.light_energy = 0.48
+	elif mood == "morning":
+		sun.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
+		sun.light_color = Color(1.0, 0.97, 0.93)
 		sun.light_energy = 1.48
+	else:
+		# Soft warm golden hour oriented cleanly along Daldali canyon (zero crushed black facades!)
+		sun.rotation_degrees = Vector3(-34.0, -38.0, 0.0)
+		sun.light_color = Color(1.0, 0.91, 0.76)
+		sun.light_energy = 1.46
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.055
-	sun.shadow_normal_bias = 2.4
-	if graphics_quality == "high":
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sun.directional_shadow_max_distance = 110.0
+	sun.shadow_normal_bias = 2.2
+	if qual == "high":
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = 92.0
 	else:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 72.0
+		sun.directional_shadow_max_distance = 68.0
 	parent.add_child(sun)
 
 
@@ -514,8 +500,11 @@ func _optimize_node_recursive(node: Node, prop_cull_dist: float, small_cull_dist
 			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gi.visibility_range_end = 0.0
 		elif nname.begins_with("Patna") or pname.begins_with("Patna") or nname.begins_with("MarineDrive") or pname.begins_with("MarineDrive"):
-			# World-spanning Patna & MarineDrive road/structure MultiMeshes must never cull from a single origin
-			gi.visibility_range_end = 0.0
+			# Preserve chunked visibility_range_end when already assigned; never cull road markings/surfaces
+			if _is_road_marking_name(nname) or nname.begins_with("PatnaRoad") or nname.begins_with("PatnaJunction") or nname.begins_with("PatnaDust") or nname.begins_with("PatnaTerrain"):
+				gi.visibility_range_end = 0.0
+			elif gi.visibility_range_end <= 0.0 and not nname.contains("_C"):
+				gi.visibility_range_end = 0.0
 		elif _is_barrier_or_curb_name(pname) or _is_barrier_or_curb_name(nname):
 			gi.visibility_range_end = 0.0
 		elif nname.begins_with("Checkpoint_"):

@@ -35,60 +35,9 @@ func _walk_nodes(n: Node) -> Array[Node]:
 
 
 func _setup_env(holder: Node3D, mood: String) -> Dictionary:
-	var we := WorldEnvironment.new()
-	var env := Environment.new()
-	var sky := Sky.new()
-	if mood == "dusk":
-		var sm := ProceduralSkyMaterial.new()
-		sm.sky_top_color = Color(0.05, 0.13, 0.34)
-		sm.sky_horizon_color = Color(0.28, 0.32, 0.50)
-		sm.ground_horizon_color = Color(0.14, 0.16, 0.24)
-		sky.sky_material = sm
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_color = Color(0.50, 0.62, 0.88)
-		env.ambient_light_energy = 0.52 # readable potholes & pedestrians at dusk!
-		env.fog_enabled = true
-		env.fog_light_color = Color(0.24, 0.28, 0.44)
-		env.fog_density = 0.0014
-		env.tonemap_exposure = 1.12
-		env.glow_intensity = 0.22
-	else:
-		# Verified Poly Haven CC0 1K HDRI sky!
-		var pm := PanoramaSkyMaterial.new()
-		pm.panorama = load(HDRI_PATH) as Texture2D
-		pm.energy_multiplier = 0.56 if mood == "daylight" else 0.50
-		sky.sky_material = pm
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_energy = 0.58 if mood == "daylight" else 0.52
-		env.fog_enabled = true
-		env.fog_light_color = Color(0.76, 0.80, 0.85) if mood == "daylight" else Color(0.84, 0.74, 0.60)
-		env.fog_density = 0.0009 if mood == "daylight" else 0.0011
-		env.tonemap_exposure = 0.96
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	env.sky = sky
-	env.background_mode = Environment.BG_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	we.environment = env
-	holder.add_child(we)
-
-	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 120.0
-	if mood == "daylight":
-		sun.light_color = Color(1.0, 0.98, 0.94)
-		sun.light_energy = 1.48
-		sun.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
-	elif mood == "golden_hour":
-		sun.light_color = Color(1.0, 0.90, 0.74)
-		sun.light_energy = 1.45
-		sun.rotation_degrees = Vector3(-32.0, -38.0, 0.0)
-	else:
-		sun.light_color = Color(0.56, 0.66, 0.92)
-		sun.light_energy = 0.42
-		sun.rotation_degrees = Vector3(-24.0, -42.0, 0.0)
-	holder.add_child(sun)
-	return {"we": we, "sun": sun}
+	# Always share the EXACT same environment & lighting setup as the live game (WorldBuilder)!
+	WorldBuilder.apply_shared_environment(holder, "DaldaliGali", mood, "high")
+	return {}
 
 
 func _apply_mood_to_slice(slice_root: Node3D, mood: String) -> void:

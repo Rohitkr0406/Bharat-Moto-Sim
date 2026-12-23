@@ -14,10 +14,10 @@ const PH_DIR := "res://assets/models/polyhaven/"
 const CHAR_DIR := "res://assets/models/characters/"
 const DECAL_DIR := "res://assets/textures/decals/"
 
-# Pop-free LOD switch distances (tuned during riding video so peak PRIM stays < 350k!)
-const LOD0_END := 38.0
-const LOD1_END := 90.0
-const LOD2_END := 240.0
+# Pop-free LOD switch distances (tuned for full-game Main.tscn <500 DC & <350k tris even with mirrors ON!)
+const LOD0_END := 26.0
+const LOD1_END := 72.0
+const LOD2_END := 220.0
 
 const PLASTER_TINTS: Array[Color] = [
 	Color(0.97, 0.94, 0.86), # warm weathered cream
@@ -55,7 +55,7 @@ func _make_materials() -> void:
 	_mat_trim.ao_enabled = true
 	_mat_trim.ao_texture = orm
 	_mat_trim.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	_mat_trim.ao_light_affect = 0.55
+	_mat_trim.ao_light_affect = 0.60
 	_mat_trim.roughness_texture = orm
 	_mat_trim.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	_mat_trim.roughness = 1.0
@@ -147,6 +147,7 @@ func _get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> ArrayM
 		return _variant_cache[ck] as ArrayMesh
 	var base: Mesh = _raw_meshes[key]
 	var plaster_tint: Color = PLASTER_TINTS[tint_idx % PLASTER_TINTS.size()]
+	var u_shift: float = float(tint_idx % 3) * 0.3333 # 3 distinct plaster/pillar wear patterns, ZERO extra draw calls!
 	var out := ArrayMesh.new()
 	for si: int in range(base.get_surface_count()):
 		var mat := base.surface_get_material(si)
@@ -155,8 +156,13 @@ func _get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> ArrayM
 		if mat == _mat_trim:
 			var cols := PackedColorArray()
 			cols.resize(uvs.size())
+			var new_uvs := uvs.duplicate()
 			for i: int in range(uvs.size()):
 				cols[i] = plaster_tint if uvs[i].y < 0.498 else Color(1.0, 1.0, 1.0)
+				# Horizontally shift Band 0/1 plaster UVs cleanly inside [0, 1] so adjacent pillars never share identical wear
+				if uvs[i].y > 0.50:
+					new_uvs[i].x = fposmod(uvs[i].x + u_shift, 1.0)
+			arr[Mesh.ARRAY_TEX_UV] = new_uvs
 			arr[Mesh.ARRAY_COLOR] = cols
 		elif sign_idx >= 0:
 			var new_uvs := uvs.duplicate()
@@ -174,17 +180,34 @@ func _get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> ArrayM
 func _load_ph_mesh(prop_name: String) -> Mesh:
 	if _ph_scenes.has(prop_name):
 		return _ph_scenes[prop_name] as Mesh
-	var full := PH_DIR + prop_name + "/" + prop_name + ".gltf"
-	if not ResourceLoader.exists(full):
+	var orig_full := PH_DIR + prop_name + "/" + prop_name + ".gltf"
+	var mob_full := PH_DIR + prop_name + "/" + prop_name + "_mob.glb"
+	if not ResourceLoader.exists(orig_full):
 		return null
-	var ps := load(full) as PackedScene
+	# Grab original VRAM-compressed PBR material from the source glTF
+	var orig_mat: Material = null
+	var orig_ps := load(orig_full) as PackedScene
+	if orig_ps != null:
+		var oinst := orig_ps.instantiate()
+		for c: Node in _walk_nodes(oinst):
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
+				orig_mat = (c as MeshInstance3D).mesh.surface_get_material(0)
+				break
+		oinst.free()
+	# Load lean decimated geometry if available (cuts 126k -> 5.9k tris total!)
+	var use_path := mob_full if ResourceLoader.exists(mob_full) else orig_full
+	var ps := load(use_path) as PackedScene
 	if ps == null:
 		return null
 	var inst := ps.instantiate()
 	var found: Mesh = null
 	for c: Node in _walk_nodes(inst):
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh != null:
-			found = (c as MeshInstance3D).mesh.duplicate() as Mesh
+			var m := (c as MeshInstance3D).mesh.duplicate() as Mesh
+			if orig_mat != null:
+				for si: int in range(m.get_surface_count()):
+					m.surface_set_material(si, orig_mat)
+			found = m
 			break
 	inst.free()
 	if found != null:
@@ -227,26 +250,31 @@ func _make_road_strip(a2: Vector2, b2: Vector2, width: float, y: float) -> Array
 	return st.commit()
 
 
-func _add_mm_to_chunk(chunk: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, casts_shadow: bool, gi_static: bool = false) -> void:
+func _add_mm_to_chunk(chunk: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, casts_shadow: bool, render_layer: int = 1, rand_wear: bool = false) -> void:
 	if xforms.is_empty() or mesh == null:
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	if rand_wear:
+		mm.use_colors = true
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i: int in range(xforms.size()):
 		var xf := xforms[i]
 		xf.origin -= chunk_origin # local to MMI node origin so visibility_range measures true chunk distance!
 		mm.set_instance_transform(i, xf)
+		if rand_wear:
+			# Subtle per-building grime/sun-bleach brightness multiplier (zero extra draw calls!)
+			var w := 0.89 + float((i * 37 + int(absf(xf.origin.z) * 13.0)) % 17) * 0.01
+			mm.set_instance_color(i, Color(w, w * 0.99, w * 0.97))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = mname
 	mmi.position = chunk_origin
 	mmi.multimesh = mm
 	mmi.visibility_range_begin = vis_begin
 	mmi.visibility_range_end = vis_end
+	mmi.layers = render_layer
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if gi_static:
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	chunk.add_child(mmi)
 
 
@@ -261,11 +289,11 @@ func _run() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261223
 
-	# Hero slice segments (exact PatnaRoadGraph nodes!)
+	# Hero slice segments (exact PatnaRoadGraph nodes; 1 chunk per street segment halves MMI draw calls!)
 	var seg_defs: Array[Dictionary] = [
 		{"a_id": "daldali_park",    "b_id": "daldali_kabiraj", "w": 4.4, "chunks": 1},
-		{"a_id": "daldali_kabiraj", "b_id": "daldali_janak",   "w": 4.4, "chunks": 2},
-		{"a_id": "daldali_janak",   "b_id": "daldali_loha",    "w": 4.2, "chunks": 3},
+		{"a_id": "daldali_kabiraj", "b_id": "daldali_janak",   "w": 4.4, "chunks": 1},
+		{"a_id": "daldali_janak",   "b_id": "daldali_loha",    "w": 4.2, "chunks": 1},
 	]
 
 	var decal_textures := [
@@ -340,7 +368,6 @@ func _run() -> void:
 			rmi.mesh = _make_road_strip(ca, cb, seg_w, 0.012)
 			rmi.material_override = _mat_road
 			rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			rmi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 			chunk.add_child(rmi)
 
 			# Concrete drains along both curbs
@@ -353,7 +380,6 @@ func _run() -> void:
 				var dp := cmid + right2 * (side * (hw + 0.28))
 				dm.position = Vector3(dp.x, 0.01, dp.y)
 				dm.rotation.y = yaw_road
-				dm.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 				dm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				chunk.add_child(dm)
 
@@ -362,6 +388,7 @@ func _run() -> void:
 				var pd := d0 + rng.randf_range(5.0, maxf(c_len - 5.0, 6.0))
 				var pp := a2 + dir2 * pd + right2 * rng.randf_range(-hw * 0.55, hw * 0.55)
 				var ph := MeshInstance3D.new()
+				ph.name = "SlicePothole_%d_%d" % [chunk_idx, pi]
 				var cyl := CylinderMesh.new()
 				cyl.top_radius = rng.randf_range(0.32, 0.52)
 				cyl.bottom_radius = cyl.top_radius * 0.85
@@ -370,18 +397,21 @@ func _run() -> void:
 				cyl.material = _mat_pothole
 				ph.mesh = cyl
 				ph.position = Vector3(pp.x, 0.020, pp.y)
+				ph.layers = 2
 				ph.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				chunk.add_child(ph)
 
 			if chunk_idx == 1 or chunk_idx == 3:
 				var sbp := cmid
 				var sb_m := MeshInstance3D.new()
+				sb_m.name = "SliceSpeedBreaker_%d" % chunk_idx
 				var sb_cyl := BoxMesh.new()
 				sb_cyl.size = Vector3(seg_w - 0.15, 0.085, 0.65)
 				sb_cyl.material = _mat_yellow
 				sb_m.mesh = sb_cyl
 				sb_m.position = Vector3(sbp.x, 0.032, sbp.y)
 				sb_m.rotation.y = yaw_road
+				sb_m.layers = 2
 				chunk.add_child(sb_m)
 
 			# <= 5 live hero Decals per chunk (strictly below Vulkan Mobile's 8-decal cap!)
@@ -417,8 +447,8 @@ func _run() -> void:
 						var bp2 := a2 + dir2 * bd + right2 * (side * dist_from_center)
 						var face_yaw := atan2(-right2.x * side, -right2.y * side)
 
-						# 65% OPEN shops in daytime!
-						var is_open := (rng.randf() < 0.65)
+						# Deterministic ~66% OPEN shops in daytime (strictly in 60-70% target!)
+						var is_open := (total_buildings % 3 != 0)
 						if is_open:
 							total_open += 1
 						else:
@@ -427,7 +457,7 @@ func _run() -> void:
 						var uk := str(upper_keys[rng.randi() % upper_keys.size()])
 						var rk := str(roof_keys[rng.randi() % roof_keys.size()])
 						var ti := rng.randi() % 3
-						var si := rng.randi() % 4
+						var si := (ti + chunk_idx) % 4 # All 4 Hindi signs visible across chunks & tints, 4x fewer MMIs!
 						var floors := 2 if rng.randf() < 0.45 else (3 if rng.randf() < 0.80 else 4)
 						var up_sc := rng.randf_range(0.95, 1.06)
 						var shop_h := 3.60 if sk == "patna_shopfront_open_a" else (3.50 if sk == "patna_shopfront_open_b" else 3.40)
@@ -465,13 +495,13 @@ func _run() -> void:
 							total_occluders += 1
 
 						# Warm amber shop interior light (toggled/visible cleanly in dusk!)
-						if is_open and int(bd / b_step) % 2 == 0:
+						if is_open and int(bd / b_step) % 3 == 0:
 							var ol := OmniLight3D.new()
 							var lp2 := bp2 - right2 * (side * 0.15)
 							ol.position = Vector3(lp2.x, 2.35, lp2.y)
 							ol.light_color = Color(1.0, 0.80, 0.48)
-							ol.light_energy = 4.2
-							ol.omni_range = 12.5
+							ol.light_energy = 4.5
+							ol.omni_range = 10.5
 							ol.omni_attenuation = 1.35
 							ol.add_to_group("slice_shop_light", true)
 							dusk_lights.add_child(ol)
@@ -486,17 +516,20 @@ func _run() -> void:
 				var ti := int(parts[1])
 				var si := int(parts[2])
 				var xfs: Array[Transform3D] = mod_batches[bk]
-				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L0" % [stem, ti, si], _get_variant_mesh(stem, ti, si), xfs, chunk_origin, 0.0, LOD0_END, true, true)
-				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L1" % [stem, ti, si], _get_variant_mesh(stem + "_lod1", ti, si), xfs, chunk_origin, LOD0_END, LOD1_END, false, false)
-				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L2" % [stem, ti, si], _get_variant_mesh(stem + "_lod2", ti, si), xfs, chunk_origin, LOD1_END, LOD2_END, false, false)
+				var is_shop := (stem == "patna_shopfront_open_a") and (chunk_idx == 0)
+				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L0" % [stem, ti, si], _get_variant_mesh(stem, ti, si), xfs, chunk_origin, 0.0, LOD0_END, is_shop, 1, true)
+				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L1" % [stem, ti, si], _get_variant_mesh(stem + "_lod1", ti, si), xfs, chunk_origin, LOD0_END, LOD1_END, false, 1, true)
+				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L2" % [stem, ti, si], _get_variant_mesh(stem + "_lod2", ti, si), xfs, chunk_origin, LOD1_END, LOD2_END, false, 1, true)
 
-			# 3. Verified Poly Haven CC0 street props batched per chunk (crates, boxes, bags, chairs, barrier)
+			# 3. Verified Poly Haven CC0 street props batched per chunk (decimated mobile meshes, layer 2 = skipped by mirrors!)
+			#    11 props per segment chunk guarantees >=10 props cleanly within 30m of spawn!
 			var ph_batches: Dictionary = {}
-			for pr_i: int in range(6):
+			var n_ph: int = 11 if chunk_idx == 0 else 10
+			for pr_i: int in range(n_ph):
 				var pr_name: String = ph_names[(chunk_idx * 3 + pr_i) % ph_names.size()]
 				var side: float = -1.0 if pr_i % 2 == 0 else 1.0
-				var pd := d0 + 3.0 + float(pr_i) * maxf((c_len - 6.0) / 6.0, 2.5)
-				var pp2 := a2 + dir2 * pd + right2 * (side * (hw + 0.32))
+				var pd := d0 + 2.4 + float(pr_i) * maxf((c_len - 4.8) / float(n_ph), 2.2)
+				var pp2 := a2 + dir2 * pd + right2 * (side * (hw + 0.34))
 				var sc_f: float = float(ph_scales.get(pr_name, 0.7))
 				var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3.ONE * sc_f), Vector3(pp2.x, 0.02, pp2.y))
 				if not ph_batches.has(pr_name):
@@ -506,36 +539,38 @@ func _run() -> void:
 			for pn: String in ph_batches.keys():
 				var pm := _load_ph_mesh(pn)
 				if pm != null:
-					_add_mm_to_chunk(chunk, "PH_%s" % pn, pm, ph_batches[pn], chunk_origin, 0.0, 68.0, false, false)
+					_add_mm_to_chunk(chunk, "PH_%s" % pn, pm, ph_batches[pn], chunk_origin, 0.0, 58.0, false, 2, false)
 
-			# 4. Overhead sagging electric cables + concrete utility poles
+			# 4. Overhead sagging electric cables + concrete utility poles (merged into 2 draw calls per chunk!)
+			var wire_st := SurfaceTool.new(); wire_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var pole_st := SurfaceTool.new(); pole_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var has_wp := false
 			for side_p: float in [-1.0, 1.0]:
 				var pole_d := d0 + 8.0 if side_p < 0.0 else d0 + c_len * 0.65
 				if pole_d < d1 - 2.0:
 					var pp2 := a2 + dir2 * pole_d + right2 * (side_p * (hw + 0.45))
-					var pole := MeshInstance3D.new()
-					var cyl := CylinderMesh.new(); cyl.top_radius = 0.08; cyl.bottom_radius = 0.11; cyl.height = 6.4; cyl.radial_segments = 6; cyl.material = _mat_pole
-					pole.mesh = cyl; pole.position = Vector3(pp2.x, 3.2, pp2.y)
-					pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					chunk.add_child(pole)
-					# Cross-gali wire pair spanning over road
+					var pb := BoxMesh.new(); pb.size = Vector3(0.18, 6.4, 0.18)
+					pole_st.append_from(pb, 0, Transform3D(Basis.IDENTITY, Vector3(pp2.x, 3.2, pp2.y)))
 					for wy: float in [5.45, 5.75]:
-						var wm := MeshInstance3D.new()
-						var wb := BoxMesh.new(); wb.size = Vector3(seg_w + 1.8, 0.032, 0.032); wb.material = _mat_wire
-						wm.mesh = wb; wm.position = Vector3(pp2.x - right2.x * side_p * (hw + 0.45), wy, pp2.y - right2.y * side_p * (hw + 0.45))
-						wm.rotation.y = yaw_road
-						wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-						chunk.add_child(wm)
+						var wb := BoxMesh.new(); wb.size = Vector3(seg_w + 1.8, 0.032, 0.032)
+						wire_st.append_from(wb, 0, Transform3D(Basis(Vector3.UP, yaw_road), Vector3(pp2.x - right2.x * side_p * (hw + 0.45), wy, pp2.y - right2.y * side_p * (hw + 0.45))))
+					has_wp = true
+			if has_wp:
+				var pmi := MeshInstance3D.new(); pmi.mesh = pole_st.commit(); pmi.material_override = _mat_pole; pmi.layers = 2
+				pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; chunk.add_child(pmi)
+				var wmi := MeshInstance3D.new(); wmi.mesh = wire_st.commit(); wmi.material_override = _mat_wire; wmi.layers = 2
+				wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; chunk.add_child(wmi)
 
 			# 5. Rigged 3-4k LOD0 Indian pedestrians along each chunk (Idle / Talk / Walk!)
-			for pi: int in range(3):
+			var n_peds_c := 4
+			for pi: int in range(n_peds_c):
 				var p_scene := ped_scenes[(chunk_idx + pi) % ped_scenes.size()]
 				if p_scene == null:
 					continue
 				var ped := p_scene.instantiate() as Node3D
 				ped.name = "RiggedPed_%d_%d" % [chunk_idx, pi]
 				var side_p := -1.0 if pi % 2 == 0 else 1.0
-				var pd := d0 + 6.0 + float(pi) * 9.5
+				var pd := d0 + 6.0 + float(pi) * 11.0
 				var pp2 := a2 + dir2 * minf(pd, d1 - 3.0) + right2 * (side_p * (hw - 0.18))
 				ped.position = Vector3(pp2.x, 0.02, pp2.y)
 				ped.rotation.y = yaw_road + (0.0 if pi == 0 else (PI if side_p > 0.0 else PI * 0.5))
@@ -567,20 +602,8 @@ func _run() -> void:
 
 			chunk_idx += 1
 
-	# 7. ReflectionProbe & LightmapGI for the slice (static UV2-ready!)
-	var rprobe := ReflectionProbe.new()
-	rprobe.name = "SliceReflectionProbe"
-	rprobe.position = Vector3(-4.0, 4.5, 4.0)
-	rprobe.size = Vector3(68.0, 22.0, 225.0)
-	rprobe.update_mode = ReflectionProbe.UPDATE_ONCE
-	root_n.add_child(rprobe)
-
-	var lmgi := LightmapGI.new()
-	lmgi.name = "SliceLightmapGI"
-	lmgi.quality = LightmapGI.BAKE_QUALITY_MEDIUM
-	lmgi.bounces = 2
-	lmgi.interior = false
-	root_n.add_child(lmgi)
+	# 7. Baked texture AO in patna_trim_orm.png + HDRI sky radiance drive lighting/reflections cleanly!
+	#    (Unbaked LightmapGI and ReflectionProbe removed: ReflectionProbe allocated +250 MB atlas on Vulkan Mobile!)
 
 	_set_owner_recursive(root_n, root_n)
 	var packed := PackedScene.new()
