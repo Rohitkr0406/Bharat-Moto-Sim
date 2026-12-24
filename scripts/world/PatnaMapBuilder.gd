@@ -76,11 +76,15 @@ static func build(
 	root.position = origin
 	parent.add_child(root)
 
+	var perf_t := Time.get_ticks_usec()
 	var mats := _create_materials()
 	var edge_segments := _precompute_edge_segments()
+	perf_t = WorldBuilder.perf_mark("  daldali_materials_edges", perf_t)
 
 	# 1. Unified invisible physics ground plane at Y=0.0 + visual dusty city base at Y=-0.08
 	_build_base_terrain(root, mats)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_terrain", perf_t)
 
 	# 2. Road surfaces, sidewalks/dust shoulders, roundabouts, dead-end turnarounds & lane markings
 	_build_roads_and_junctions(root, mats, edge_segments)
@@ -91,27 +95,43 @@ static func build(
 		_add_quad_xz(entry_st, Vector2(-520.0, 100.0), Vector2(-432.0, 92.0), Vector2(0.0, 1.0), 6.5, 0.004, 0.2, 0.16)
 		_commit_surface_mesh(root, "PatnaWestEntryRoad", entry_st, mats["asphalt"], false)
 
+	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
+
 	# 3. Satellite-exact parks, Gandhi Maidan green belt & JP Golambar island
 	_build_parks_and_greenery(root, mats, edge_segments)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_parks", perf_t)
 
 	# 4. Dense MultiMesh urban canyon (2-4 story Patna buildings + awnings + shutters + water tanks)
 	_build_urban_canyon(root, mats, edge_segments)
 
+	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
+
 	# 5. Perimeter boundary walls keeping rider cleanly inside the ~1km city
 	_build_perimeter_walls(root, mats, is_free_roam)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_walls", perf_t)
 
 	# 6. Hero close-up props along Daldali Rd, Janak Kishore Rd, Chudi Gali, Kadamkuan & Pirmohani
 	_build_street_details(root, load_model_cb, mats, edge_segments)
 
+	perf_t = WorldBuilder.perf_mark("  daldali_street_props", perf_t)
+
 	# 7. Crisp green/white Indian street-name boards at major chaurahas & junctions
 	_build_landmark_signboards(root, mats)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_signboards", perf_t)
 
 	# 8. Initial graph-driven traffic & blind-corner gali hazards
 	var graph_traffic := _populate_graph_traffic_and_hazards(root, load_model_cb, bike, traffic_dir)
 
+	perf_t = WorldBuilder.perf_mark("  daldali_traffic", perf_t)
+
 	# 9. Dense living city assets: chai stalls, plastic chairs, sitting cows, bunting festoons,
 	#    coaching flex boards, streetlights, realistic neem/peepal/palm trees & bird flock
 	_populate_living_patna_props(root, load_model_cb, edge_segments)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_living_props", perf_t)
 
 	# 10. GTA-style live proximity population streaming (34 vehicles + 30 animated walkers)
 	var life_dir := CityLifeDirector.new()
@@ -120,6 +140,8 @@ static func build(
 	life_dir.setup(root, "patna", origin, bike, traffic_dir, load_model_cb, WorldBuilder.get_density_scale())
 	if WorldBuilder.time_of_day == "dusk":
 		life_dir.set_dusk_mode(true)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_city_life", perf_t)
 
 	# 11. Pre-built Phase 1 Step 1B vertical slice (daldali_park -> daldali_loha, ~209m)
 	#     with chunked MultiMesh, LOD0/1/2, occluders, splat road, <=5 decals/chunk,
@@ -147,6 +169,8 @@ static func build(
 						var mat := mmi.multimesh.mesh.surface_get_material(si)
 						if mat is StandardMaterial3D and mat.resource_name == "Mat_PatnaGlassSign":
 							(mat as StandardMaterial3D).emission_energy_multiplier = 1.35 if is_dusk else 0.08
+
+	perf_t = WorldBuilder.perf_mark("  daldali_slice_scene", perf_t)
 
 	var spawn := PatnaRoadGraph.get_spawn_transform(origin, "daldali_park", "daldali_kabiraj")
 	var checkpoints: Array[Vector3] = []

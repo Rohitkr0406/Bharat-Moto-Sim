@@ -23,6 +23,14 @@ var _model_cache: Dictionary = {}
 var _texture_cache: Dictionary = {}
 
 
+# Debug-build load timing: t = WorldBuilder.perf_mark("label", t)
+static func perf_mark(label: String, since_usec: int) -> int:
+	var now := Time.get_ticks_usec()
+	if OS.is_debug_build():
+		print("PERF %s %.1f ms" % [label, (now - since_usec) / 1000.0])
+	return now
+
+
 static func get_density_scale() -> float:
 	match graphics_quality:
 		"low": return 0.45
@@ -132,12 +140,18 @@ func build_world(
 			checkpoints = res["checkpoints"] as Array[Vector3]
 			turn_zones = res.get("turn_zones", []) as Array[Dictionary]
 		"FreeRoamWorld":
+			var perf_t := Time.get_ticks_usec()
 			var ty: Dictionary = TrainingYardBuilder.build(root, Vector3.ZERO, load_cb, lesson_mgr)
+			perf_t = perf_mark("zone_training_yard", perf_t)
 			var rto: Dictionary = RTOTrackBuilder.build(root, FREE_ROAM_RTO_ORIGIN, load_cb, lesson_mgr)
 			_add_rto_signboard(root, FREE_ROAM_RTO_ORIGIN + Vector3(-5.2, 0.0, -7.5))
+			perf_t = perf_mark("zone_rto", perf_t)
 			var city: Dictionary = CityAndHighwayBuilder.build_city(root, FREE_ROAM_CITY_ORIGIN, load_cb, bike, traffic_dir, lesson_mgr, false)
+			perf_t = perf_mark("zone_city", perf_t)
 			var gali: Dictionary = PatnaMapBuilder.build(root, FREE_ROAM_DALDALI_ORIGIN, load_cb, bike, traffic_dir, true)
+			perf_t = perf_mark("zone_daldali", perf_t)
 			var hw: Dictionary = MarineDriveBuilder.build(root, FREE_ROAM_MARINE_DRIVE_ORIGIN, load_cb, bike, traffic_dir, true)
+			perf_t = perf_mark("zone_marine_drive", perf_t)
 
 			_connect_free_roam_zones(root)
 

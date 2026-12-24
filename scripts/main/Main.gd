@@ -230,7 +230,14 @@ func _ready() -> void:
 	_refresh_menu_progress()
 
 
+var _perf_frames_left := 0
+var _perf_last_usec := 0
+
+
 func _process(_delta: float) -> void:
+	if _perf_frames_left > 0:
+		_perf_last_usec = WorldBuilder.perf_mark("frame_%d" % (11 - _perf_frames_left), _perf_last_usec)
+		_perf_frames_left -= 1
 	if _hud_preview != null and not _hud_preview.edit_mode:
 		_exit_menu_hud_preview()
 
@@ -2030,7 +2037,9 @@ func start_free_roam(zone_id: String = "CityArterial") -> void:
 
 
 func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
+	var perf_start := Time.get_ticks_usec()
 	_teardown_session()
+	var perf_t := WorldBuilder.perf_mark("teardown", perf_start)
 	_active_lesson_idx = clampi(lesson_idx, 0, LessonManager.LESSONS.size() - 1)
 	var lesson: Dictionary = LessonManager.LESSONS[_active_lesson_idx]
 	var is_free_roam := (str(lesson.get("id", "")) == "FREE_ROAM")
@@ -2096,13 +2105,16 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	if _hud.has_method("set_fps_overlay_visible"):
 		_hud.call("set_fps_overlay_visible", _fps_overlay_enabled)
 
+	perf_t = WorldBuilder.perf_mark("bike_and_hud", perf_t)
 	_traffic.bike_body = _bike
 	var built: Dictionary
 	if is_free_roam:
 		built = _builder.build_world("FreeRoamWorld", _bike, _traffic, _lessons, zone_id)
 	else:
 		built = _builder.build_world(str(lesson["world"]), _bike, _traffic, _lessons)
+	perf_t = WorldBuilder.perf_mark("build_world", perf_t)
 	_world_container.add_child(built["root"])
+	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
 	_bike.reset_bike(built["spawn"])
 
 	if is_free_roam:
@@ -2115,6 +2127,10 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 		if _hud.has_method("set_free_roam_mode"):
 			_hud.call("set_free_roam_mode", false, "")
 		_lessons.start_lesson(_active_lesson_idx, _bike, built["checkpoints"], built.get("turn_zones", []))
+
+	WorldBuilder.perf_mark("lesson_start", perf_t)
+	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_start_session", perf_start)
+	_perf_frames_left = 10
 
 
 func _return_to_main_menu() -> void:
