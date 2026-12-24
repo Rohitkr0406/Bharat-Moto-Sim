@@ -261,6 +261,7 @@ func _spawn_vehicle_on_random_edge(seed_idx: int) -> void:
 	_parent_root.add_child(ag)
 	ag.setup_vehicle(_load_scene(model_path), v_type, wps, speed_mps, bike_ref, wrong_side)
 	ag.global_position = start_p
+	ag.capture_start_state()
 	if _dusk_mode:
 		ag.set_dusk_lights(true)
 	if traffic_director != null:

@@ -100,6 +100,19 @@ func _make_loop_player(node_name: String, file_name: String, vol_db: float) -> A
 	return p
 
 
+func reset_audio() -> void:
+	for p in [_p_idle, _p_mid, _p_high, _p_bite, _p_starter, _p_horn, _p_skid, _p_oneshot, _p_indicator]:
+		if p != null and p.playing:
+			p.stop()
+	_was_skidding = false
+	_was_cranking = false
+	_starter_gain = 0.0
+	_smooth_speed_kmh = 0.0
+	_grind_cooldown = 0.0
+	_prev_dt_last_event = ""
+	_zone_check_timer = 0.0
+
+
 func _process(delta: float) -> void:
 	if bike_body == null or bike_body.drivetrain == null:
 		return

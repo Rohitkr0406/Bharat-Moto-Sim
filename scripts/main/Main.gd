@@ -112,6 +112,10 @@ var _handbook_layer: CanvasLayer
 var _debrief_layer: CanvasLayer
 var _quit_confirm_layer: CanvasLayer
 var _hud_preview_layer: CanvasLayer
+var _loading_layer: CanvasLayer
+var _loading_title_lbl: Label
+var _loading_sub_lbl: Label
+var _loading_in_progress: bool = false
 var _debug_stats: DebugStatsOverlay
 
 var _settings_panel: PanelContainer
@@ -182,6 +186,11 @@ var _fps_overlay_enabled: bool = false
 var _city_ambience_enabled: bool = true
 var _active_lesson_idx: int = 0
 var _session_active: bool = false
+var _stored_spawn: Transform3D = Transform3D.IDENTITY
+var _stored_checkpoints: Array[Vector3] = []
+var _stored_turn_zones: Array[Dictionary] = []
+var _stored_is_free_roam: bool = false
+var _stored_zone_id: String = ""
 var _progress: Dictionary = {}
 var _icon_cache: Dictionary = {}
 var _card_cache: Dictionary = {}
@@ -224,6 +233,7 @@ func _ready() -> void:
 	_build_handbook_panel()
 	_build_debrief_panel()
 	_build_quit_confirm_panel()
+	_build_loading_overlay()
 	_select_menu_tab("free_roam")
 	_select_free_roam_zone(_selected_free_roam_zone)
 	_select_career_lesson(_selected_career_idx)
@@ -1216,7 +1226,7 @@ func _build_ride_bar() -> void:
 	_apply_button_style(restart_btn, COL_CARBON, COL_HAIRLINE, 3)
 	restart_btn.pressed.connect(func():
 		if _session_active:
-			_start_session(_active_lesson_idx, _selected_free_roam_zone)
+			_restart_session()
 	)
 	bar.add_child(restart_btn)
 
@@ -1283,7 +1293,7 @@ func _build_pause_panel() -> void:
 	_apply_button_style(restart_btn, COL_SURFACE, COL_HAIRLINE, 3)
 	restart_btn.pressed.connect(func():
 		_set_paused(false)
-		_start_session(_active_lesson_idx, _selected_free_roam_zone)
+		_restart_session()
 	)
 	v.add_child(restart_btn)
 
@@ -1962,7 +1972,7 @@ func _build_debrief_panel() -> void:
 	_apply_button_style(retry, COL_SAFFRON, COL_SAFFRON, 3, 1, Color(0.07, 0.08, 0.10))
 	retry.pressed.connect(func():
 		_debrief_layer.visible = false
-		_start_session(_active_lesson_idx, _selected_free_roam_zone)
+		_restart_session()
 	)
 	h.add_child(retry)
 
@@ -2036,16 +2046,93 @@ func start_free_roam(zone_id: String = "CityArterial") -> void:
 	_start_session(LessonManager.get_free_roam_lesson_index(), zone_id)
 
 
+func _build_loading_overlay() -> void:
+	_loading_layer = CanvasLayer.new()
+	_loading_layer.layer = 60
+	_loading_layer.visible = false
+	add_child(_loading_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.06, 0.068, 0.085, 1.0)
+	_loading_layer.add_child(bg)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_layer.add_child(center)
+
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 10)
+	center.add_child(box)
+
+	var bar := ColorRect.new()
+	bar.custom_minimum_size = Vector2(220, 4)
+	bar.color = COL_SAFFRON
+	box.add_child(bar)
+
+	_loading_title_lbl = Label.new()
+	_loading_title_lbl.text = "LOADING WORLD"
+	_loading_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_apply_font(_loading_title_lbl, _font_bold, 30, COL_WHITE)
+	box.add_child(_loading_title_lbl)
+
+	_loading_sub_lbl = Label.new()
+	_loading_sub_lbl.text = "Preparing roads, traffic & motorcycle..."
+	_loading_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_apply_font(_loading_sub_lbl, _font_medium, 16, COL_MUTED)
+	box.add_child(_loading_sub_lbl)
+
+
+func _show_loading_overlay(title: String, subtitle: String) -> void:
+	if _loading_layer == null:
+		return
+	_loading_title_lbl.text = title
+	_loading_sub_lbl.text = subtitle
+	_loading_layer.visible = true
+
+
+func _hide_loading_overlay() -> void:
+	if _loading_layer != null:
+		_loading_layer.visible = false
+
+
+func _log_perf_state(tag: String) -> void:
+	if not OS.is_debug_build():
+		return
+	var node_count := get_tree().get_node_count() if is_inside_tree() else 0
+	var sc := _traffic.get_sleep_counts() if _traffic != null else {"agents_total": 0, "agents_sleeping": 0, "hazards_total": 0, "hazards_sleeping": 0}
+	print("PERF %s nodes=%d agents=%d(sleep=%d) hazards=%d(sleep=%d)" % [
+		tag,
+		node_count,
+		int(sc["agents_total"]),
+		int(sc["agents_sleeping"]),
+		int(sc["hazards_total"]),
+		int(sc["hazards_sleeping"]),
+	])
+
+
 func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
+	if _loading_in_progress:
+		return
+	_loading_in_progress = true
 	var perf_start := Time.get_ticks_usec()
-	_teardown_session()
-	var perf_t := WorldBuilder.perf_mark("teardown", perf_start)
 	_active_lesson_idx = clampi(lesson_idx, 0, LessonManager.LESSONS.size() - 1)
 	var lesson: Dictionary = LessonManager.LESSONS[_active_lesson_idx]
 	var is_free_roam := (str(lesson.get("id", "")) == "FREE_ROAM")
 	var zone_id := free_roam_zone if not free_roam_zone.is_empty() else _selected_free_roam_zone
 	if is_free_roam:
 		_selected_free_roam_zone = zone_id
+
+	var load_title := "LOADING %s" % zone_id.to_upper() if is_free_roam else "LOADING LESSON"
+	var load_sub := "Building roads, modular buildings & traffic..." if is_free_roam else str(lesson.get("title", "Preparing session..."))
+	_show_loading_overlay(load_title, load_sub)
+	if is_inside_tree():
+		await get_tree().process_frame
+	var perf_t := WorldBuilder.perf_mark("loading_frame", perf_start)
+
+	_teardown_session()
+	perf_t = WorldBuilder.perf_mark("teardown", perf_t)
 
 	_session_active = true
 	if _showroom != null:
@@ -2117,23 +2204,103 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	perf_t = WorldBuilder.perf_mark("build_world", perf_t)
 	_world_container.add_child(built["root"])
 	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
-	_bike.reset_bike(built["spawn"])
+
+	_stored_spawn = built["spawn"]
+	_stored_checkpoints = []
+	for cp in built.get("checkpoints", []):
+		_stored_checkpoints.append(cp as Vector3)
+	_stored_turn_zones = []
+	for tz in built.get("turn_zones", []):
+		_stored_turn_zones.append(tz as Dictionary)
+	_stored_is_free_roam = is_free_roam
+	_stored_zone_id = zone_id
+
+	_bike.reset_bike(_stored_spawn)
 	if _traffic != null:
 		_traffic.update_sleep_states(true)
 
 	if is_free_roam:
 		if _hud.has_method("set_free_roam_mode"):
 			_hud.call("set_free_roam_mode", true, zone_id)
-		_lessons.start_lesson(_active_lesson_idx, _bike, built["checkpoints"], built.get("turn_zones", []), zone_id)
+		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones, zone_id)
 		if _hud.has_method("set_free_roam_mode"):
 			_hud.call("set_free_roam_mode", true, zone_id)
 	else:
 		if _hud.has_method("set_free_roam_mode"):
 			_hud.call("set_free_roam_mode", false, "")
-		_lessons.start_lesson(_active_lesson_idx, _bike, built["checkpoints"], built.get("turn_zones", []))
+		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones)
 
+	_hide_loading_overlay()
+	_loading_in_progress = false
 	WorldBuilder.perf_mark("lesson_start", perf_t)
 	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_start_session", perf_start)
+	_log_perf_state("start_state")
+	_perf_frames_left = 10
+
+
+func _restart_session() -> void:
+	if _loading_in_progress:
+		return
+	if _bike == null or not is_instance_valid(_bike) or _world_container == null or _world_container.get_child_count() == 0:
+		_start_session(_active_lesson_idx, _selected_free_roam_zone)
+		return
+	var perf_start := Time.get_ticks_usec()
+	_session_active = true
+	if _menu_layer != null:
+		_menu_layer.visible = false
+	if _debrief_layer != null:
+		_debrief_layer.visible = false
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	if _handbook_layer != null:
+		_handbook_layer.visible = false
+	if _quit_confirm_layer != null:
+		_quit_confirm_layer.visible = false
+	_set_paused(false)
+	if _ride_bar_layer != null:
+		_ride_bar_layer.visible = true
+
+	var lesson: Dictionary = LessonManager.LESSONS[clampi(_active_lesson_idx, 0, LessonManager.LESSONS.size() - 1)]
+	if _bike.config != null:
+		_bike.config.kick_only_mode = _kick_only_override or bool(lesson.get("kick_only", false))
+	_bike.set_meta("beginner_coach_enabled", _coach_enabled)
+
+	# Order matters: reset bike FIRST, then reset all traffic/hazards (including sleeping),
+	# then recompute per-node sleep states immediately.
+	_bike.reset_bike(_stored_spawn)
+	var perf_t := WorldBuilder.perf_mark("restart_bike", perf_start)
+
+	if _cockpit != null:
+		_cockpit.shoulder_check_dir = 0
+	if _traffic != null:
+		_traffic.bike_body = _bike
+		_traffic.reset_all()
+		_traffic.update_sleep_states(true)
+	perf_t = WorldBuilder.perf_mark("restart_traffic", perf_t)
+
+	if _audio != null and _audio.has_method("reset_audio"):
+		_audio.reset_audio()
+	if _hud != null:
+		if _hud.has_method("reset_for_restart"):
+			_hud.reset_for_restart()
+		_hud.set_coach_visible(_coach_enabled)
+		if _hud.has_method("set_fps_overlay_visible"):
+			_hud.call("set_fps_overlay_visible", _fps_overlay_enabled)
+
+	if _stored_is_free_roam:
+		if _hud != null and _hud.has_method("set_free_roam_mode"):
+			_hud.call("set_free_roam_mode", true, _stored_zone_id)
+		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones, _stored_zone_id)
+		if _hud != null and _hud.has_method("set_free_roam_mode"):
+			_hud.call("set_free_roam_mode", true, _stored_zone_id)
+	else:
+		if _hud != null and _hud.has_method("set_free_roam_mode"):
+			_hud.call("set_free_roam_mode", false, "")
+		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones)
+
+	perf_t = WorldBuilder.perf_mark("restart_hud_lesson", perf_t)
+	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_restart_session", perf_start)
+	_log_perf_state("restart_state")
 	_perf_frames_left = 10
 
 

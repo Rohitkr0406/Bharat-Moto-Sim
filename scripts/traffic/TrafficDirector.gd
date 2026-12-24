@@ -57,6 +57,62 @@ func clear_all() -> void:
 	_overtake_signaled = false
 
 
+## Reset every registered TrafficAgent and GaliHazardAI (including sleeping ones)
+## back to its initial spawn state. Call after resetting the bike, then follow
+## with update_sleep_states(true).
+func reset_all() -> void:
+	_horn_cooldown = 0.0
+	_beam_cooldown = 0.0
+	_prev_high_beam = false
+	_last_signal_time = -10.0
+	_blindspot_warn_cooldown = 0.0
+	_overtake_warn_cooldown = 0.0
+	_wrong_side_warn_cooldown = 0.0
+	_clean_overtake_cooldown = 0.0
+	_sleep_check_timer = 0.0
+	_overtake_candidate = null
+	_overtake_signaled = false
+
+	var alive_agents: Array[TrafficAgent] = []
+	for a in agents:
+		if not is_instance_valid(a):
+			continue
+		alive_agents.append(a)
+		a.reset_to_start()
+	agents = alive_agents
+
+	var alive_hazards: Array[GaliHazardAI] = []
+	for h in hazards:
+		if not is_instance_valid(h):
+			continue
+		alive_hazards.append(h)
+		h.reset_to_start()
+	hazards = alive_hazards
+
+
+func get_sleep_counts() -> Dictionary:
+	var a_tot := 0
+	var a_slp := 0
+	for a in agents:
+		if is_instance_valid(a):
+			a_tot += 1
+			if a.is_sleeping:
+				a_slp += 1
+	var h_tot := 0
+	var h_slp := 0
+	for h in hazards:
+		if is_instance_valid(h):
+			h_tot += 1
+			if h.is_sleeping:
+				h_slp += 1
+	return {
+		"agents_total": a_tot,
+		"agents_sleeping": a_slp,
+		"hazards_total": h_tot,
+		"hazards_sleeping": h_slp,
+	}
+
+
 func get_active_agents() -> Array[TrafficAgent]:
 	var alive: Array[TrafficAgent] = []
 	for a in agents:

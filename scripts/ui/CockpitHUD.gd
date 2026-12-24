@@ -1838,6 +1838,35 @@ func _sync_hold_inputs() -> void:
 	_set_btn_active(_sc_r_btn, look_r, COL_SAFFRON)
 
 
+func reset_for_restart() -> void:
+	_reset_all_touch_inputs()
+	if _clutch_slider != null:
+		_clutch_slider.value = 1.0
+	if input_ctrl != null:
+		input_ctrl.hud_clutch_pulled = 1.0
+		input_ctrl.hud_throttle = 0.0
+		input_ctrl.hud_front_brake = 0.0
+		input_ctrl.hud_rear_brake = 0.0
+		input_ctrl.hud_horn = false
+		input_ctrl.hud_self_start = false
+		input_ctrl.hud_reverse_walk = false
+	_coach_timer = 0.0
+	if _coach_panel != null:
+		_coach_panel.visible = false
+	if _coach_lbl != null:
+		_coach_lbl.text = ""
+	if _zone_warp_drawer != null:
+		_zone_warp_drawer.visible = false
+	_preride_manual_override = 0
+	_preride_collapse_timer = 0.0
+	_preride_expand_timer = 0.0
+	_set_preride_collapsed(false)
+	_recenter_feedback_timer = 0.0
+	_last_drawn_clutch = -1.0
+	_last_drawn_throttle = -1.0
+	_last_drawn_fbrake = -1.0
+
+
 func _reset_all_touch_inputs() -> void:
 	_active_slider_touches.clear()
 	_active_hold_touches.clear()

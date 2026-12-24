@@ -57,6 +57,12 @@ var _blocked_side: int = 0 # -1 left blocked, +1 right blocked, 0 clear
 var _blocked_side_timer: float = 0.0
 var _current_grade: float = 0.0
 
+var _has_start_state: bool = false
+var _start_pos: Vector3 = Vector3.ZERO
+var _start_rot: Vector3 = Vector3.ZERO
+var _start_wp_idx: int = 0
+var _start_prev_wp_idx: int = 0
+
 
 func _ready() -> void:
 	add_to_group("traffic_vehicle")
@@ -64,6 +70,50 @@ func _ready() -> void:
 	collision_mask = 1
 	_weave_phase = randf() * TAU
 	_weave_freq = randf_range(0.85, 1.30)
+	if not _has_start_state:
+		capture_start_state()
+
+
+func capture_start_state() -> void:
+	_has_start_state = true
+	if is_inside_tree():
+		_start_pos = global_position
+		_start_rot = global_rotation
+	else:
+		_start_pos = position
+		_start_rot = rotation
+	_start_wp_idx = current_wp_idx
+	_start_prev_wp_idx = _prev_wp_idx
+
+
+func reset_to_start() -> void:
+	if not _has_start_state:
+		return
+	if is_inside_tree():
+		global_position = _start_pos
+		global_rotation = _start_rot
+	else:
+		position = _start_pos
+		rotation = _start_rot
+	velocity = Vector3.ZERO
+	lateral_offset = 0.0
+	current_wp_idx = _start_wp_idx
+	_prev_wp_idx = _start_prev_wp_idx
+	_yield_timer = 0.0
+	_yield_target_offset = 0.0
+	_overtake_timer = 0.0
+	_overtake_target_offset = 0.0
+	_sudden_stop_timer = 0.0
+	_next_stop_cooldown = 12.0
+	_weave_time = 0.0
+	_flash_time = 0.0
+	_blocked_side = 0
+	_blocked_side_timer = 0.0
+	_current_grade = 0.0
+	is_climbing = false
+	is_flashing_headlight = false
+	current_blindspot_zone = ""
+	blindspot_dwell_sec = 0.0
 
 
 func set_director(dir_node: Node) -> void:
@@ -160,6 +210,8 @@ func setup_vehicle(model_scene: PackedScene, p_type: String, p_waypoints: Array[
 
 	if is_two_wheeler() and vehicle_type != "parked_scooter":
 		_setup_headlight_flasher()
+
+	capture_start_state()
 
 
 func _compute_box_size(p_type: String) -> Vector3:

@@ -47,6 +47,7 @@ var horn_persistence_progress: float = 0.0
 var is_sleeping: bool = false
 
 var _start_pos: Vector3
+var _start_rot: Vector3
 var _moved_dist: float = 0.0
 var _door_pivot: Node3D
 var _model_root: Node3D
@@ -74,13 +75,49 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	_start_pos = global_position
+	_start_rot = global_rotation
+
+
+func reset_to_start() -> void:
+	if is_inside_tree():
+		global_position = _start_pos
+		global_rotation = _start_rot
+	else:
+		position = _start_pos
+		rotation = _start_rot
+	velocity = Vector3.ZERO
+	alerted_by_horn = false
+	triggered = false
+	completed = false
+	phase = HazardPhase.IDLE
+	horn_persistence_progress = 0.0
+	_moved_dist = 0.0
+	_horn_feed_timer = 0.0
+	_cow_horn_accum = 0.0
+	_cow_yielded = false
+	_coach_cow_hint_sent = false
+	_coach_yield_hint_sent = false
+	_walk_phase = 0.0
+	_hint_pulse_t = 0.0
+	if _door_pivot != null:
+		_door_pivot.rotation.y = 0.0
+	if _model_root != null:
+		_model_root.rotation.y = 0.0
+	if _leg_l != null: _leg_l.rotation.x = 0.0
+	if _leg_r != null: _leg_r.rotation.x = 0.0
+	if _arm_l != null: _arm_l.rotation.x = 0.0
+	if _arm_r != null: _arm_r.rotation.x = 0.0
+	if _head_node != null: _head_node.rotation.y = 0.0
+	if _hint_ring != null:
+		_hint_ring.visible = false
 
 
 func setup_hazard(model_scene: PackedScene, p_kind: HazardKind, p_cross_dir: Vector3, p_bike: MotorcycleBody) -> void:
 	kind = p_kind
 	cross_direction = p_cross_dir.normalized() if p_cross_dir.length_squared() > 0.0001 else Vector3.RIGHT
 	bike_ref = p_bike
-	_start_pos = global_position
+	_start_pos = global_position if is_inside_tree() else position
+	_start_rot = global_rotation if is_inside_tree() else rotation
 
 	alerted_by_horn = false
 	triggered = false
