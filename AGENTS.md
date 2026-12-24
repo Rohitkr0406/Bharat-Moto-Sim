@@ -89,3 +89,4 @@ Phone evidence:
 ## Session log (append after every task)
 Format: date | task | commit | what changed | measured before/after | still broken | next step
 If you are about to run out of quota, write this entry first, including any half-finished edit.
+- 2026-12-24 | TASK A1.1 | 43ba098 | Moved parent.add_child(mod_col_body) after the ~2,800 CollisionShape3D loop in PatnaMapBuilder._build_urban_canyon (before commit_chunks) | Tests passed (run_tests, test_patna_graph, test_marine_drive_graph); phone first-load/restart timing pending owner playtest | Restart still rebuilds all districts; no loading screen yet | Owner times Play & Restart, then TASK A1.2
