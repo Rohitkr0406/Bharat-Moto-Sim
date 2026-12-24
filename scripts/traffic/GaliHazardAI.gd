@@ -44,6 +44,7 @@ var completed: bool = false
 var bike_ref: MotorcycleBody
 var phase: HazardPhase = HazardPhase.IDLE
 var horn_persistence_progress: float = 0.0
+var is_sleeping: bool = false
 
 var _start_pos: Vector3
 var _moved_dist: float = 0.0
@@ -164,8 +165,20 @@ func set_beginner_coach_active(active: bool) -> void:
 		_hint_ring.visible = false
 
 
+func set_sleeping(sleep: bool) -> void:
+	if is_sleeping == sleep and is_physics_processing() == (not sleep) and is_processing() == (not sleep):
+		return
+	is_sleeping = sleep
+	set_physics_process(not sleep)
+	set_process(not sleep)
+	if sleep:
+		velocity = Vector3.ZERO
+		if _hint_ring != null:
+			_hint_ring.visible = false
+
+
 func notify_horn(bike_pos: Vector3) -> bool:
-	if completed:
+	if is_sleeping or completed:
 		return false
 
 	var d := global_position.distance_to(bike_pos)
@@ -189,7 +202,7 @@ func notify_horn(bike_pos: Vector3) -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	if bike_ref == null or completed:
+	if is_sleeping or bike_ref == null or completed:
 		if _hint_ring != null:
 			_hint_ring.visible = false
 		return

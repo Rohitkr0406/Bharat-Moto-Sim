@@ -24,6 +24,7 @@ var is_climbing: bool = false
 var is_flashing_headlight: bool = false
 var current_blindspot_zone: String = ""
 var blindspot_dwell_sec: float = 0.0
+var is_sleeping: bool = false
 
 var _prev_wp_idx: int = 0
 var _director: Node = null
@@ -67,6 +68,18 @@ func _ready() -> void:
 
 func set_director(dir_node: Node) -> void:
 	_director = dir_node
+
+
+func set_sleeping(sleep: bool) -> void:
+	if is_sleeping == sleep and is_physics_processing() == (not sleep) and is_processing() == (not sleep):
+		return
+	is_sleeping = sleep
+	set_physics_process(not sleep)
+	set_process(not sleep)
+	if sleep:
+		velocity = Vector3.ZERO
+		current_blindspot_zone = ""
+		blindspot_dwell_sec = 0.0
 
 
 func get_half_width() -> float:
@@ -295,7 +308,7 @@ func notify_player_horn(bike_pos: Vector3) -> void:
 
 
 func notify_player_signal(bike_pos: Vector3, bike_fwd: Vector3, is_horn: bool, is_high_beam: bool) -> void:
-	if vehicle_type == "parked_scooter":
+	if is_sleeping or vehicle_type == "parked_scooter":
 		return
 	var d := global_position.distance_to(bike_pos)
 	var max_range := 34.0 if is_high_beam else 26.0
@@ -356,7 +369,7 @@ func get_blindspot_zone_for(world_pos: Vector3) -> String:
 
 
 func _physics_process(delta: float) -> void:
-	if waypoints.size() < 2 or vehicle_type == "parked_scooter":
+	if is_sleeping or waypoints.size() < 2 or vehicle_type == "parked_scooter":
 		return
 
 	_weave_time += delta

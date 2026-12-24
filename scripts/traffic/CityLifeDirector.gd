@@ -22,6 +22,9 @@ var _target_walkers: int = 28
 var _rng := RandomNumberGenerator.new()
 var _dusk_mode: bool = false
 var _density_scale: float = 1.0 # Low=0.45, Medium=0.72, High=1.0
+var _district_min_xz: Vector2 = Vector2.ZERO
+var _district_max_xz: Vector2 = Vector2.ZERO
+var _has_district_bounds: bool = false
 
 var _ped_models: Array[String] = [
 	"props/ped_kurta.glb",
@@ -55,11 +58,51 @@ func setup(parent_root: Node3D, mode: String, origin: Vector3, bike: MotorcycleB
 			_target_vehicles = 0
 			_target_walkers = 0
 
+	# Compute exact district road-network XZ bounds so sleeping checks never guess magic offsets
+	_compute_district_bounds()
+
 	# Populate initial dense living bubble immediately on frame 0
 	if _target_vehicles > 0:
 		_populate_initial_traffic()
 	if _target_walkers > 0:
 		_populate_initial_walkers()
+
+
+func _compute_district_bounds() -> void:
+	_has_district_bounds = false
+	var pts: Array[Vector2] = []
+	if city_mode == "patna":
+		for nid: String in PatnaRoadGraph.NODES.keys():
+			var p2 := PatnaRoadGraph.get_node_pos(nid)
+			pts.append(Vector2(world_origin.x + p2.x, world_origin.z + p2.y))
+	elif city_mode == "marine_drive":
+		for nid: String in MarineDriveRoadGraph.NODES.keys():
+			var p3 := MarineDriveRoadGraph.get_node_pos3(nid)
+			pts.append(Vector2(world_origin.x + p3.x, world_origin.z + p3.z))
+	elif city_mode == "city_arterial":
+		pts.append(Vector2(world_origin.x - 16.0, world_origin.z - 270.0))
+		pts.append(Vector2(world_origin.x + 16.0, world_origin.z + 10.0))
+	if pts.is_empty():
+		return
+	var mn := pts[0]
+	var mx := pts[0]
+	for p: Vector2 in pts:
+		mn.x = minf(mn.x, p.x)
+		mn.y = minf(mn.y, p.y)
+		mx.x = maxf(mx.x, p.x)
+		mx.y = maxf(mx.y, p.y)
+	_district_min_xz = mn
+	_district_max_xz = mx
+	_has_district_bounds = true
+
+
+func _is_district_within_range(max_dist: float) -> bool:
+	if not _has_district_bounds or bike_ref == null or not is_instance_valid(bike_ref):
+		return true
+	var bp := bike_ref.global_position
+	var dx := maxf(_district_min_xz.x - bp.x, maxf(0.0, bp.x - _district_max_xz.x))
+	var dz := maxf(_district_min_xz.y - bp.z, maxf(0.0, bp.z - _district_max_xz.y))
+	return (dx * dx + dz * dz) <= (max_dist * max_dist)
 
 
 func get_active_vehicle_count() -> int:
@@ -88,6 +131,8 @@ func set_dusk_mode(is_dusk: bool) -> void:
 
 func _process(delta: float) -> void:
 	if _parent_root == null or bike_ref == null or _target_vehicles == 0:
+		return
+	if not _is_district_within_range(TrafficDirector.SLEEP_DIST_M):
 		return
 	# Animate sidewalk walkers smoothly every frame (zero physics cost!)
 	_step_walkers(delta)
@@ -224,7 +269,7 @@ func _spawn_vehicle_on_random_edge(seed_idx: int) -> void:
 
 
 func _recycle_far_vehicles() -> void:
-	if bike_ref == null:
+	if bike_ref == null or not _is_district_within_range(TrafficDirector.SLEEP_DIST_M):
 		return
 	var bpos := bike_ref.global_position
 	var alive: Array[TrafficAgent] = []

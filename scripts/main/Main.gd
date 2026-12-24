@@ -2099,6 +2099,8 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 			_selected_free_roam_zone = z_id
 			if _lessons != null:
 				_lessons.set_free_roam_zone(z_id)
+			if _traffic != null:
+				_traffic.update_sleep_states(true)
 		)
 	add_child(_hud)
 	_hud.set_coach_visible(_coach_enabled)
@@ -2116,6 +2118,8 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_world_container.add_child(built["root"])
 	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
 	_bike.reset_bike(built["spawn"])
+	if _traffic != null:
+		_traffic.update_sleep_states(true)
 
 	if is_free_roam:
 		if _hud.has_method("set_free_roam_mode"):

@@ -8,6 +8,11 @@ extends Node
 signal blindspot_warning(agent: TrafficAgent, zone: String)
 signal overtake_clearance_changed(is_clear: bool, details: Dictionary)
 
+const SLEEP_DIST_M: float = 400.0
+const WAKE_DIST_M: float = 350.0
+const SLEEP_DIST_SQ: float = SLEEP_DIST_M * SLEEP_DIST_M
+const WAKE_DIST_SQ: float = WAKE_DIST_M * WAKE_DIST_M
+
 @export var bike_body: MotorcycleBody
 
 var agents: Array[TrafficAgent] = []
@@ -22,6 +27,7 @@ var _blindspot_warn_cooldown: float = 0.0
 var _overtake_warn_cooldown: float = 0.0
 var _wrong_side_warn_cooldown: float = 0.0
 var _clean_overtake_cooldown: float = 0.0
+var _sleep_check_timer: float = 0.0
 
 var _overtake_candidate: TrafficAgent = null
 var _overtake_signaled: bool = false
@@ -61,6 +67,52 @@ func get_active_agents() -> Array[TrafficAgent]:
 	return agents
 
 
+## Per-node distance sleep/wake with hysteresis (>400m sleeps, <350m wakes).
+## Pass force_immediate=true after spawn, restart, or HUD zone warp so no far
+## node executes even a single physics tick.
+func update_sleep_states(force_immediate: bool = false) -> void:
+	if bike_body == null or not is_instance_valid(bike_body):
+		return
+	var bike_pos := bike_body.global_position
+	var alive_agents: Array[TrafficAgent] = []
+	for a in agents:
+		if not is_instance_valid(a):
+			continue
+		alive_agents.append(a)
+		if not a.is_inside_tree():
+			continue
+		var d_sq := a.global_position.distance_squared_to(bike_pos)
+		if force_immediate:
+			a.set_sleeping(d_sq > SLEEP_DIST_SQ)
+		elif a.is_sleeping and d_sq < WAKE_DIST_SQ:
+			a.set_sleeping(false)
+		elif not a.is_sleeping and d_sq > SLEEP_DIST_SQ:
+			a.set_sleeping(true)
+	if alive_agents.size() != agents.size():
+		agents = alive_agents
+
+	var alive_hazards: Array[GaliHazardAI] = []
+	for h in hazards:
+		if not is_instance_valid(h):
+			continue
+		alive_hazards.append(h)
+		if not h.is_inside_tree():
+			continue
+		var d_sq := h.global_position.distance_squared_to(bike_pos)
+		if force_immediate:
+			h.set_sleeping(d_sq > SLEEP_DIST_SQ)
+		elif h.is_sleeping and d_sq < WAKE_DIST_SQ:
+			h.set_sleeping(false)
+		elif not h.is_sleeping and d_sq > SLEEP_DIST_SQ:
+			h.set_sleeping(true)
+	if alive_hazards.size() != hazards.size():
+		hazards = alive_hazards
+
+	if _overtake_candidate != null and (not is_instance_valid(_overtake_candidate) or _overtake_candidate.is_sleeping):
+		_overtake_candidate = null
+		_overtake_signaled = false
+
+
 func check_overtaking_clearance(from_pos: Vector3, forward_dir: Vector3, overtake_side: float = 1.0, check_distance: float = 45.0, lane_width: float = 2.6) -> Dictionary:
 	var fwd := Vector3(forward_dir.x, 0.0, forward_dir.z)
 	if fwd.length_squared() < 0.001:
@@ -77,7 +129,7 @@ func check_overtaking_clearance(from_pos: Vector3, forward_dir: Vector3, overtak
 	var closest_reason := "ok"
 
 	for a in get_active_agents():
-		if a.vehicle_type == "parked_scooter":
+		if a.is_sleeping or a.vehicle_type == "parked_scooter":
 			continue
 		var rel := Vector3(a.global_position.x - from_pos.x, 0.0, a.global_position.z - from_pos.z)
 		var long_d := rel.dot(fwd)
@@ -123,6 +175,10 @@ func _process(delta: float) -> void:
 	_overtake_warn_cooldown = maxf(0.0, _overtake_warn_cooldown - delta)
 	_wrong_side_warn_cooldown = maxf(0.0, _wrong_side_warn_cooldown - delta)
 	_clean_overtake_cooldown = maxf(0.0, _clean_overtake_cooldown - delta)
+	_sleep_check_timer += delta
+	if _sleep_check_timer >= 0.25:
+		_sleep_check_timer = 0.0
+		update_sleep_states(false)
 
 	var bike_pos := bike_body.global_position
 	var bike_fwd := -bike_body.global_transform.basis.z
@@ -141,15 +197,17 @@ func _process(delta: float) -> void:
 		_horn_cooldown = 0.25
 		_last_signal_time = now
 		for a in get_active_agents():
-			a.notify_player_signal(bike_pos, bike_fwd, true, bike_body.headlight_high_beam)
+			if not a.is_sleeping:
+				a.notify_player_signal(bike_pos, bike_fwd, true, bike_body.headlight_high_beam)
 		for h in hazards:
-			if is_instance_valid(h):
+			if is_instance_valid(h) and not h.is_sleeping:
 				h.notify_horn(bike_pos)
 	elif (beam_edge or (bike_body.headlight_high_beam and _beam_cooldown <= 0.0)):
 		_beam_cooldown = 0.45
 		_last_signal_time = now
 		for a in get_active_agents():
-			a.notify_player_signal(bike_pos, bike_fwd, false, true)
+			if not a.is_sleeping:
+				a.notify_player_signal(bike_pos, bike_fwd, false, true)
 
 	_monitor_traffic_safety(bike_pos, bike_fwd, bike_right, now)
 
@@ -159,6 +217,8 @@ func _monitor_traffic_safety(bike_pos: Vector3, bike_fwd: Vector3, bike_right: V
 	var recently_signaled := (now - _last_signal_time) <= 2.4
 
 	for a in active:
+		if a.is_sleeping:
+			continue
 		# 1. Heavy vehicle blindspot dwell coaching
 		if a.is_heavy_vehicle() and a.current_blindspot_zone != "" and a.blindspot_dwell_sec >= 1.1:
 			if bike_body.speed_kmh > 8.0 and _blindspot_warn_cooldown <= 0.0 and not recently_signaled:
