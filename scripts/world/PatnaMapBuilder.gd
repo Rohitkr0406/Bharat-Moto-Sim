@@ -1115,7 +1115,7 @@ static func _populate_graph_traffic_and_hazards(
 	for hs: Dictionary in hazard_specs:
 		var np: Vector2 = PatnaRoadGraph.get_node_pos(str(hs["node"])) + (hs["off"] as Vector2)
 		var hz := GaliHazardAI.new()
-		hz.position = parent.position + Vector3(np.x, 0.0, np.y)
+		hz.position = Vector3(np.x, 0.0, np.y)
 		parent.add_child(hz)
 		hz.setup_hazard(_load_scene(load_model_cb, str(hs["model"])), hs["kind"], hs["dir"] as Vector3, bike)
 		if traffic_dir != null:

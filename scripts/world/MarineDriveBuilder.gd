@@ -1103,7 +1103,7 @@ static func _populate_traffic_and_hazards(parent: Node3D, load_model_cb: Callabl
 		[MarineDriveRoadGraph.get_node_pos3("lct_ghat") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
 	]:
 		var hz := GaliHazardAI.new()
-		hz.position = parent.position + (hz_spec[0] as Vector3)
+		hz.position = hz_spec[0] as Vector3
 		parent.add_child(hz)
 		hz.setup_hazard(_load_scene(load_model_cb, "props/ped_kurta.glb"), GaliHazardAI.HazardKind.PEDESTRIAN, hz_spec[1] as Vector3, bike)
 		if traffic_dir != null:

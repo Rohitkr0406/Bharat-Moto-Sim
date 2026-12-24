@@ -62,8 +62,45 @@ func _run() -> void:
 		quit(1)
 		return
 
-	print("[PASS] PatnaRoadGraph + PatnaMapBuilder + zero-cull markings verified!")
+	# Every free-roam hazard must sit inside its district's XZ road bounds (no double-offset!)
+	var bad_hazards := _check_free_roam_hazards(wr, td)
+	if not bad_hazards.is_empty():
+		printerr("Found out-of-district free-roam hazards: " + str(bad_hazards))
+		quit(1)
+		return
+
+	print("[PASS] PatnaRoadGraph + PatnaMapBuilder + zero-cull markings + %d free-roam hazards verified!" % td.hazards.size())
 	quit(0)
+
+func _check_free_roam_hazards(wr: Node3D, td: TrafficDirector) -> Array[String]:
+	var bad: Array[String] = []
+	var patna_orig := WorldBuilder.FREE_ROAM_DALDALI_ORIGIN
+	var md_orig := WorldBuilder.FREE_ROAM_MARINE_DRIVE_ORIGIN
+	var city_orig := WorldBuilder.FREE_ROAM_CITY_ORIGIN
+	var patna_node := wr.get_node_or_null("DaldaliGaliBranch") as Node3D
+	var md_node := wr.get_node_or_null("MarineDriveRoad") as Node3D
+	if md_node == null:
+		md_node = wr.get_node_or_null("MarineDriveWorld") as Node3D
+	for h: GaliHazardAI in td.hazards:
+		if not is_instance_valid(h):
+			continue
+		var p := h.global_position
+		var p_node: Node = h.get_parent()
+		var pname: String = p_node.name if p_node != null else ""
+		var ok := false
+		if pname == "DaldaliGaliBranch":
+			ok = (p.x >= patna_orig.x + PatnaMapBuilder.WORLD_MIN_X - 20.0 and p.x <= patna_orig.x + PatnaMapBuilder.WORLD_MAX_X + 20.0 and p.z >= patna_orig.z + PatnaMapBuilder.WORLD_MIN_Z - 20.0 and p.z <= patna_orig.z + PatnaMapBuilder.WORLD_MAX_Z + 20.0)
+		elif pname.contains("MarineDrive"):
+			ok = (p.x >= md_orig.x - 100.0 and p.x <= md_orig.x + 1500.0 and p.z >= md_orig.z - 600.0 and p.z <= md_orig.z + 1000.0)
+		elif pname.contains("City"):
+			ok = (p.x >= city_orig.x - 30.0 and p.x <= city_orig.x + 30.0 and p.z >= city_orig.z - 320.0 and p.z <= city_orig.z + 40.0)
+		else:
+			ok = (p.x >= -150.0 and p.x <= 150.0 and p.z >= -420.0 and p.z <= 80.0)
+		if not ok:
+			bad.append("%s@%s(parent=%s)" % [h.name, str(p), pname])
+	var _unused_p := patna_node
+	var _unused_m := md_node
+	return bad
 
 func _check_markings(n: Node, bad_marks: Array[String], bad_bldgs: Array[String]) -> void:
 	if n is GeometryInstance3D:
