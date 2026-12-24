@@ -647,7 +647,6 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	mod_col_body.name = "PatnaModBuildingColliders"
 	mod_col_body.collision_layer = 1
 	mod_col_body.add_to_group("world_obstacle")
-	parent.add_child(mod_col_body)
 	for s: Dictionary in segs:
 		# Skip only the 3 hero vertical-slice segments (already built with props/decals/peds in daldali_slice.scn!)
 		if _is_slice_edge(s):
@@ -718,6 +717,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 
 			pos_d += step_d
 
+	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
 
 	# 2. Inner courtyard infill blocks (low-cost MultiMesh only, matching dense Patna satellite roof mosaic!)
