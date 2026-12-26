@@ -183,7 +183,15 @@ static func _seg_pt3(s: Dictionary, t_2d: float) -> Vector3:
 
 static func _create_materials() -> Dictionary:
 	var asphalt := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.74, 0.76, 0.80), 0.76, Vector3.ONE, false, 0.15)
-	var dust := _pbr_mat(TEXTURE_SAND, "", Color(0.56, 0.53, 0.46), 0.96, Vector3(0.03, 0.03, 0.03), true, 0.0)
+	var dust: Material = null
+	var gnd_sh := "res://assets/shaders/patna_ground_terrain.gdshader"
+	if ResourceLoader.exists(gnd_sh):
+		var gsm := ShaderMaterial.new()
+		gsm.shader = load(gnd_sh) as Shader
+		gsm.set_shader_parameter("base_tex", load(TEXTURE_SAND) as Texture2D)
+		dust = gsm
+	else:
+		dust = _pbr_mat(TEXTURE_SAND, "", Color(0.56, 0.53, 0.46), 0.96, Vector3(0.03, 0.03, 0.03), true, 0.0)
 
 	var noise_mat := _mat(Color(0.10, 0.58, 0.70, 0.62), 0.22)
 	noise_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

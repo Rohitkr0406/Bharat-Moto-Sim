@@ -223,20 +223,55 @@ static func _precompute_edge_segments() -> Array[Dictionary]:
 
 
 static func _create_materials() -> Dictionary:
-	# Warm neutral charcoal-grey Patna asphalt (kills midnight blue sky tint!)
-	var asphalt_mat := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.86, 0.82, 0.75), 0.91, Vector3.ONE, false, 0.16)
-	asphalt_mat.metallic = 0.0
-	asphalt_mat.metallic_specular = 0.24
+	# Splat-blended weathered Patna road shader (dust at both edges, patches, cracks, tire tracks; zero Decals!)
+	var asphalt_mat: Material = null
+	var road_sh_path := "res://assets/shaders/patna_road_splat.gdshader"
+	if ResourceLoader.exists(road_sh_path):
+		var sh := load(road_sh_path) as Shader
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("asphalt_albedo", load(TEXTURE_ASPHALT) as Texture2D)
+		sm.set_shader_parameter("asphalt_normal", load(TEXTURE_ASPHALT_NRM) as Texture2D)
+		sm.set_shader_parameter("dust_albedo", load("res://assets/textures/pbr/sand_diara.png") as Texture2D)
+		sm.set_shader_parameter("shoulder_width", 0.20)
+		sm.set_shader_parameter("normal_strength", 0.30)
+		sm.set_shader_parameter("base_roughness", 0.90)
+		asphalt_mat = sm
+	else:
+		var fb := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.86, 0.82, 0.75), 0.91, Vector3.ONE, false, 0.16)
+		fb.metallic = 0.0
+		fb.metallic_specular = 0.24
+		asphalt_mat = fb
+
+	# Anti-tiling dual-scale rotated world-space ground shader (eliminates striped plank look!)
+	var terrain_mat: Material = null
+	var gnd_sh_path := "res://assets/shaders/patna_ground_terrain.gdshader"
+	if ResourceLoader.exists(gnd_sh_path):
+		var gsh := load(gnd_sh_path) as Shader
+		var gsm := ShaderMaterial.new()
+		gsm.shader = gsh
+		gsm.set_shader_parameter("base_tex", load("res://assets/textures/pbr/sand_diara.png") as Texture2D)
+		terrain_mat = gsm
+	else:
+		terrain_mat = _pbr_mat("res://assets/textures/pbr/sand_diara.png", "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0)
+
 	var dust_mat := _pbr_mat("res://assets/textures/pbr/sand_diara.png", TEXTURE_CONCRETE_NRM, Color(0.68, 0.63, 0.54), 0.94, Vector3(0.28, 0.28, 0.28), true, 0.12)
 	var facade_mm_mat := _pbr_mat(TEXTURE_FACADE_SHOP, TEXTURE_FACADE_SHOP_NRM, Color(1.0, 1.0, 1.0), 0.86, Vector3(0.085, 0.085, 0.085), true, 0.38)
 	facade_mm_mat.vertex_color_use_as_albedo = true
 	var win_mat := _simple_mat(Color(0.10, 0.15, 0.24), 0.08)
 	win_mat.metallic = 0.80
 
+	var asphalt_hub_mat: Material = asphalt_mat
+	if asphalt_mat is ShaderMaterial:
+		var hsm := (asphalt_mat as ShaderMaterial).duplicate() as ShaderMaterial
+		hsm.set_shader_parameter("shoulder_width", -0.20)
+		asphalt_hub_mat = hsm
+
 	return {
 		"asphalt": asphalt_mat,
+		"asphalt_hub": asphalt_hub_mat,
 		"dust": dust_mat,
-		"terrain": _pbr_mat("res://assets/textures/pbr/sand_diara.png", "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0),
+		"terrain": terrain_mat,
 		"curb": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.70, 0.67, 0.62), 0.88, Vector3(0.30, 0.30, 0.30), true, 0.22),
 		"median": _pbr_mat(TEXTURE_MEDIAN_BY, TEXTURE_CONCRETE_NRM, Color(0.92, 0.90, 0.86), 0.84, Vector3(0.42, 0.42, 0.42), true, 0.20),
 		"white_paint": _simple_mat(Color(0.95, 0.95, 0.93), 0.68),
@@ -369,8 +404,8 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 		var apron_hw: float = hw + (1.8 if tier == PatnaRoadGraph.TIER_ARTERIAL else 1.1)
 		_add_quad_xz(st_dust, a, b, right, apron_hw, -0.035, 0.25, 0.25)
 
-		# Asphalt carriageway (0.000m)
-		_add_quad_xz(st_road, a, b, right, hw, 0.000, 0.20, 0.16)
+		# Asphalt carriageway (0.000m) with normalized UV.x (0..1) for edge dust/mud splat shader
+		_add_quad_xz_norm_u(st_road, a, b, right, hw, 0.000, 0.16)
 
 		# Lane markings (+0.026m — 2.6cm clear of asphalt, zero Z-fighting!)
 		var edge_inset: float = hw - 0.24
@@ -432,7 +467,7 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 
 	_commit_surface_mesh(parent, "PatnaDustAprons", st_dust, mats["dust"], false)
 	_commit_surface_mesh(parent, "PatnaRoadAsphalt", st_road, mats["asphalt"], false)
-	_commit_surface_mesh(parent, "PatnaJunctionHubs", st_hub, mats["asphalt"], false)
+	_commit_surface_mesh(parent, "PatnaJunctionHubs", st_hub, mats["asphalt_hub"], false)
 	_commit_surface_mesh(parent, "PatnaWhiteMarkings", st_white, mats["white_paint"], false)
 	_commit_surface_mesh(parent, "PatnaYellowMarkings", st_yellow, mats["yellow_paint"], false)
 
@@ -1476,6 +1511,30 @@ static func _load_scene(load_model_cb: Callable, rel_path: String) -> PackedScen
 
 # --- Geometry helpers (Godot front-face winding is CLOCKWISE viewed from +Y!) ---
 
+static func _add_quad_xz_norm_u(st: SurfaceTool, a: Vector2, b: Vector2, right: Vector2, half_w: float, y: float, uv_sy: float) -> void:
+	var p0 := Vector3(a.x - right.x * half_w, y, a.y - right.y * half_w)
+	var p1 := Vector3(a.x + right.x * half_w, y, a.y + right.y * half_w)
+	var p2 := Vector3(b.x + right.x * half_w, y, b.y + right.y * half_w)
+	var p3 := Vector3(b.x - right.x * half_w, y, b.y - right.y * half_w)
+	var v_len: float = a.distance_to(b) * uv_sy
+	var cross_y: float = (p1 - p0).cross(p2 - p0).y
+	st.set_normal(Vector3.UP)
+	if cross_y <= 0.0:
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p1)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(0.0, v_len)); st.add_vertex(p3)
+	else:
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p1)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(0.0, v_len)); st.add_vertex(p3)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+
+
 static func _add_quad_xz(st: SurfaceTool, a: Vector2, b: Vector2, right: Vector2, half_w: float, y: float, uv_sx: float, uv_sy: float) -> void:
 	var p0 := Vector3(a.x - right.x * half_w, y, a.y - right.y * half_w)
 	var p1 := Vector3(a.x + right.x * half_w, y, a.y + right.y * half_w)
@@ -1535,7 +1594,7 @@ static func _add_ring_xz(st: SurfaceTool, center: Vector2, r_in: float, r_out: f
 		st.add_vertex(i0); st.add_vertex(o1); st.add_vertex(i1)
 
 
-static func _commit_surface_mesh(parent: Node3D, mname: String, st: SurfaceTool, mat: StandardMaterial3D, cast_shadow: bool) -> void:
+static func _commit_surface_mesh(parent: Node3D, mname: String, st: SurfaceTool, mat: Material, cast_shadow: bool) -> void:
 	var mesh := st.commit()
 	if mesh == null or mesh.get_surface_count() == 0:
 		return
