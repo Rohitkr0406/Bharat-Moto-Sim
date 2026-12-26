@@ -130,6 +130,7 @@ func _ready() -> void:
 	axis_lock_angular_z = false
 
 	_ensure_rays_and_collider()
+	collision_mask = 1 | 2
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	contact_monitor = true
@@ -790,12 +791,20 @@ func _on_body_entered(body: Node) -> void:
 			flat_right = flat_right.normalized() if flat_right.length_squared() > 0.001 else Vector3.RIGHT
 			var rel_x := ((body as Node3D).global_position - global_position).dot(flat_right) if (body is Node3D and is_inside_tree()) else 0.0
 			var push_dir := -signf(rel_x) if absf(rel_x) > 0.05 else 1.0
-			# P7: Glancing rebound + brief yaw deflection on impact
-			var rebound_fwd := clampf(speed_mps * 0.45, 0.9, 3.6)
-			var rebound_lat := clampf(speed_mps * 0.30, 0.6, 2.2)
+			# Solid Jolt contact (layer 2) already cancels inward velocity; apply only a
+			# gentle glancing deflection so we do not double-bounce or launch the bike.
+			if is_inside_tree():
+				var v := linear_velocity
+				var into_spd := v.dot(flat_fwd)
+				if into_spd > 0.0:
+					v -= flat_fwd * (into_spd * 0.65)
+				v.y = minf(v.y, 0.35)
+				linear_velocity = v
+			var rebound_fwd := clampf(speed_mps * 0.12, 0.25, 0.90)
+			var rebound_lat := clampf(speed_mps * 0.10, 0.20, 0.65)
 			_apply_central_impulse_safe((-flat_fwd * rebound_fwd + flat_right * push_dir * rebound_lat) * mass)
 			_impact_timer = 0.20
-			_impact_yaw_vel = push_dir * clampf(speed_mps * 0.35, 1.2, 3.2)
+			_impact_yaw_vel = push_dir * clampf(speed_mps * 0.25, 0.8, 2.2)
 			lean_angle_deg = clampf(lean_angle_deg + push_dir * 7.5, -config.max_lean_deg, config.max_lean_deg)
 			riding_fault.emit("collision", {"target": body.name, "speed_kmh": speed_kmh})
 			coach_feedback.emit("collision", "Collision at %.0f km/h! Maintain safe clearance & use horn before blind spots." % speed_kmh)

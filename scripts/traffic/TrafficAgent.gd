@@ -55,6 +55,7 @@ var _contact_shadow: MeshInstance3D = null
 
 var _blocked_side: int = 0 # -1 left blocked, +1 right blocked, 0 clear
 var _blocked_side_timer: float = 0.0
+var _blocked_wait_timer: float = 0.0
 var _current_grade: float = 0.0
 
 var _has_start_state: bool = false
@@ -143,6 +144,7 @@ func set_pooled_inactive() -> void:
 	_sudden_stop_timer = 0.0
 	_blocked_side = 0
 	_blocked_side_timer = 0.0
+	_blocked_wait_timer = 0.0
 	is_flashing_headlight = false
 	current_blindspot_zone = ""
 	blindspot_dwell_sec = 0.0
@@ -492,6 +494,7 @@ func _physics_process(delta: float) -> void:
 	if not bool(seg["valid"]):
 		velocity = velocity.move_toward(Vector3.ZERO, 8.0 * delta)
 		move_and_slide()
+		_separate_from_peers()
 		return
 
 	var seg_fwd: Vector3 = seg["fwd"]
@@ -525,6 +528,7 @@ func _physics_process(delta: float) -> void:
 		lateral_offset = lerpf(lateral_offset, _yield_target_offset, 3.0 * delta)
 		velocity = velocity.move_toward(Vector3.ZERO, 11.0 * delta)
 		move_and_slide()
+		_separate_from_peers()
 		return
 
 	var desired_lat := 0.0
@@ -556,6 +560,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		is_climbing = false
 
+	if leader_cap < 0.25:
+		_blocked_wait_timer += delta
+		if _blocked_wait_timer > 4.5:
+			# Anti-deadlock tie-break: creep briefly so crossing jams always drain
+			leader_cap = 1.4
+	else:
+		_blocked_wait_timer = 0.0
 	target_speed = minf(target_speed, leader_cap)
 
 	if wrong_side and _yield_timer > 0.0:
@@ -591,6 +602,7 @@ func _physics_process(delta: float) -> void:
 		look_at(Vector3(look_target.x, global_position.y, look_target.z), Vector3.UP)
 
 	move_and_slide()
+	_separate_from_peers()
 	_check_lateral_wall_collisions(seg_right)
 
 	# Wheel spin & brake light response
@@ -721,25 +733,46 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 		if long_d < 0.0 and long_d > -(comb_l + 6.5) and absf(lat_d) < comb_w + 0.45:
 			has_tailgater = true
 
-		# Same-direction vehicle ahead in our lane corridor
-		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.38:
+		# Same-direction vehicle ahead in our lane corridor (queue cleanly instead of overlapping)
+		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.45:
 			var gap := long_d - comb_l
 			var my_speed := Vector2(velocity.x, velocity.z).length()
-			var safe_gap := 2.2 + my_speed * 0.65
+			var safe_gap := 2.6 + my_speed * 0.65
 			if gap < closest_leader_gap:
 				closest_leader_gap = gap
 				closest_leader_speed = other_speed
 			if gap < safe_gap:
-				var factor := clampf((gap - 1.4) / maxf(safe_gap - 1.4, 0.5), 0.0, 1.0)
+				var factor := clampf((gap - 1.8) / maxf(safe_gap - 1.8, 0.5), 0.0, 1.0)
 				leader_cap = minf(leader_cap, other_speed * factor)
+			if gap < 1.6:
+				leader_cap = 0.0
+
+		# Cross-traffic junction yield (deterministic priority tie-breaker avoids mutual deadlock)
+		elif absf(dir_dot) <= 0.45 and long_d > -0.5 and long_d < comb_l + 5.5 and absf(lat_d) < comb_w + 3.0:
+			var other_dist := rel.length()
+			var yield_to_other := (other_dist < comb_l + 2.2) or (other_speed > 1.5 and get_instance_id() > other.get_instance_id())
+			if yield_to_other:
+				if long_d < comb_l + 1.8:
+					leader_cap = 0.0
+				else:
+					leader_cap = minf(leader_cap, cruise_speed_mps * 0.25)
 
 		# Opposite-direction approaching vehicle in close lateral overlap
 		elif dir_dot < -0.45 and long_d > 0.0 and long_d < comb_l + 24.0:
 			if absf(lat_d) < comb_w + 0.35:
 				var avoid_dir := -1.0 if lat_d >= 0.0 else 1.0
 				oncoming_avoid = avoid_dir * 0.65
-				if long_d < comb_l + 5.5:
+				if long_d < comb_l + 2.5 and absf(lat_d) < comb_w + 0.10:
+					if get_instance_id() > other.get_instance_id():
+						leader_cap = 0.0
+					else:
+						leader_cap = minf(leader_cap, cruise_speed_mps * 0.45)
+				elif long_d < comb_l + 5.5:
 					leader_cap = minf(leader_cap, cruise_speed_mps * 0.55)
+
+		# Emergency anti-overlap check for very tight gaps (< 1.25 m center-to-center)
+		if rel.length() < 1.45 and long_d > -0.25:
+			leader_cap = 0.0
 
 	# Initiate smooth AI overtaking only when overtaking corridor is verified clear
 	if closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
@@ -833,3 +866,28 @@ func _check_lateral_wall_collisions(seg_right: Vector3) -> void:
 			_blocked_side = 1 if side_dot < 0.0 else -1
 			_blocked_side_timer = 0.70
 			break
+
+
+func _separate_from_peers() -> void:
+	const MIN_CENTER_DIST: float = 1.65
+	const MIN_SQ: float = MIN_CENTER_DIST * MIN_CENTER_DIST
+	var my_pos := global_position
+	var total_push := Vector3.ZERO
+	for node in _get_peer_agents():
+		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+			continue
+		var other := node as TrafficAgent
+		if other.is_sleeping:
+			continue
+		var diff := Vector3(my_pos.x - other.global_position.x, 0.0, my_pos.z - other.global_position.z)
+		var dsq := diff.length_squared()
+		if dsq < MIN_SQ:
+			var d := sqrt(dsq)
+			var push_dir := diff / d if d > 0.001 else Vector3(1.0, 0.0, 0.0)
+			total_push += push_dir * ((MIN_CENTER_DIST - d) * 0.75)
+	if total_push.length_squared() > 0.0001:
+		var prev_p := global_position
+		move_and_collide(total_push)
+		if global_position.distance_squared_to(prev_p) < 0.0004:
+			var back_dir := -get_forward_dir()
+			move_and_collide(back_dir * 0.25)

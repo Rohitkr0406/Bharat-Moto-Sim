@@ -1147,6 +1147,20 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 	var lamp_count := 0
 	var tree_count := 0
 
+	# Single shared Jolt StaticBody3D for all ground-level deco props (add all shapes first, then add_child!)
+	var deco_col_body := StaticBody3D.new()
+	deco_col_body.name = "PatnaDecoColliders"
+	deco_col_body.collision_layer = 1
+	deco_col_body.collision_mask = 0
+	deco_col_body.add_to_group("world_obstacle")
+	var deco_box_chai := BoxShape3D.new(); deco_box_chai.size = Vector3(2.2, 2.1, 1.4)
+	var deco_box_chair := BoxShape3D.new(); deco_box_chair.size = Vector3(1.2, 0.85, 1.2)
+	var deco_box_scooter := BoxShape3D.new(); deco_box_scooter.size = Vector3(0.72, 1.15, 1.72)
+	var deco_box_cow := BoxShape3D.new(); deco_box_cow.size = Vector3(0.95, 1.05, 1.75)
+	var deco_box_flex := BoxShape3D.new(); deco_box_flex.size = Vector3(2.0, 2.2, 0.35)
+	var deco_cap_pole := CylinderShape3D.new(); deco_cap_pole.radius = 0.16; deco_cap_pole.height = 5.0
+	var deco_cap_tree := CylinderShape3D.new(); deco_cap_tree.radius = 0.36; deco_cap_tree.height = 4.2
+
 	for s: Dictionary in segs:
 		if _is_slice_edge(s):
 			continue # Slice corridor dressed cleanly by daldali_slice.scn (zero overlapping legacy props!)
@@ -1166,22 +1180,29 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			if chai_ps != null and chai_count < 24 and rng.randf() < 0.65:
 				var cp2: Vector2 = a + dir * (seg_len * rng.randf_range(0.22, 0.44)) + right * (side_a * (edge_off + 0.55))
 				if cp2.distance_to(Vector2(2.0, -24.0)) > 9.0:
-					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5), 1.0, false, 68.0, 2)
+					var cyaw := yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5)
+					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), cyaw, 1.0, false, 68.0, 2)
+					_add_deco_shape(deco_col_body, deco_box_chai, Vector3(cp2.x, 1.05, cp2.y), cyaw)
 					chai_count += 1
 					if chair_ps != null:
 						var chp2: Vector2 = cp2 + dir * 2.1
 						_spawn_deco(parent, chair_ps, Vector3(chp2.x, 0.0, chp2.y), yaw, 0.95, false, 56.0, 2)
+						_add_deco_shape(deco_col_body, deco_box_chair, Vector3(chp2.x, 0.425, chp2.y), yaw)
 
 			# Parked scooter (1 per longer shop segment to keep mobile draw calls lean)
 			if scooter_ps != null and seg_len > 48.0:
 				var spk: Vector2 = a + dir * (seg_len * 0.62) + right * (-side_a * maxf(w * 0.5 - 0.30, 1.55))
-				_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), yaw + rng.randf_range(-0.35, 0.35), 1.0, false, 40.0, 2)
+				var syaw := yaw + rng.randf_range(-0.35, 0.35)
+				_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), syaw, 1.0, false, 40.0, 2)
+				_add_deco_shape(deco_col_body, deco_box_scooter, Vector3(spk.x, 0.575, spk.y), syaw)
 
 			# Sitting cows calmly resting beside drains
 			if sit_cow_ps != null and cow_count < 10 and rng.randf() < 0.32:
 				var cowp: Vector2 = a + dir * (seg_len * rng.randf_range(0.30, 0.75)) + right * (side_a * maxf(w * 0.5 - 0.15, 1.65))
 				if cowp.distance_to(Vector2(2.0, -24.0)) > 12.0:
-					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), yaw + rng.randf_range(-0.5, 0.5), 1.0, false, 68.0, 2)
+					var cowyaw := yaw + rng.randf_range(-0.5, 0.5)
+					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), cowyaw, 1.0, false, 68.0, 2)
+					_add_deco_shape(deco_col_body, deco_box_cow, Vector3(cowp.x, 0.525, cowp.y), cowyaw)
 					cow_count += 1
 
 			# Colorful bunting festoons spanning narrow market galis
@@ -1194,13 +1215,16 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 		# Coaching & commercial flex boards on main roads & chaurahas
 		if flex_ps != null and flex_count < 18 and seg_len > 34.0 and (tier == PatnaRoadGraph.TIER_ARTERIAL or bool(s["has_shops"])):
 			var fp: Vector2 = a + dir * (seg_len * 0.25) + right * ((w * 0.5 + 1.8) * (1.0 if flex_count % 2 == 0 else -1.0))
-			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5), 1.0, false, 88.0, 2)
+			var fyaw := yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5)
+			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), fyaw, 1.0, false, 88.0, 2)
+			_add_deco_shape(deco_col_body, deco_box_flex, Vector3(fp.x, 1.1, fp.y), fyaw)
 			flex_count += 1
 
 		# Modern warm LED streetlights lining arterials & main connectors
 		if lamp_ps != null and lamp_count < 32 and seg_len > 42.0:
 			var lp: Vector2 = a + dir * (seg_len * 0.5) + right * (w * 0.5 + 0.9)
 			_spawn_deco(parent, lamp_ps, Vector3(lp.x, 0.0, lp.y), yaw + PI, 1.0, false, 92.0, 2)
+			_add_deco_shape(deco_col_body, deco_cap_pole, Vector3(lp.x, 2.5, lp.y), 0.0)
 			lamp_count += 1
 
 		# Multi-branch realistic neem / peepal / palm trees along corners & arterials
@@ -1210,6 +1234,7 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + 3.2) * (1.0 if tree_count % 2 == 0 else -1.0))
 				if _inside_any_park(tp, -1.0) or _min_dist_to_roads(tp, segs) > 1.8:
 					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.88, 1.22), true, 115.0, 1)
+					_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
 					tree_count += 1
 
 	# Rich multi-branch neem/peepal/palm clusters inside Subhash Park, Samaddar Park & JP Golambar
@@ -1219,6 +1244,9 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			var chosen: PackedScene = palm_ps if k % 3 == 0 else (peepal_ps if k % 2 == 0 else neem_ps)
 			if chosen != null:
 				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.95, 1.30), true, 115.0, 1)
+				_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
+
+	parent.add_child(deco_col_body)
 
 	# Circling pigeon flock high above Daldali / Subhash Park
 	if bird_ps != null:
@@ -1233,6 +1261,14 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			b.scale = Vector3.ONE * rng.randf_range(0.9, 1.35)
 			flock.add_child(b)
 		parent.add_child(flock)
+
+
+static func _add_deco_shape(body: StaticBody3D, shape: Shape3D, pos: Vector3, yaw: float) -> void:
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = pos
+	cs.rotation.y = yaw
+	body.add_child(cs)
 
 
 static func _spawn_deco(parent: Node3D, ps: PackedScene, pos: Vector3, yaw: float, sc: float, cast_sh: bool, vis_end: float = 0.0, render_layer: int = 1) -> Node3D:

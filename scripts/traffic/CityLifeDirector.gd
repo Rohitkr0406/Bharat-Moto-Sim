@@ -228,6 +228,8 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 		if cand.is_empty():
 			continue
 		var start_p: Vector3 = cand["start_p"]
+		if not _is_spot_clear_of_traffic(start_p, 4.2):
+			continue
 		if not prefer_respawn_band:
 			if bike_ref == null or not is_instance_valid(bike_ref) or start_p.distance_to(bpos) >= 9.5:
 				return cand
@@ -500,6 +502,25 @@ func _step_walkers(delta: float) -> void:
 		w["t"] = t
 		w["dir"] = d
 		var pos := a.lerp(b, t)
+		var bump_cd: float = maxf(0.0, float(w.get("bump_cd", 0.0)) - delta)
+		var bump_off: Vector3 = (w.get("bump_off", Vector3.ZERO) as Vector3).lerp(Vector3.ZERO, minf(1.0, delta * 2.5))
+		if bike_ref != null and is_instance_valid(bike_ref):
+			var bpos := bike_ref.global_position
+			var diff := Vector3(pos.x - bpos.x, 0.0, pos.z - bpos.z)
+			if diff.length_squared() < 1.32:
+				var push := diff.normalized() if diff.length_squared() > 0.001 else Vector3.RIGHT
+				bump_off = push * 1.15
+				d = -d
+				w["dir"] = d
+				if bump_cd <= 0.0 and bike_ref.speed_kmh > 4.5:
+					bump_cd = 1.6
+					if bike_ref.speed_kmh > 10.0:
+						bike_ref.has_crashed = true
+					bike_ref.riding_fault.emit("collision", {"target": node.name, "speed_kmh": bike_ref.speed_kmh})
+					bike_ref.coach_feedback.emit("collision", "Watch out for pedestrians! Slow down & use your horn near sidewalks.")
+		w["bump_cd"] = bump_cd
+		w["bump_off"] = bump_off
+		pos += bump_off
 		node.position = pos
 		var look_dir := (b - a) * d
 		if look_dir.length_squared() > 0.01:
@@ -515,3 +536,15 @@ func _step_walkers(delta: float) -> void:
 		if lr != null: lr.rotation.x = -sw
 		if al != null: al.rotation.x = -sw * 0.65
 		if ar != null: ar.rotation.x = sw * 0.65
+
+
+func _is_spot_clear_of_traffic(pos: Vector3, min_dist: float) -> bool:
+	var min_sq := min_dist * min_dist
+	if traffic_director != null:
+		for a in traffic_director.agents:
+			if is_instance_valid(a) and not a.is_sleeping and a.global_position.distance_squared_to(pos) < min_sq:
+				return false
+	for a in _spawned_vehicles:
+		if is_instance_valid(a) and a.global_position.distance_squared_to(pos) < min_sq:
+			return false
+	return true
