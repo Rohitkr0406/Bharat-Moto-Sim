@@ -186,6 +186,36 @@ static func commit_chunks(parent: Node3D, chunk_batches: Dictionary) -> int:
 	return total_mmis
 
 
+static func queue_backrow(chunk_batches: Dictionary, pos: Vector3, stem: String, tint_idx: int, xf: Transform3D) -> void:
+	var bsz := CHUNK_SZ * 2.0
+	var ck := Vector2i(int(floor(pos.x / bsz)), int(floor(pos.z / bsz)))
+	if not chunk_batches.has(ck):
+		chunk_batches[ck] = {}
+	var cb: Dictionary = chunk_batches[ck]
+	var bk := "%s|%d" % [stem, tint_idx]
+	if not cb.has(bk):
+		var arr: Array[Transform3D] = []
+		cb[bk] = arr
+	(cb[bk] as Array[Transform3D]).append(xf)
+
+
+static func commit_backrow_lod2(parent: Node3D, chunk_batches: Dictionary) -> int:
+	ensure_loaded()
+	var bsz := CHUNK_SZ * 2.0
+	var total_mmis := 0
+	for ck: Vector2i in chunk_batches.keys():
+		var origin := Vector3((float(ck.x) + 0.5) * bsz, 0.0, (float(ck.y) + 0.5) * bsz)
+		var cb: Dictionary = chunk_batches[ck]
+		for bk: String in cb.keys():
+			var parts := bk.split("|")
+			var stem := parts[0]
+			var ti := int(parts[1])
+			var xfs: Array[Transform3D] = cb[bk]
+			_emit_mm(parent, "PatnaBackRow_%s_t%d_C%d_%d_L2" % [stem, ti, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, -1), xfs, origin, 0.0, LOD2_END)
+			total_mmis += 1
+	return total_mmis
+
+
 static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float) -> void:
 	if xforms.is_empty() or mesh == null:
 		return

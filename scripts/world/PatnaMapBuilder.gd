@@ -689,6 +689,9 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	#    Uses the exact 10-module x 3-LOD kit (open shops, HarfBuzz Hindi signs, balconies, chhajjas,
 	#    water tanks, weathered non-woody plaster) batched into 96m chunks with LOD0/1/2 culling!
 	var mod_chunk_batches: Dictionary = {}
+	var backrow_batches: Dictionary = {}
+	var gap_wall_xforms: Array[Transform3D] = []
+	var gap_wall_colors: Array[Color] = []
 	var mod_bldg_count := 0
 	# Single shared StaticBody3D for all modular building wall colliders (prevents Jolt 10,240 body limit!)
 	var mod_col_body := StaticBody3D.new()
@@ -709,29 +712,42 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 		var is_arterial: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL)
 
 		var step_d: float = 4.05 # Exact modular 4.0m bay width so facades stack seamlessly with no gaps!
-		var start_margin: float = 7.5 if is_arterial else 4.6
-		var end_margin: float = 7.5 if is_arterial else 4.6
+		var start_margin: float = 5.2 if is_arterial else 3.0
+		var end_margin: float = 5.2 if is_arterial else 3.0
 		if bool(s["dead_end"]):
-			end_margin = 7.8
+			end_margin = 5.8
 
-		var pos_d: float = start_margin + 2.0
+		var pos_d: float = start_margin + 1.5
 		while pos_d < seg_len - end_margin:
 			for side: float in [-1.0, 1.0]:
 				var setback := rng.randf_range(0.65, 1.35) if is_arterial else rng.randf_range(-0.14, 0.34)
 				var dist_from_center := hw + 0.72 + setback
 				var bp2 := a + dir * pos_d + right * (side * dist_from_center)
 				var col_center2 := bp2 + right * (side * 2.0)
+				var face_yaw := atan2(-right.x * side, -right.y * side)
 
-				if _inside_any_park(col_center2, 2.2):
-					continue
-				if _is_too_close_to_other_road(col_center2, 2.55, segs, s):
-					continue
-				if _near_roundabout(col_center2, 26.0):
+				if _inside_any_park(col_center2, 2.2) or _near_roundabout(col_center2, 26.0):
 					continue
 				if col_center2.x < -428.0 and absf(col_center2.y - 96.0) < 13.0:
 					continue
+				if _is_too_close_to_other_road(col_center2, 2.55, segs, s):
+					# If the roadside edge itself is clear of any real junction carriageway,
+					# fill the void with a weathered compound wall + collider instead of empty terrain!
+					if not _is_too_close_to_other_road(bp2, 0.75, segs, s):
+						var wall_h := rng.randf_range(2.15, 2.75)
+						var wall_b := Basis(Vector3.UP, face_yaw) * Basis.from_scale(Vector3(4.02, wall_h, 0.36))
+						var wall_pos := Vector3(bp2.x, wall_h * 0.5, bp2.y)
+						gap_wall_xforms.append(Transform3D(wall_b, wall_pos))
+						gap_wall_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()].darkened(rng.randf_range(0.08, 0.22)))
+						var wcol := CollisionShape3D.new()
+						var wbx := BoxShape3D.new()
+						wbx.size = Vector3(4.02, wall_h, 0.42)
+						wcol.shape = wbx
+						wcol.position = wall_pos
+						wcol.rotation.y = face_yaw
+						mod_col_body.add_child(wcol)
+					continue
 
-				var face_yaw := atan2(-right.x * side, -right.y * side)
 				var b_basis := Basis(Vector3.UP, face_yaw)
 				var is_open := has_shops and (mod_bldg_count % 3 != 0)
 				var sk := str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()]) if is_open else str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
@@ -768,7 +784,13 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
 
-	# 2. Inner courtyard infill blocks (low-cost MultiMesh only, matching dense Patna satellite roof mosaic!)
+	if not gap_wall_xforms.is_empty():
+		var gwm := BoxMesh.new()
+		gwm.size = Vector3.ONE
+		gwm.material = mats["building_white"]
+		_add_colored_multimesh(parent, "PatnaGapWallsMM", gwm, gap_wall_xforms, gap_wall_colors, false)
+
+	# 2. Inner courtyard infill blocks (replaced legacy PatnaBuildingsMM boxes with low-LOD2 kit back-row!)
 	for gx in range(int(WORLD_MIN_X + 35), int(WORLD_MAX_X - 30), 22):
 		for gz in range(int(WORLD_MIN_Z + 35), int(WORLD_MAX_Z - 30), 22):
 			var p2 := Vector2(float(gx) + rng.randf_range(-4.0, 4.0), float(gz) + rng.randf_range(-4.0, 4.0))
@@ -778,30 +800,22 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 				continue
 			if _min_dist_to_roads(p2, segs) < 12.5:
 				continue
-			var iw: float = rng.randf_range(10.0, 17.0)
-			var il: float = rng.randf_range(10.0, 17.0)
-			var ih: float = rng.randf_range(6.5, 13.5)
-			b_xforms.append(Transform3D(Basis.from_scale(Vector3(iw, ih, il)), Vector3(p2.x, ih * 0.5, p2.y)))
-			b_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()].darkened(rng.randf_range(0.0, 0.14)))
+			var sc_w := rng.randf_range(2.2, 3.6)
+			var sc_d := rng.randf_range(2.2, 3.4)
+			var yaw_br := float(rng.randi() % 4) * (PI * 0.5)
+			var br_basis := Basis(Vector3.UP, yaw_br) * Basis.from_scale(Vector3(sc_w, 1.0, sc_d))
+			var br_pos := Vector3(p2.x, 0.0, p2.y)
+			var ti_br: int = rng.randi() % 3
+			var uk_br := "patna_upper_window_a"
+			var rk_br := "patna_rooftop_flat_b"
+			var floors_br := rng.randi_range(2, 4)
+			for f_i: int in range(floors_br):
+				PatnaModularKit.queue_backrow(backrow_batches, br_pos, uk_br, ti_br, Transform3D(br_basis, Vector3(p2.x, float(f_i) * 3.20, p2.y)))
+			PatnaModularKit.queue_backrow(backrow_batches, br_pos, rk_br, ti_br, Transform3D(br_basis, Vector3(p2.x, float(floors_br) * 3.20, p2.y)))
 			if rng.randf() < 0.35:
-				tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.75, 1.2, 0.75)), Vector3(p2.x + 2.0, ih + 0.6, p2.y - 1.5)))
+				tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.75, 1.2, 0.75)), Vector3(p2.x + 2.0, float(floors_br) * 3.20 + 0.6, p2.y - 1.5)))
 
-	if not b_xforms.is_empty():
-		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE
-		_add_colored_multimesh(parent, "PatnaBuildingsMM", bm, b_xforms, b_colors, false, mats["building_facade_mm"] as StandardMaterial3D)
-		# Flat concrete roof caps so facade window textures NEVER wrap onto horizontal roofs!
-		var roof_xforms: Array[Transform3D] = []
-		for bt: Transform3D in b_xforms:
-			var sc_x: float = bt.basis.x.length()
-			var sc_y: float = bt.basis.y.length()
-			var sc_z: float = bt.basis.z.length()
-			var flat_b := Basis(bt.basis.x.normalized() * (sc_x + 0.16), Vector3.UP * 0.28, bt.basis.z.normalized() * (sc_z + 0.16))
-			roof_xforms.append(Transform3D(flat_b, bt.origin + Vector3(0.0, sc_y * 0.5 + 0.12, 0.0)))
-		var rm := BoxMesh.new()
-		rm.size = Vector3.ONE
-		rm.material = mats["chhajja"]
-		_add_multimesh(parent, "PatnaRoofCapsMM", rm, roof_xforms, false)
+	PatnaModularKit.commit_backrow_lod2(parent, backrow_batches)
 
 	if not shutter_xforms.is_empty():
 		var shm := BoxMesh.new()
