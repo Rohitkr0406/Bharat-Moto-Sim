@@ -572,9 +572,10 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 		for _ti: int in range(tree_cnt):
 			var tx: float = c.x + rng.randf_range(-sz.x * 0.42, sz.x * 0.42)
 			var tz: float = c.y + rng.randf_range(-sz.y * 0.42, sz.y * 0.42)
-			if _min_dist_to_roads(Vector2(tx, tz), segs) < 3.6:
+			var rad: float = rng.randf_range(2.6, 4.4)
+			if _min_dist_to_roads(Vector2(tx, tz), segs) <= rad + 0.25:
 				continue
-			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng)
+			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 1.0, rad)
 
 	# Roadside avenue trees along S Gandhi Maidan Rd & Exhibition Rd
 	for s: Dictionary in segs:
@@ -587,9 +588,11 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 			var step_t: float = 16.0
 			while step_t < seg_len - 12.0:
 				for side: float in [-1.0, 1.0]:
-					var p2: Vector2 = a + dir * step_t + right * (side * (hw + 3.2))
-					if _min_dist_to_roads(p2, segs) >= hw + 2.4:
-						_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, p2.x, p2.y, rng, 0.85)
+					var sc_m: float = 0.85
+					var rad: float = rng.randf_range(2.4, 3.6) * sc_m
+					var p2: Vector2 = a + dir * step_t + right * (side * (hw + rad + 0.8))
+					if _min_dist_to_roads(p2, segs) > rad + 0.25:
+						_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, p2.x, p2.y, rng, sc_m, rad)
 				step_t += 22.0
 
 	# Scattered neem & peepal corner trees overhanging Daldali, Janak Kishore, Gali No 3, Kadamkuan & Thakurbari
@@ -598,8 +601,10 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 		for _k: int in range(3):
 			var tx: float = np.x + rng.randf_range(-16.0, 16.0)
 			var tz: float = np.y + rng.randf_range(-16.0, 16.0)
-			if _min_dist_to_roads(Vector2(tx, tz), segs) >= 2.8:
-				_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 0.92)
+			var sc_m: float = 0.92
+			var rad: float = rng.randf_range(2.4, 3.8) * sc_m
+			if _min_dist_to_roads(Vector2(tx, tz), segs) > rad + 0.25:
+				_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, sc_m, rad)
 
 	if not trunk_xforms.is_empty():
 		var trunk_m := CylinderMesh.new()
@@ -636,11 +641,30 @@ static func _append_tree(
 	x: float,
 	z: float,
 	rng: RandomNumberGenerator,
-	scale_mult: float = 1.0
+	scale_mult: float = 1.0,
+	forced_rad: float = -1.0
 ) -> void:
 	var th: float = rng.randf_range(3.2, 5.2) * scale_mult
-	var rad: float = rng.randf_range(2.6, 4.4) * scale_mult
-	trunks.append(Transform3D(Basis.from_scale(Vector3(1.0, th, 1.0)), Vector3(x, th * 0.5, z)))
+	var rad: float = forced_rad if forced_rad > 0.0 else rng.randf_range(2.6, 4.4) * scale_mult
+	# Extend trunk firmly up INTO the canopy so it never appears detached
+	var trunk_top := th + rad * 0.55
+	trunks.append(Transform3D(Basis.from_scale(Vector3(1.0, trunk_top, 1.0)), Vector3(x, trunk_top * 0.5, z)))
+	# 3 angled main branches radiating from upper trunk into canopy lobes (zero extra draw calls!)
+	var base_y := th * 0.68
+	var br_len := maxf(rad * 0.85, 1.6)
+	var b_ang0 := rng.randf() * TAU
+	for bi: int in range(3):
+		var ang := b_ang0 + float(bi) * (TAU / 3.0) + rng.randf_range(-0.25, 0.25)
+		var tilt := rng.randf_range(0.55, 0.82)
+		var br_dir := Vector3(cos(ang) * sin(tilt), cos(tilt), sin(ang) * sin(tilt)).normalized()
+		var br_mid := Vector3(x, base_y, z) + br_dir * (br_len * 0.5)
+		var up_axis := Vector3.UP
+		var rot_axis := up_axis.cross(br_dir)
+		var br_basis := Basis.IDENTITY
+		if rot_axis.length_squared() > 0.0001:
+			br_basis = Basis(rot_axis.normalized(), acos(clampf(up_axis.dot(br_dir), -1.0, 1.0)))
+		br_basis = br_basis * Basis.from_scale(Vector3(0.45, br_len, 0.45))
+		trunks.append(Transform3D(br_basis, br_mid))
 	darks.append(Transform3D(Basis.from_scale(Vector3(rad, rad * 0.85, rad)), Vector3(x, th + rad * 0.45, z)))
 	lights.append(Transform3D(Basis.from_scale(Vector3(rad * 0.72, rad * 0.65, rad * 0.72)), Vector3(x + rng.randf_range(-0.9, 0.9), th + rad * 0.85, z + rng.randf_range(-0.9, 0.9))))
 
@@ -1244,9 +1268,11 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 		if tree_count < 42 and seg_len > 32.0:
 			var chosen_tree: PackedScene = neem_ps if tree_count % 3 == 0 else (peepal_ps if tree_count % 3 == 1 else palm_ps)
 			if chosen_tree != null:
-				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + 3.2) * (1.0 if tree_count % 2 == 0 else -1.0))
-				if _inside_any_park(tp, -1.0) or _min_dist_to_roads(tp, segs) > 1.8:
-					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.88, 1.22), true, 115.0, 1)
+				var tsc := rng.randf_range(0.88, 1.22)
+				var canopy_r := 3.6 * tsc
+				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + canopy_r + 0.5) * (1.0 if tree_count % 2 == 0 else -1.0))
+				if _min_dist_to_roads(tp, segs) > canopy_r:
+					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, tsc, true, 115.0, 1)
 					_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
 					tree_count += 1
 
@@ -1255,8 +1281,10 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 		for k: int in range(6):
 			var tp := park_center + Vector2(rng.randf_range(-16.0, 16.0), rng.randf_range(-16.0, 16.0))
 			var chosen: PackedScene = palm_ps if k % 3 == 0 else (peepal_ps if k % 2 == 0 else neem_ps)
-			if chosen != null:
-				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.95, 1.30), true, 115.0, 1)
+			var tsc := rng.randf_range(0.95, 1.30)
+			var canopy_r := 3.6 * tsc
+			if chosen != null and _min_dist_to_roads(tp, segs) > canopy_r:
+				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, tsc, true, 115.0, 1)
 				_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
 
 	parent.add_child(deco_col_body)
