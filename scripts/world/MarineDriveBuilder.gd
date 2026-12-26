@@ -1073,27 +1073,47 @@ static func _place_overhead_gantry(parent: Node3D, mats: Dictionary, pos: Vector
 
 static func _populate_traffic_and_hazards(parent: Node3D, load_model_cb: Callable, bike: MotorcycleBody, traffic_dir: TrafficDirector) -> void:
 	var loops: Array[Dictionary] = [
-		{"model": "vehicles/indian_car.glb", "type": "indian_car", "speed": 18.0, "off": 5.2, "nodes": ["digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "viaduct_rise", "pmch_west", "pmch_junction", "krishna_ghat"]},
-		{"model": "vehicles/indian_bus.glb", "type": "indian_bus", "speed": 15.0, "off": 6.2, "nodes": ["digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link"]},
-		{"model": "vehicles/indian_truck.glb", "type": "indian_truck", "speed": 13.5, "off": -5.6, "nodes": ["krishna_ghat", "pmch_junction", "pmch_west", "viaduct_rise", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park", "digha_se_entry"]},
-		{"model": "vehicles/indian_car.glb", "type": "indian_car", "speed": 19.5, "off": 4.8, "nodes": ["atal_digha_exit", "atal_fci", "atal_durga_n", "atal_durga_flyover", "atal_durga_s", "atal_boring"]},
-		{"model": "vehicles/indian_bus.glb", "type": "indian_bus", "speed": 14.0, "off": -4.8, "nodes": ["atal_boring", "atal_durga_s", "atal_durga_flyover", "atal_durga_n", "atal_fci", "atal_digha_exit"]},
-		{"model": "vehicles/auto_rickshaw.glb", "type": "auto_rickshaw", "speed": 9.5, "off": 0.0, "nodes": ["svc_w_1", "svc_w_2", "svc_w_3", "svc_w_4", "svc_e_4", "svc_e_3", "svc_e_2", "svc_e_1"]},
+		{"model": "vehicles/indian_car.glb", "type": "indian_car", "speed": 18.0, "off": -5.2, "nodes": ["digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "viaduct_rise", "pmch_west", "pmch_junction", "krishna_ghat", "pmch_junction", "pmch_west", "viaduct_rise", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park"]},
+		{"model": "vehicles/indian_bus.glb", "type": "indian_bus", "speed": 15.0, "off": -6.2, "nodes": ["digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park"]},
+		{"model": "vehicles/indian_truck.glb", "type": "indian_truck", "speed": 13.5, "off": -5.6, "nodes": ["krishna_ghat", "pmch_junction", "pmch_west", "viaduct_rise", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park", "digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "viaduct_rise", "pmch_west", "pmch_junction"]},
+		{"model": "vehicles/indian_car.glb", "type": "indian_car", "speed": 19.5, "off": -4.8, "nodes": ["atal_digha_exit", "atal_fci", "atal_durga_n", "atal_durga_flyover", "atal_durga_s", "atal_boring", "atal_durga_s", "atal_durga_flyover", "atal_durga_n", "atal_fci"]},
+		{"model": "vehicles/indian_bus.glb", "type": "indian_bus", "speed": 14.0, "off": -4.8, "nodes": ["atal_boring", "atal_durga_s", "atal_durga_flyover", "atal_durga_n", "atal_fci", "atal_digha_exit", "atal_fci", "atal_durga_n", "atal_durga_flyover", "atal_durga_s"]},
+		{"model": "vehicles/auto_rickshaw.glb", "type": "auto_rickshaw", "speed": 9.5, "off": -1.8, "nodes": ["svc_w_1", "svc_w_2", "svc_w_3", "svc_w_4", "svc_e_4", "svc_e_3", "svc_e_2", "svc_e_1", "svc_e_2", "svc_e_3", "svc_e_4", "svc_w_4", "svc_w_3", "svc_w_2"]},
 		{"model": "vehicles/parked_scooter.glb", "type": "wrong_side_scooter", "speed": 8.5, "off": 8.8, "wrong_side": true, "nodes": ["lct_ghat", "kurji_park", "digha_se_entry"]},
 	]
 	for lp: Dictionary in loops:
 		var wps: Array[Vector3] = []
 		var nids: Array = lp["nodes"]
+		var is_wrong := bool(lp.get("wrong_side", false))
 		var lat := float(lp["off"])
-		for i: int in range(nids.size()):
+		var lat_abs := absf(lat) if is_wrong else maxf(absf(lat), 1.8)
+		var count: int = nids.size()
+		for i: int in range(count):
+			var p3_prev := MarineDriveRoadGraph.get_node_pos3(str(nids[(i - 1 + count) % count]))
 			var c3 := MarineDriveRoadGraph.get_node_pos3(str(nids[i]))
-			var n3 := MarineDriveRoadGraph.get_node_pos3(str(nids[(i + 1) % nids.size()]))
-			var d2 := Vector2(n3.x - c3.x, n3.z - c3.z).normalized()
-			var r2 := Vector2(-d2.y, d2.x)
-			wps.append(parent.position + Vector3(c3.x + r2.x * lat, c3.y, c3.z + r2.y * lat))
+			var n3 := MarineDriveRoadGraph.get_node_pos3(str(nids[(i + 1) % count]))
+			var in_v := Vector2(c3.x - p3_prev.x, c3.z - p3_prev.z)
+			var out_v := Vector2(n3.x - c3.x, n3.z - c3.z)
+			var in_d := in_v.normalized() if in_v.length_squared() > 0.01 else Vector2.RIGHT
+			var out_d := out_v.normalized() if out_v.length_squared() > 0.01 else in_d
+			var in_r := Vector2(-in_d.y, in_d.x)
+			var out_r := Vector2(-out_d.y, out_d.x)
+			var avg_r := in_r + out_r
+			if not is_wrong and in_d.dot(out_d) < -0.5:
+				wps.append(parent.position + Vector3(c3.x - in_r.x * lat_abs, c3.y, c3.z - in_r.y * lat_abs))
+				wps.append(parent.position + Vector3(c3.x - out_r.x * lat_abs, c3.y, c3.z - out_r.y * lat_abs))
+				continue
+			if avg_r.length_squared() < 0.01:
+				avg_r = out_r
+			else:
+				avg_r = avg_r.normalized()
+			var miter := clampf(1.0 / maxf(avg_r.dot(out_r), 0.55), 1.0, 1.45)
+			var signed_off := lat if is_wrong else -lat_abs * miter
+			wps.append(parent.position + Vector3(c3.x + avg_r.x * signed_off, c3.y, c3.z + avg_r.y * signed_off))
 		var ag := TrafficAgent.new()
+		ag.lane_offset_from_center = lat_abs
 		parent.add_child(ag)
-		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike, bool(lp.get("wrong_side", false)))
+		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike, is_wrong)
 		if traffic_dir != null:
 			traffic_dir.register_agent(ag)
 

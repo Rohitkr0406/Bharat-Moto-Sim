@@ -14,6 +14,7 @@ extends CharacterBody3D
 @export var climbing_grade_threshold: float = 0.03
 @export var forced_climbing: bool = false
 
+var lane_offset_from_center: float = 0.0
 var waypoints: Array[Vector3] = []
 var current_wp_idx: int = 0
 var lateral_offset: float = 0.0
@@ -25,6 +26,7 @@ var is_flashing_headlight: bool = false
 var current_blindspot_zone: String = ""
 var blindspot_dwell_sec: float = 0.0
 var is_sleeping: bool = false
+var reached_path_end: bool = false
 
 var _prev_wp_idx: int = 0
 var _director: Node = null
@@ -171,6 +173,7 @@ func reconfigure_for_pool(p_waypoints: Array[Vector3], p_speed_mps: float, start
 	_current_grade = 0.0
 	is_climbing = false
 	is_flashing_headlight = false
+	reached_path_end = false
 	current_blindspot_zone = ""
 	blindspot_dwell_sec = 0.0
 	if is_inside_tree():
@@ -631,6 +634,7 @@ func _resolve_path_segment() -> Dictionary:
 	var along := (flat_pos - prev_flat).dot(seg_fwd) if seg_len > 0.05 else 0.0
 	if along >= seg_len - 1.5 or flat_pos.distance_to(target_flat) < 1.8:
 		if current_wp_idx + 1 >= waypoints.size() and not loop_path:
+			reached_path_end = true
 			return {"valid": false}
 		_prev_wp_idx = current_wp_idx
 		current_wp_idx = (current_wp_idx + 1) % waypoints.size()
@@ -760,7 +764,7 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 		# Opposite-direction approaching vehicle in close lateral overlap
 		elif dir_dot < -0.45 and long_d > 0.0 and long_d < comb_l + 24.0:
 			if absf(lat_d) < comb_w + 0.35:
-				var avoid_dir := -1.0 if lat_d >= 0.0 else 1.0
+				var avoid_dir := (-1.0 if not wrong_side else (-1.0 if lat_d >= 0.0 else 1.0))
 				oncoming_avoid = avoid_dir * 0.65
 				if long_d < comb_l + 2.5 and absf(lat_d) < comb_w + 0.10:
 					if get_instance_id() > other.get_instance_id():
@@ -770,16 +774,22 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 				elif long_d < comb_l + 5.5:
 					leader_cap = minf(leader_cap, cruise_speed_mps * 0.55)
 
-		# Emergency anti-overlap check for very tight gaps (< 1.25 m center-to-center)
-		if rel.length() < 1.45 and long_d > -0.25:
-			leader_cap = 0.0
+		# Emergency anti-overlap check for very tight gaps (< 2.2 m center-to-center)
+		if rel.length() < 2.2 and long_d > -0.25:
+			if get_instance_id() > other.get_instance_id():
+				leader_cap = 0.0
 
 	# Initiate smooth AI overtaking only when overtaking corridor is verified clear
 	if closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
 		if cruise_speed_mps > closest_leader_speed + 1.8 and not is_heavy_vehicle() and vehicle_type != "e_rickshaw" and not wrong_side:
-			var sides: Array[float] = [-1.0, 1.0]
+			var max_right_off := maxf(0.0, lane_offset_from_center - 0.35)
+			var sides: Array[float] = [-1.0]
+			if max_right_off >= 0.6:
+				sides.append(1.0)
 			for candidate_side in sides:
 				var candidate_off := candidate_side * minf(1.05, max_lateral_offset)
+				if candidate_off > max_right_off:
+					candidate_off = max_right_off
 				if _is_overtake_corridor_clear(candidate_off, seg_fwd, seg_right, 22.0):
 					_overtake_target_offset = candidate_off
 					_overtake_timer = 3.0
@@ -821,7 +831,8 @@ func _is_overtake_corridor_clear(candidate_off: float, seg_fwd: Vector3, seg_rig
 
 
 func _clamp_safe_lateral_offset(desired_offset: float, seg_fwd: Vector3, seg_right: Vector3) -> float:
-	var clamped := clampf(desired_offset, -max_lateral_offset, max_lateral_offset)
+	var max_right := max_lateral_offset if wrong_side else minf(max_lateral_offset, maxf(0.0, lane_offset_from_center - 0.35))
+	var clamped := clampf(desired_offset, -max_lateral_offset, max_right)
 	if _blocked_side != 0 and signf(clamped) == float(_blocked_side):
 		clamped = 0.0
 

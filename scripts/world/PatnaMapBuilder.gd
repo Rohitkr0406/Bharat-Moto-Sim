@@ -1085,15 +1085,28 @@ static func _populate_graph_traffic_and_hazards(
 	for lp: Dictionary in loops:
 		var wps: Array[Vector3] = []
 		var node_ids: Array = lp["nodes"]
-		var lat_off: float = float(lp["offset"])
-		for i: int in range(node_ids.size()):
+		var lat_abs: float = maxf(absf(float(lp["offset"])), 1.0)
+		var count: int = node_ids.size()
+		for i: int in range(count):
+			var prev_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i - 1 + count) % count]))
 			var cur_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[i]))
-			var nxt_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i + 1) % node_ids.size()]))
-			var d := (nxt_p - cur_p).normalized()
-			var r := Vector2(-d.y, d.x)
-			var p2 := cur_p + r * lat_off
+			var nxt_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i + 1) % count]))
+			var in_v := cur_p - prev_p
+			var out_v := nxt_p - cur_p
+			var in_d := in_v.normalized() if in_v.length_squared() > 0.01 else Vector2.RIGHT
+			var out_d := out_v.normalized() if out_v.length_squared() > 0.01 else in_d
+			var in_r := Vector2(-in_d.y, in_d.x)
+			var out_r := Vector2(-out_d.y, out_d.x)
+			var avg_r := in_r + out_r
+			if avg_r.length_squared() < 0.01:
+				avg_r = out_r
+			else:
+				avg_r = avg_r.normalized()
+			var miter := clampf(1.0 / maxf(avg_r.dot(out_r), 0.55), 1.0, 1.45)
+			var p2 := cur_p - avg_r * (lat_abs * miter)
 			wps.append(parent.position + Vector3(p2.x, 0.0, p2.y))
 		var ag := TrafficAgent.new()
+		ag.lane_offset_from_center = lat_abs
 		parent.add_child(ag)
 		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike)
 		if traffic_dir != null:

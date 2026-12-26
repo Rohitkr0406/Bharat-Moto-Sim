@@ -192,6 +192,8 @@ func _populate_initial_traffic() -> void:
 		if _setup_complete:
 			runtime_agents_allocated += 1
 		var wps: Array[Vector3] = spec["wps"]
+		ag.lane_offset_from_center = float(spec.get("lane_off", 1.0))
+		ag.loop_path = bool(spec.get("loop_path", true))
 		ag.setup_vehicle(_load_scene(str(spec["model_path"])), str(spec["v_type"]), wps, float(spec["speed_mps"]), bike_ref, bool(spec["wrong_side"]))
 		var start_p: Vector3 = spec["start_p"]
 		ag.global_position = start_p
@@ -270,6 +272,8 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 	var speed_mps := 7.0
 	var wrong_side := false
 
+	var lane_off_abs := 1.0
+	var loop_path_val := true
 	if city_mode == "patna":
 		var edges := PatnaRoadGraph.EDGES
 		if edges.is_empty():
@@ -284,13 +288,26 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 		var d2 := (b2 - a2).normalized()
 		var r2 := Vector2(-d2.y, d2.x)
 		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lat := lane_side * clampf(w * 0.24, 0.75, 2.5)
-		var p_a := a2 + r2 * lat
-		var p_b := b2 + r2 * lat
-		wps = [
-			world_origin + Vector3(p_a.x, 0.0, p_a.y),
-			world_origin + Vector3(p_b.x, 0.0, p_b.y),
-		]
+		var lat := -lane_side * clampf(w * 0.24, 0.95, 2.5)
+		lane_off_abs = absf(lat)
+		var a_out := a2 - r2 * lane_off_abs
+		var b_out := b2 - r2 * lane_off_abs
+		var b_ret := b2 + r2 * lane_off_abs
+		var a_ret := a2 + r2 * lane_off_abs
+		if lane_side < 0.0:
+			wps = [
+				world_origin + Vector3(b_ret.x, 0.0, b_ret.y),
+				world_origin + Vector3(a_ret.x, 0.0, a_ret.y),
+				world_origin + Vector3(a_out.x, 0.0, a_out.y),
+				world_origin + Vector3(b_out.x, 0.0, b_out.y),
+			]
+		else:
+			wps = [
+				world_origin + Vector3(a_out.x, 0.0, a_out.y),
+				world_origin + Vector3(b_out.x, 0.0, b_out.y),
+				world_origin + Vector3(b_ret.x, 0.0, b_ret.y),
+				world_origin + Vector3(a_ret.x, 0.0, a_ret.y),
+			]
 		var roll := _rng.randf()
 		if tier == PatnaRoadGraph.TIER_ARTERIAL:
 			if roll < 0.30: model_path = "vehicles/indian_car.glb"; v_type = "indian_car"; speed_mps = _rng.randf_range(8.5, 12.5)
@@ -303,8 +320,6 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 			elif roll < 0.62: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(5.5, 8.2)
 			elif roll < 0.84: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(5.2, 7.2)
 			else: model_path = "vehicles/cycle_rickshaw.glb"; v_type = "cycle_rickshaw"; speed_mps = _rng.randf_range(2.8, 3.8)
-		if lane_side < 0.0:
-			wps.reverse()
 
 	elif city_mode == "marine_drive":
 		var edges := MarineDriveRoadGraph.EDGES
@@ -320,11 +335,35 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 		var d2 := Vector2(b3.x - a3.x, b3.z - a3.z).normalized()
 		var r2 := Vector2(-d2.y, d2.x)
 		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lat := lane_side * clampf(w * 0.28, 1.5, 5.5)
-		wps = [
-			world_origin + Vector3(a3.x + r2.x * lat, a3.y, a3.z + r2.y * lat),
-			world_origin + Vector3(b3.x + r2.x * lat, b3.y, b3.z + r2.y * lat),
-		]
+		var lat := -lane_side * clampf(w * 0.24, 1.5, 4.2)
+		lane_off_abs = absf(lat)
+		var is_divided := bool(e.get("divided", false))
+		loop_path_val = not is_divided
+		if is_divided:
+			if lane_side < 0.0:
+				wps = [
+					world_origin + Vector3(b3.x + r2.x * lane_off_abs, b3.y, b3.z + r2.y * lane_off_abs),
+					world_origin + Vector3(a3.x + r2.x * lane_off_abs, a3.y, a3.z + r2.y * lane_off_abs),
+				]
+			else:
+				wps = [
+					world_origin + Vector3(a3.x - r2.x * lane_off_abs, a3.y, a3.z - r2.y * lane_off_abs),
+					world_origin + Vector3(b3.x - r2.x * lane_off_abs, b3.y, b3.z - r2.y * lane_off_abs),
+				]
+		elif lane_side < 0.0:
+			wps = [
+				world_origin + Vector3(b3.x + r2.x * lane_off_abs, b3.y, b3.z + r2.y * lane_off_abs),
+				world_origin + Vector3(a3.x + r2.x * lane_off_abs, a3.y, a3.z + r2.y * lane_off_abs),
+				world_origin + Vector3(a3.x - r2.x * lane_off_abs, a3.y, a3.z - r2.y * lane_off_abs),
+				world_origin + Vector3(b3.x - r2.x * lane_off_abs, b3.y, b3.z - r2.y * lane_off_abs),
+			]
+		else:
+			wps = [
+				world_origin + Vector3(a3.x - r2.x * lane_off_abs, a3.y, a3.z - r2.y * lane_off_abs),
+				world_origin + Vector3(b3.x - r2.x * lane_off_abs, b3.y, b3.z - r2.y * lane_off_abs),
+				world_origin + Vector3(b3.x + r2.x * lane_off_abs, b3.y, b3.z + r2.y * lane_off_abs),
+				world_origin + Vector3(a3.x + r2.x * lane_off_abs, a3.y, a3.z + r2.y * lane_off_abs),
+			]
 		var roll := _rng.randf()
 		if tier == MarineDriveRoadGraph.TIER_SERVICE:
 			if roll < 0.45: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(7.0, 10.0)
@@ -335,18 +374,27 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 			elif roll < 0.65: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(12.0, 17.5)
 			elif roll < 0.82: model_path = "vehicles/indian_bus.glb"; v_type = "indian_bus"; speed_mps = _rng.randf_range(12.5, 16.5)
 			else: model_path = "vehicles/indian_truck.glb"; v_type = "indian_truck"; speed_mps = _rng.randf_range(10.5, 14.5)
-		if lane_side < 0.0:
-			wps.reverse()
 
 	elif city_mode == "city_arterial":
 		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lx := lane_side * _rng.randf_range(2.2, 4.0)
+		var lx := -lane_side * _rng.randf_range(2.2, 4.0)
+		lane_off_abs = absf(lx)
 		var z_a := -18.0
 		var z_b := -255.0
 		if lane_side < 0.0:
-			wps = [world_origin + Vector3(lx, 0.0, z_b), world_origin + Vector3(lx, 0.0, z_a)]
+			wps = [
+				world_origin + Vector3(lane_off_abs, 0.0, z_b),
+				world_origin + Vector3(lane_off_abs, 0.0, z_a),
+				world_origin + Vector3(-lane_off_abs, 0.0, z_a),
+				world_origin + Vector3(-lane_off_abs, 0.0, z_b),
+			]
 		else:
-			wps = [world_origin + Vector3(lx, 0.0, z_a), world_origin + Vector3(lx, 0.0, z_b)]
+			wps = [
+				world_origin + Vector3(-lane_off_abs, 0.0, z_a),
+				world_origin + Vector3(-lane_off_abs, 0.0, z_b),
+				world_origin + Vector3(lane_off_abs, 0.0, z_b),
+				world_origin + Vector3(lane_off_abs, 0.0, z_a),
+			]
 		var roll := _rng.randf()
 		if roll < 0.32: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(7.0, 10.5)
 		elif roll < 0.58: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(6.2, 8.2)
@@ -364,6 +412,8 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 		"speed_mps": speed_mps,
 		"wrong_side": wrong_side,
 		"start_p": start_p,
+		"lane_off": lane_off_abs,
+		"loop_path": loop_path_val,
 	}
 
 
@@ -375,7 +425,7 @@ func _recycle_far_vehicles() -> void:
 	for ag: TrafficAgent in _spawned_vehicles:
 		if not is_instance_valid(ag):
 			continue
-		if ag.global_position.distance_to(bpos) > CULL_DIST_M:
+		if ag.reached_path_end or ag.global_position.distance_to(bpos) > CULL_DIST_M:
 			if traffic_director != null:
 				traffic_director.unregister_agent(ag)
 			ag.set_pooled_inactive()
@@ -397,6 +447,8 @@ func _recycle_far_vehicles() -> void:
 		if not is_instance_valid(ag):
 			continue
 		var wps: Array[Vector3] = spec["wps"]
+		ag.lane_offset_from_center = float(spec.get("lane_off", 1.0))
+		ag.loop_path = bool(spec.get("loop_path", true))
 		ag.reconfigure_for_pool(wps, float(spec["speed_mps"]), start_p, bool(spec["wrong_side"]))
 		ag.set_dusk_lights(_dusk_mode)
 		if traffic_director != null:
