@@ -437,6 +437,7 @@ func _run() -> void:
 			var mod_batches: Dictionary = {} # key -> Array[Transform3D]
 			var b_step := 4.0
 			var bd := d0 + 2.0
+			var closed_streak := {-1.0: 0, 1.0: 0}
 			while bd < d1 - 1.2:
 				# Leave clean cross-street sightline openings near every node junction!
 				var near_junc := (bd < 4.5 or bd > seg_len - 4.5)
@@ -447,11 +448,14 @@ func _run() -> void:
 						var bp2 := a2 + dir2 * bd + right2 * (side * dist_from_center)
 						var face_yaw := atan2(-right2.x * side, -right2.y * side)
 
-						# Deterministic ~66% OPEN shops in daytime (strictly in 60-70% target!)
-						var is_open := (total_buildings % 3 != 0)
+						# Seeded random ~80% OPEN / 20% CLOSED shops, max 2 closed in a row per side
+						var streak := int(closed_streak[side])
+						var is_open := true if streak >= 2 else (rng.randf() < 0.80)
 						if is_open:
+							closed_streak[side] = 0
 							total_open += 1
 						else:
+							closed_streak[side] = streak + 1
 							total_closed += 1
 						var sk := str(shop_open_keys[rng.randi() % shop_open_keys.size()]) if is_open else str(shop_closed_keys[rng.randi() % shop_closed_keys.size()])
 						var uk := str(upper_keys[rng.randi() % upper_keys.size()])

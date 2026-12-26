@@ -698,6 +698,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	mod_col_body.name = "PatnaModBuildingColliders"
 	mod_col_body.collision_layer = 1
 	mod_col_body.add_to_group("world_obstacle")
+	var shop_stats: Dictionary = {}
 	for s: Dictionary in segs:
 		# Skip only the 3 hero vertical-slice segments (already built with props/decals/peds in daldali_slice.scn!)
 		if _is_slice_edge(s):
@@ -710,6 +711,11 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 		var has_shops: bool = bool(s["has_shops"])
 		var tier: String = str(s["tier"])
 		var is_arterial: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL)
+		var road_name := str(s.get("name", "Road"))
+		if not shop_stats.has(road_name):
+			shop_stats[road_name] = {"has_shops": has_shops, "open": 0, "closed": 0, "residential": 0, "max_closed_streak": 0}
+		var st_entry: Dictionary = shop_stats[road_name]
+		var closed_streak := {-1.0: 0, 1.0: 0}
 
 		var step_d: float = 4.05 # Exact modular 4.0m bay width so facades stack seamlessly with no gaps!
 		var start_margin: float = 5.2 if is_arterial else 3.0
@@ -749,20 +755,44 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 					continue
 
 				var b_basis := Basis(Vector3.UP, face_yaw)
-				var is_open := has_shops and (mod_bldg_count % 3 != 0)
-				var sk := str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()]) if is_open else str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
+				var sk := ""
+				var gf_scale_y := 1.0
+				var shop_h := 3.40
+				var si_use := -1
+				if has_shops:
+					var streak := int(closed_streak[side])
+					var is_open := true if streak >= 2 else (rng.randf() < 0.80)
+					if is_open:
+						closed_streak[side] = 0
+						st_entry["open"] = int(st_entry["open"]) + 1
+						sk = str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()])
+						shop_h = 3.60 if sk == "patna_shopfront_open_a" else 3.50
+					else:
+						streak += 1
+						closed_streak[side] = streak
+						st_entry["closed"] = int(st_entry["closed"]) + 1
+						if streak > int(st_entry["max_closed_streak"]):
+							st_entry["max_closed_streak"] = streak
+						sk = str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
+						shop_h = 3.40
+				else:
+					# Non-shop residential roads: arched entry / grilled window bays instead of 100% shutters!
+					st_entry["residential"] = int(st_entry["residential"]) + 1
+					sk = "patna_upper_arch_a" if rng.randf() < 0.45 else "patna_upper_window_a"
+					gf_scale_y = 1.06
+					shop_h = 3.20 * gf_scale_y
 				var uk := str(PatnaModularKit.UPPER_KEYS[rng.randi() % PatnaModularKit.UPPER_KEYS.size()])
 				var rk := str(PatnaModularKit.ROOF_KEYS[rng.randi() % PatnaModularKit.ROOF_KEYS.size()])
 				var ti: int = rng.randi() % 3
 				var c_ix: int = int(floor(bp2.x / PatnaModularKit.CHUNK_SZ))
 				var c_iz: int = int(floor(bp2.y / PatnaModularKit.CHUNK_SZ))
-				var si: int = (ti + absi(c_ix) + absi(c_iz)) % 4
+				if has_shops:
+					si_use = (ti + absi(c_ix) + absi(c_iz)) % 4
 				var floors: int = (3 if rng.randf() < 0.55 else 4) if is_arterial else (2 if rng.randf() < 0.45 else (3 if rng.randf() < 0.80 else 4))
 				var up_sc := rng.randf_range(0.95, 1.06)
-				var shop_h := 3.60 if sk == "patna_shopfront_open_a" else (3.50 if sk == "patna_shopfront_open_b" else 3.40)
 				var b_origin := Vector3(bp2.x, 0.0, bp2.y)
 
-				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si, Transform3D(b_basis, b_origin))
+				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si_use, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, gf_scale_y, 1.0)), b_origin))
 				var yt := shop_h
 				for _f: int in range(floors - 1):
 					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
@@ -780,6 +810,8 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 				mod_col_body.add_child(col)
 
 			pos_d += step_d
+
+	parent.set_meta("patna_shop_stats", shop_stats)
 
 	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
