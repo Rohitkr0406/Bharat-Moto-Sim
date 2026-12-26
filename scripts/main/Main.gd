@@ -194,10 +194,14 @@ var _stored_zone_id: String = ""
 var _progress: Dictionary = {}
 var _icon_cache: Dictionary = {}
 var _card_cache: Dictionary = {}
+var _bench_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
 	_debug_stats = DebugStatsOverlay.new()
+	_debug_stats.bench_snapshot_cb = Callable(self, "_bench_take_snapshot")
+	_debug_stats.bench_apply_cb = Callable(self, "_bench_apply_phase")
+	_debug_stats.bench_restore_cb = Callable(self, "_bench_restore_snapshot")
 	add_child(_debug_stats)
 	if is_inside_tree():
 		get_tree().set_auto_accept_quit(false)
@@ -1485,6 +1489,21 @@ func _build_settings_panel() -> void:
 	)
 	tv.add_child(dbg_chk)
 
+	if OS.is_debug_build():
+		var bench_btn := Button.new()
+		bench_btn.text = "Run Perf Bench (5x10s)"
+		bench_btn.custom_minimum_size = Vector2(0, 38)
+		_apply_font(bench_btn, _font_semibold, 14)
+		_apply_button_style(bench_btn, COL_CARBON, COL_SAFFRON, 3)
+		bench_btn.pressed.connect(func():
+			if _settings_layer != null:
+				_settings_layer.visible = false
+			_set_paused(false)
+			if _debug_stats != null:
+				_debug_stats.start_bench(10.0)
+		)
+		tv.add_child(bench_btn)
+
 	var amb_chk := CheckButton.new()
 	amb_chk.text = "Ambient City Soundscape (Horns / Market / River)"
 	amb_chk.button_pressed = _city_ambience_enabled
@@ -2232,6 +2251,8 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 
 	_hide_loading_overlay()
 	_loading_in_progress = false
+	if _debug_stats != null:
+		_debug_stats.set_session_active(true)
 	WorldBuilder.perf_mark("lesson_start", perf_t)
 	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_start_session", perf_start)
 	_log_perf_state("start_state")
@@ -2313,6 +2334,8 @@ func _return_to_main_menu() -> void:
 
 
 func _teardown_session() -> void:
+	if _debug_stats != null:
+		_debug_stats.set_session_active(false)
 	_exit_menu_hud_preview(false)
 	_session_active = false
 	_set_paused(false)
@@ -2341,6 +2364,105 @@ func _teardown_session() -> void:
 		_bike = null
 	_cockpit = null
 	_audio = null
+
+
+func _bench_take_snapshot() -> void:
+	var lights: Dictionary = {}
+	if _world_container != null:
+		for n in _world_container.find_children("*", "DirectionalLight3D", true, false):
+			var dl := n as DirectionalLight3D
+			lights[dl] = dl.shadow_enabled
+	var life_dirs: Dictionary = {}
+	if _world_container != null:
+		for n in _world_container.find_children("*", "CityLifeDirector", true, false):
+			life_dirs[n] = n.is_processing()
+	var agent_states: Dictionary = {}
+	var hazard_states: Dictionary = {}
+	if _traffic != null:
+		for a in _traffic.agents:
+			if is_instance_valid(a):
+				agent_states[a] = {"vis": a.visible, "sleep": a.is_sleeping}
+		for h in _traffic.hazards:
+			if is_instance_valid(h):
+				hazard_states[h] = {"vis": h.visible, "sleep": h.is_sleeping}
+	var vp := get_viewport()
+	_bench_snapshot = {
+		"mirrors_enabled": _cockpit.mirrors_enabled if _cockpit != null else _mirrors_enabled,
+		"render_scale": vp.scaling_3d_scale if vp != null else 1.0,
+		"lights": lights,
+		"traffic_proc": _traffic.is_processing() if _traffic != null else true,
+		"life_dirs": life_dirs,
+		"agent_states": agent_states,
+		"hazard_states": hazard_states,
+	}
+
+
+func _bench_restore_snapshot() -> void:
+	if _bench_snapshot.is_empty():
+		return
+	var mir_on := bool(_bench_snapshot.get("mirrors_enabled", _mirrors_enabled))
+	if _cockpit != null:
+		_cockpit.mirrors_enabled = mir_on
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = float(_bench_snapshot.get("render_scale", 1.0))
+	var lights: Dictionary = _bench_snapshot.get("lights", {})
+	for dl_var in lights.keys():
+		if is_instance_valid(dl_var):
+			(dl_var as DirectionalLight3D).shadow_enabled = bool(lights[dl_var])
+	var life_dirs: Dictionary = _bench_snapshot.get("life_dirs", {})
+	for ld_var in life_dirs.keys():
+		if is_instance_valid(ld_var):
+			(ld_var as Node).set_process(bool(life_dirs[ld_var]))
+	var agent_states: Dictionary = _bench_snapshot.get("agent_states", {})
+	for a_var in agent_states.keys():
+		if is_instance_valid(a_var):
+			var st: Dictionary = agent_states[a_var]
+			var a := a_var as TrafficAgent
+			a.visible = bool(st["vis"])
+			a.set_sleeping(bool(st["sleep"]))
+	var hazard_states: Dictionary = _bench_snapshot.get("hazard_states", {})
+	for h_var in hazard_states.keys():
+		if is_instance_valid(h_var):
+			var st: Dictionary = hazard_states[h_var]
+			var h := h_var as GaliHazardAI
+			h.visible = bool(st["vis"])
+			h.set_sleeping(bool(st["sleep"]))
+	if _traffic != null:
+		_traffic.set_process(bool(_bench_snapshot.get("traffic_proc", true)))
+		_traffic.update_sleep_states(true)
+
+
+func _bench_apply_phase(phase: String) -> void:
+	_bench_restore_snapshot()
+	match phase:
+		"baseline":
+			pass
+		"traffic_hazards_off":
+			if _traffic != null:
+				_traffic.set_process(false)
+				for a in _traffic.agents:
+					if is_instance_valid(a):
+						a.visible = false
+						a.set_sleeping(true)
+				for h in _traffic.hazards:
+					if is_instance_valid(h):
+						h.visible = false
+						h.set_sleeping(true)
+			if _world_container != null:
+				for n in _world_container.find_children("*", "CityLifeDirector", true, false):
+					n.set_process(false)
+		"mirrors_off":
+			if _cockpit != null:
+				_cockpit.mirrors_enabled = false
+		"shadows_off":
+			if _world_container != null:
+				for n in _world_container.find_children("*", "DirectionalLight3D", true, false):
+					(n as DirectionalLight3D).shadow_enabled = false
+		"render_scale_0.7":
+			var vp := get_viewport()
+			if vp != null:
+				vp.scaling_3d_scale = 0.7
 
 
 func _on_lesson_updated(title: String, objective: String) -> void:
