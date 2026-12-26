@@ -12,10 +12,16 @@ extends Node
 @export var bike_ref: MotorcycleBody
 @export var traffic_director: TrafficDirector
 
+const RESPAWN_MIN_M: float = 60.0
+const RESPAWN_MAX_M: float = 200.0
+const CULL_DIST_M: float = 230.0
+
 var _load_model_cb: Callable
 var _parent_root: Node3D
 var _update_timer: float = 0.0
+var _all_vehicles: Array[TrafficAgent] = []
 var _spawned_vehicles: Array[TrafficAgent] = []
+var _vehicle_pool: Array[TrafficAgent] = []
 var _spawned_walkers: Array[Dictionary] = [] # {node: Node3D, a: Vector3, b: Vector3, t: float, dir: float, speed: float, phase: float, legs: Array, arms: Array}
 var _target_vehicles: int = 34
 var _target_walkers: int = 28
@@ -25,6 +31,12 @@ var _density_scale: float = 1.0 # Low=0.45, Medium=0.72, High=1.0
 var _district_min_xz: Vector2 = Vector2.ZERO
 var _district_max_xz: Vector2 = Vector2.ZERO
 var _has_district_bounds: bool = false
+var _setup_complete: bool = false
+
+# Telemetry for automated pooling checks
+var total_agents_allocated: int = 0
+var runtime_agents_allocated: int = 0
+var recycle_count: int = 0
 
 var _ped_models: Array[String] = [
 	"props/ped_kurta.glb",
@@ -43,6 +55,10 @@ func setup(parent_root: Node3D, mode: String, origin: Vector3, bike: MotorcycleB
 	_load_model_cb = load_cb
 	_density_scale = clampf(density_scale, 0.35, 1.25)
 	_rng.seed = 918273
+	_setup_complete = false
+	total_agents_allocated = 0
+	runtime_agents_allocated = 0
+	recycle_count = 0
 
 	match city_mode:
 		"patna":
@@ -61,11 +77,12 @@ func setup(parent_root: Node3D, mode: String, origin: Vector3, bike: MotorcycleB
 	# Compute exact district road-network XZ bounds so sleeping checks never guess magic offsets
 	_compute_district_bounds()
 
-	# Populate initial dense living bubble immediately on frame 0
+	# Pre-allocate full vehicle pool during loading (zero gameplay allocations!)
 	if _target_vehicles > 0:
 		_populate_initial_traffic()
 	if _target_walkers > 0:
 		_populate_initial_walkers()
+	_setup_complete = true
 
 
 func _compute_district_bounds() -> void:
@@ -113,6 +130,14 @@ func get_active_vehicle_count() -> int:
 	return n
 
 
+func get_pooled_vehicle_count() -> int:
+	var n := 0
+	for a: TrafficAgent in _vehicle_pool:
+		if is_instance_valid(a):
+			n += 1
+	return n
+
+
 func get_active_walker_count() -> int:
 	var n := 0
 	for w: Dictionary in _spawned_walkers:
@@ -124,7 +149,7 @@ func get_active_walker_count() -> int:
 
 func set_dusk_mode(is_dusk: bool) -> void:
 	_dusk_mode = is_dusk
-	for a: TrafficAgent in _spawned_vehicles:
+	for a: TrafficAgent in _all_vehicles:
 		if is_instance_valid(a):
 			a.set_dusk_lights(is_dusk)
 
@@ -137,7 +162,7 @@ func _process(delta: float) -> void:
 	# Animate sidewalk walkers smoothly every frame (zero physics cost!)
 	_step_walkers(delta)
 
-	# Recycle/stream distant vehicles at 2 Hz for zero mobile overhead
+	# Recycle/stream distant vehicles via object pool at 2 Hz (zero allocs)
 	_update_timer += delta
 	if _update_timer >= 0.5:
 		_update_timer = 0.0
@@ -156,12 +181,87 @@ func _load_scene(rel_path: String) -> PackedScene:
 
 
 func _populate_initial_traffic() -> void:
-	var need := maxi(0, _target_vehicles - _spawned_vehicles.size())
+	var need := maxi(0, _target_vehicles - _all_vehicles.size())
 	for i: int in range(need):
-		_spawn_vehicle_on_random_edge(i)
+		var spec := _pick_edge_spec(i, false)
+		if spec.is_empty():
+			continue
+		var ag := TrafficAgent.new()
+		_parent_root.add_child(ag)
+		total_agents_allocated += 1
+		if _setup_complete:
+			runtime_agents_allocated += 1
+		var wps: Array[Vector3] = spec["wps"]
+		ag.setup_vehicle(_load_scene(str(spec["model_path"])), str(spec["v_type"]), wps, float(spec["speed_mps"]), bike_ref, bool(spec["wrong_side"]))
+		var start_p: Vector3 = spec["start_p"]
+		ag.global_position = start_p
+		ag.capture_start_state()
+		if _dusk_mode:
+			ag.set_dusk_lights(true)
+		_all_vehicles.append(ag)
+		if bike_ref != null and start_p.distance_to(bike_ref.global_position) < 9.5:
+			ag.set_pooled_inactive()
+			_vehicle_pool.append(ag)
+		else:
+			if traffic_director != null:
+				traffic_director.register_agent(ag)
+			_spawned_vehicles.append(ag)
 
 
-func _spawn_vehicle_on_random_edge(seed_idx: int) -> void:
+func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
+	var bpos := bike_ref.global_position if (bike_ref != null and is_instance_valid(bike_ref)) else world_origin
+	var bike_fwd := Vector3.FORWARD
+	if bike_ref != null and is_instance_valid(bike_ref):
+		bike_fwd = -bike_ref.global_transform.basis.z
+		bike_fwd.y = 0.0
+		if bike_fwd.length_squared() > 0.001:
+			bike_fwd = bike_fwd.normalized()
+		else:
+			bike_fwd = Vector3.FORWARD
+
+	var best_spec: Dictionary = {}
+	var best_score: float = -1e9
+	var attempts := 24 if prefer_respawn_band else 4
+
+	for attempt: int in range(attempts):
+		var cand := _sample_random_edge_spec(seed_idx + attempt * 13)
+		if cand.is_empty():
+			continue
+		var start_p: Vector3 = cand["start_p"]
+		if not prefer_respawn_band:
+			if bike_ref == null or not is_instance_valid(bike_ref) or start_p.distance_to(bpos) >= 9.5:
+				return cand
+			best_spec = cand
+			continue
+
+		var dist := start_p.distance_to(bpos)
+		if dist < 20.0:
+			continue
+		var to_p := Vector3(start_p.x - bpos.x, 0.0, start_p.z - bpos.z).normalized()
+		var in_view := to_p.dot(bike_fwd) > 0.35
+		var in_band := (dist >= RESPAWN_MIN_M and dist <= RESPAWN_MAX_M)
+		var in_fallback := (dist >= 40.0 and dist <= CULL_DIST_M - 10.0)
+		var score := 0.0
+		if in_band:
+			score += 100.0
+		elif in_fallback:
+			score += 40.0
+		else:
+			score -= absf(dist - 120.0) * 0.2
+		if not in_view:
+			score += 30.0
+		# Prefer closer side of band (80-150m) so streets stay lively
+		score -= absf(dist - 115.0) * 0.1
+		if score > best_score:
+			best_score = score
+			best_spec = cand
+			if in_band and not in_view:
+				return cand
+
+	return best_spec
+
+
+func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 	var wps: Array[Vector3] = []
 	var model_path := "vehicles/auto_rickshaw.glb"
 	var v_type := "auto_rickshaw"
@@ -171,14 +271,14 @@ func _spawn_vehicle_on_random_edge(seed_idx: int) -> void:
 	if city_mode == "patna":
 		var edges := PatnaRoadGraph.EDGES
 		if edges.is_empty():
-			return
+			return {}
 		var e: Dictionary = edges[(seed_idx * 7 + _rng.randi()) % edges.size()]
 		var tier := str(e["tier"])
 		var a2 := PatnaRoadGraph.get_node_pos(str(e["from"]))
 		var b2 := PatnaRoadGraph.get_node_pos(str(e["to"]))
 		var w := float(e["width"])
 		if a2.distance_to(b2) < 12.0:
-			return
+			return {}
 		var d2 := (b2 - a2).normalized()
 		var r2 := Vector2(-d2.y, d2.x)
 		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
@@ -207,14 +307,14 @@ func _spawn_vehicle_on_random_edge(seed_idx: int) -> void:
 	elif city_mode == "marine_drive":
 		var edges := MarineDriveRoadGraph.EDGES
 		if edges.is_empty():
-			return
+			return {}
 		var e: Dictionary = edges[(seed_idx * 5 + _rng.randi()) % edges.size()]
 		var tier := str(e["tier"])
 		var a3 := MarineDriveRoadGraph.get_node_pos3(str(e["from"]))
 		var b3 := MarineDriveRoadGraph.get_node_pos3(str(e["to"]))
 		var w := float(e["width"])
 		if a3.distance_to(b3) < 20.0:
-			return
+			return {}
 		var d2 := Vector2(b3.x - a3.x, b3.z - a3.z).normalized()
 		var r2 := Vector2(-d2.y, d2.x)
 		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
@@ -250,23 +350,19 @@ func _spawn_vehicle_on_random_edge(seed_idx: int) -> void:
 		elif roll < 0.58: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(6.2, 8.2)
 		elif roll < 0.80: model_path = "vehicles/indian_car.glb"; v_type = "indian_car"; speed_mps = _rng.randf_range(8.5, 12.0)
 		else: model_path = "vehicles/e_rickshaw.glb"; v_type = "e_rickshaw"; speed_mps = _rng.randf_range(4.5, 6.0)
+	else:
+		return {}
 
-	# Place along a random progress t on the edge so map feels instantly populated
 	var start_t := _rng.randf_range(0.08, 0.90)
 	var start_p := wps[0].lerp(wps[1], start_t)
-	if bike_ref != null and start_p.distance_to(bike_ref.global_position) < 9.5:
-		return
-
-	var ag := TrafficAgent.new()
-	_parent_root.add_child(ag)
-	ag.setup_vehicle(_load_scene(model_path), v_type, wps, speed_mps, bike_ref, wrong_side)
-	ag.global_position = start_p
-	ag.capture_start_state()
-	if _dusk_mode:
-		ag.set_dusk_lights(true)
-	if traffic_director != null:
-		traffic_director.register_agent(ag)
-	_spawned_vehicles.append(ag)
+	return {
+		"wps": wps,
+		"model_path": model_path,
+		"v_type": v_type,
+		"speed_mps": speed_mps,
+		"wrong_side": wrong_side,
+		"start_p": start_p,
+	}
 
 
 func _recycle_far_vehicles() -> void:
@@ -277,14 +373,34 @@ func _recycle_far_vehicles() -> void:
 	for ag: TrafficAgent in _spawned_vehicles:
 		if not is_instance_valid(ag):
 			continue
-		if ag.global_position.distance_to(bpos) > 220.0:
-			ag.queue_free()
+		if ag.global_position.distance_to(bpos) > CULL_DIST_M:
+			if traffic_director != null:
+				traffic_director.unregister_agent(ag)
+			ag.set_pooled_inactive()
+			_vehicle_pool.append(ag)
+			recycle_count += 1
 		else:
 			alive.append(ag)
 	_spawned_vehicles = alive
-	if alive.size() < _target_vehicles:
-		for _k: int in range(mini(2, _target_vehicles - alive.size())):
-			_spawn_vehicle_on_random_edge(_rng.randi())
+
+	var reactivated := 0
+	while not _vehicle_pool.is_empty() and _spawned_vehicles.size() < _target_vehicles and reactivated < 4:
+		var spec := _pick_edge_spec(_rng.randi(), true)
+		if spec.is_empty():
+			break
+		var start_p: Vector3 = spec["start_p"]
+		if start_p.distance_to(bpos) > CULL_DIST_M - 10.0:
+			break
+		var ag := _vehicle_pool.pop_back() as TrafficAgent
+		if not is_instance_valid(ag):
+			continue
+		var wps: Array[Vector3] = spec["wps"]
+		ag.reconfigure_for_pool(wps, float(spec["speed_mps"]), start_p, bool(spec["wrong_side"]))
+		ag.set_dusk_lights(_dusk_mode)
+		if traffic_director != null:
+			traffic_director.register_agent(ag)
+		_spawned_vehicles.append(ag)
+		reactivated += 1
 
 
 func _populate_initial_walkers() -> void:

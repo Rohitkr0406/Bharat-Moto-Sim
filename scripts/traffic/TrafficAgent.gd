@@ -132,6 +132,59 @@ func set_sleeping(sleep: bool) -> void:
 		blindspot_dwell_sec = 0.0
 
 
+func set_pooled_inactive() -> void:
+	visible = false
+	collision_layer = 0
+	set_sleeping(true)
+	velocity = Vector3.ZERO
+	lateral_offset = 0.0
+	_yield_timer = 0.0
+	_overtake_timer = 0.0
+	_sudden_stop_timer = 0.0
+	_blocked_side = 0
+	_blocked_side_timer = 0.0
+	is_flashing_headlight = false
+	current_blindspot_zone = ""
+	blindspot_dwell_sec = 0.0
+
+
+func reconfigure_for_pool(p_waypoints: Array[Vector3], p_speed_mps: float, start_pos: Vector3, p_wrong_side: bool = false) -> void:
+	waypoints = p_waypoints
+	cruise_speed_mps = p_speed_mps
+	wrong_side = p_wrong_side or vehicle_type == "wrong_side_scooter"
+	_prev_wp_idx = 0
+	current_wp_idx = 1 if waypoints.size() > 1 else 0
+	velocity = Vector3.ZERO
+	lateral_offset = 0.0
+	_yield_timer = 0.0
+	_yield_target_offset = 0.0
+	_overtake_timer = 0.0
+	_overtake_target_offset = 0.0
+	_sudden_stop_timer = 0.0
+	_next_stop_cooldown = randf_range(10.0, 22.0)
+	_weave_time = 0.0
+	_flash_time = 0.0
+	_blocked_side = 0
+	_blocked_side_timer = 0.0
+	_current_grade = 0.0
+	is_climbing = false
+	is_flashing_headlight = false
+	current_blindspot_zone = ""
+	blindspot_dwell_sec = 0.0
+	if is_inside_tree():
+		global_position = start_pos
+		if waypoints.size() > 1:
+			var look_xz := Vector3(waypoints[1].x, global_position.y, waypoints[1].z)
+			if global_position.distance_squared_to(look_xz) > 0.01:
+				look_at(look_xz, Vector3.UP)
+	else:
+		position = start_pos
+	collision_layer = 2
+	visible = true
+	set_sleeping(false)
+	capture_start_state()
+
+
 func get_half_width() -> float:
 	return _half_width
 
