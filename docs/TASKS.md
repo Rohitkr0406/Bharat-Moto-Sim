@@ -1,185 +1,198 @@
-# Bharat Moto Sim: playtest fix sprint (baseline commit 5295339)
+# Bharat Moto Sim: playtest fix list (owner playtest of 2026-12-27)
 
-HOW TO USE: "Follow RULES and do TASK A1 from docs/TASKS.md". After its report is approved, name the next task.
-One task per message. The agent reads only the task you name.
+Read AGENTS.md first, then this whole file. Work through T0..T10 in order.
+
+## Rules
+- Do not change bike handling (engine, clutch, gears, brakes, lean, steering). One exception is in T2.
+- No engine, language or renderer change. No rewrite.
+- A problem shown in one screenshot exists in MANY places. Fix it in the generator so it is fixed map-wide,
+  then verify at several places, not only the one in the picture.
+- Line numbers drift. Locate code by function name. Confirm the root cause before editing.
+- One commit per task, on a branch. Append to the AGENTS.md session log after each task.
+- Run every test in tests/ after each task. Never weaken a test to pass it.
+- A headless PASS does not prove anything is visible. Check images from a real renderer (xvfb, not --headless).
+- Never run tools/build_daldali_slice.gd with --headless (MultiMesh data is saved as zeros).
+- If something cannot be measured or verified, write "not verified". Do not guess numbers.
+- Running unattended: if one task is blocked, log why and continue with the next independent task.
+- New assets must be original, textured, and within budget (see end). No plain untextured boxes.
+
+## Evidence
+Annotated screenshots are in docs/playtest_1227/. Open every one and read the text inside the boxes.
+
+| ID | Where | What the owner marked |
+|----|-------|-----------------------|
+| S01 | gali entrance | plain wall with no purpose; footpaths exist near spawn but not on other roads |
+| S02 | shop street | shop floors too light and clean; no footpath; dust looks odd (stripes) |
+| S03 | Daldali Rd slice | GOOD REFERENCE: road, footpath, footpath objects. Match this quality |
+| S04 | Kabiraj D N Roy Rd, by park | bare dirt, overlapping patches, building jutting out, no proper road |
+| S05 | JP Golambar | striped road surface, nothing outside the road |
+| S06 | near Bakarganj Rd | bike rides into void; passes through buildings not on any road |
+| S07 | steep gali | reversing puts the camera behind or inside a house |
+| S08 | park | bike passes through park walls; no proper ground |
+| S09 | junction | hexagonal patch, side gaps into empty space |
+| S10 | top view A2 | square lawns overlap roads and roadside buildings |
+| S11 | top view A4 | buildings away from roads: remove all; close gaps that lead to them |
+| S12 | top view C3 | empty areas: remove objects and if possible the area itself |
+| S13 | top view A1 | golambar buildings overlap, road unreadable, no houses round it; turns and gaps leak to void |
+
+Other owner complaints: FPS far too low; vehicles flicker and behave stupidly; the player must ALWAYS stay
+on the road and never reach any other area.
+
+Found in the videos by review (the video is not in the repo; times are from the 140 s clip):
+- 26-33, 49, 67-71, 94-99, 111-114 s: large flat grey/beige/pink boxes jutting into roads and junctions
+  (PatnaGapWallsMM). Very visible and ugly.
+- 29-33 s: scooters and autos bunched and passing into each other at the Ambedkar Link junction.
+- 34-66 s: long stretches of identical facades, no footpath, no street objects, dead-looking.
+- 50, 69, 96-98 s: junctions are overlapping discs and quads with broken surface.
+- 56, 80-82 s: flat octagonal manhole discs; a striped speed breaker that looks like a floating beam.
+- 23-25 s: white untextured parked scooter.
+- 100-103, 139-140 s: camera inside walls and posts.
+- 114-138 s: rider leaves Daldali Rd into bare ground (Gali Number 3 area).
+
+FPS: the recording holds about 8-11 unique frames per second (median 9). Screen recording adds load and the
+APK is a debug build, so treat this as "very bad", not as a benchmark.
 
 ---
 
-## RULES (send with the first task; they apply to every task)
+## Owner priority: every road must look like the spawn road
+Today only the road where the bike spawns (the baked Daldali Rd hero slice, S03) looks natural. It has a
+good road surface, footpaths on the sides and objects on them, so no bare ground shows in front of shops.
+Every other road looks very bad: no footpath, bare ground before the shops, odd road surface (S01, S02,
+S04, S05, S09). This is map-wide and is as important as containment and FPS.
 
-- Engine: Godot 4.8, GDScript, Mobile renderer, Android arm64. No rewrite, no new language, no engine change.
-- Do not change bike handling (engine, clutch, gears, brakes, lean, steering). The player likes it.
-- Do only the task in this message. No extra features, no refactors, no Phase 2.
-- Before editing, read the files named and confirm the root cause. If the code differs from what is written
-  here, say so and explain before changing anything.
-- Line numbers are approximate. Locate code by function name and the quoted line.
-- After editing, run all three tests using the commands in AGENTS.md and paste the real output.
-- Never weaken or skip a test to make it pass. If you cannot measure something, say "not measured".
-- One commit per task. Report: files changed, what changed, before/after numbers, what is still broken. Then STOP.
+It is done only when, on EVERY road in the map:
+1. The road surface has the same look as the spawn road (material, wear, edges). No stripes or patches.
+2. Both sides have a footpath. In galis too narrow for one, a paved strip with kerb and drain.
+3. Paving runs from the kerb right up to the shop or house front. No bare ground or sand visible anywhere.
+4. Footpaths carry objects like the spawn road, clear of the carriageway.
+Reuse the geometry, materials and props from tools/build_daldali_slice.gd in the map-wide generator instead
+of inventing a second style. This pulls the road, footpath and footpath-object work of T9 into T1.
+Accept: one rider-view screenshot from every named road, each compared side by side with the S03 spot.
 
----
+## T0: measurement spots (do first)
+1. Write tools/shot_spots.gd: loads Daldali free roam with a real renderer and, at fixed spots matching
+   S01-S13 plus 6 more (other junctions, galis, road ends), saves a rider-view PNG and prints draw calls and
+   triangles. Also export the top view with tools/map_viewer.gd.
+2. Commit the numbers as docs/baseline_1227.md. Every later task re-runs this and compares.
+3. Read the images yourself. A task is not done until its spots look right.
 
-## TASK A1: load hitch and restart freeze
-
-Symptom (phone): 5-10 s freeze on Play (Daldali free roam), and the same again on every Restart.
-
-Root cause (measured, desktop headless):
-- `scripts/world/PatnaMapBuilder.gd`, `_build_urban_canyon`: `parent.add_child(mod_col_body)` runs BEFORE
-  the loop that adds ~2,800 CollisionShape3Ds to that body.
-- Restart buttons in `scripts/main/Main.gd` (~lines 1210 and 1277) call `_start_session`, which tears the
-  session down and rebuilds all five free-roam districts.
-
+## T1: one road shape that everything else uses
+Cause: `_build_roads_and_junctions` stacks separate road strips, dust aprons and 14-segment junction discs
+(28 on roundabouts). They overlap, giving hexagons, octagons, z-fighting and broken turns (S04, S05, S09, S13).
+No footpath is generated at all; footpaths exist only in the baked hero slice (S01, S02).
 Do:
-1. Move `parent.add_child(mod_col_body)` to after the double loop, before `commit_chunks`.
-   Measured: buildings step 2998 ms -> 430 ms; free-roam start 3349 ms -> 774 ms.
-2. Add `_restart_session()`. Keep the built world. Reset: bike to stored spawn, traffic, hazards (phase,
-   triggered flags, start position), LessonManager state, HUD, audio. Store spawn/checkpoints/turn_zones
-   from `build_world`. Signals must not be connected twice.
-3. Use it for every Restart and Retry button. Changing lesson or district may still rebuild.
-4. Add a loading screen; render one frame of it before the build starts.
+1. New scripts/world/PatnaDrivable.gd: build the union of all road polygons from PatnaRoadGraph (edges with
+   width, rounded junction fillets, roundabout annulus), in tiles, using Geometry2D. Expose the road area,
+   the kerb outline, the footpath band, and `distance_to_drivable(p)`.
+2. Generate ONE road surface per tile from the union: no overlapping pieces. Note that
+   Geometry2D.triangulate_polygon does not handle holes; split tiles until no holes remain.
+3. Golambars: clean circular carriageway of constant width, lane marking, raised kerbed island, smooth
+   entries. Traffic circulates clockwise.
+4. Kerb + textured footpath on both sides of every road wide enough (galis get a kerb and drain instead),
+   the same materials and quality as the hero slice. Blend the slice edges with the generated roads.
+5. Replace the striped dust aprons with soft irregular edge dirt. No visible stripes anywhere.
+Accept: top view shows continuous roads with no discs, patches or overlaps; S04, S05, S09 spots are clean.
 
-Accept: restart < 500 ms on phone; 10 restarts in a row with no new nodes leaked and no duplicate
-crash/coach messages. Report phone first-load time before and after.
-
----
-
-## TASK A2: vehicle spawn churn (likely stutter source)
-
-Measured: bike standing still for 10 s, `PatnaCityLifeDirector` and `MarineDriveCityLifeDirector` EACH
-created 40 new vehicles. Marine Drive is 1.7 km from the player.
-
-Root cause: `scripts/traffic/CityLifeDirector.gd` spawns on a random edge anywhere in the district;
-`_recycle_far_vehicles` frees anything beyond 220 m twice a second and spawns replacements.
-
+## T2: the player can never leave the road
+Cause: `_build_base_terrain` puts one invisible ground collider under the whole world and only the outer
+world edge has walls. Park walls and far buildings have no collision.
 Do:
-1. Object pool. Allocate all vehicles during loading. No `TrafficAgent.new()` / `instantiate()` in gameplay.
-2. Reposition only onto edges 60-200 m from the player, preferably out of view. Cull beyond 230 m.
-3. Districts farther than 400 m from the player: director, agents, hazards and `_process` fully off.
-4. Re-register / unregister with TrafficDirector correctly when pooling.
+1. Continuous invisible barrier along the whole kerb outline from T1 (including dead ends, golambar island,
+   junction corners). About 1.5 m tall, low friction, no gaps, one shared StaticBody3D per tile. Add shapes
+   before adding the body to the tree.
+2. Put it on its own collision layer (3). Bike mask includes it; camera and traffic sensing ignore it.
+3. A glancing touch must slide, not crash, launch or stick. A small change to the contact handling in
+   MotorcycleBody, for this barrier group only, is allowed. Nothing else in the bike changes.
+4. Reverse and reset must never place the bike outside the barrier.
+5. tests/test_containment.gd: flood-fill from spawn on a 0.5 m grid using physics shape queries with the
+   bike's size. FAIL if any reachable cell has distance_to_drivable > 0.5 m. Print leak coordinates.
+6. Apply the same to the other districts after Daldali passes.
+Accept: containment test reports 0 leaks in every district.
 
-Accept: 0 new TrafficAgents after warm-up over a 60 s run; visible traffic near the player not reduced.
-Report phone average FPS and worst frame time before and after.
-
----
-
-## TASK A3: solidity (clipping through vehicles, cows, objects)
-
-Root cause:
-- Vehicles and hazards are on collision layer 2; the bike (`MotorcycleBody`, RigidBody3D) has mask 1.
-  Verified in an isolated Jolt test: with mask 1 the body passes through; with mask 1|2 it stops.
-- `_spawn_deco` (PatnaMapBuilder) creates no collider, so sitting cows, stalls, parked scooters, poles,
-  flex boards and tree trunks are ghosts.
-- Vehicles have mask 1, so they pass through each other.
-- Walkers are plain Node3D (no physics).
-
+## T3: close every gap along the roads with real buildings
+Cause: `_build_urban_canyon` places 4 m bays per road segment, with end margins of 3-5.2 m, random setbacks,
+and skips near parks, other roads and golambars (nothing within 26 m). Skipped bays become flat boxes.
 Do:
-1. In `MotorcycleBody._ready` set the mask to include layers 1 and 2.
-2. Re-tune `_on_body_entered`: solid contact plus the manual impulse must not double-bounce or launch.
-   This is the only allowed change in the bike script.
-3. Simple box/capsule colliders for the deco types above, in one shared StaticBody3D per district.
-   Add all shapes FIRST, then add the body to the tree (see A1).
-4. Vehicles: same-lane following distance and junction yield, so they queue instead of overlapping.
-5. Walkers: cheap distance check against the bike (crash/coach event, walker steps back).
+1. Place frontage along the kerb/footpath outline from T1, not per segment, so corners and golambars are
+   lined too.
+2. Delete PatnaGapWallsMM completely.
+3. Fill each remaining gap by width: 4 m or more: existing house kit; 2-4 m: NEW narrow modules (slim house
+   with door and balcony, paan/tea stall, narrow shop); under 2 m: NEW fillers (textured brick boundary wall
+   with gate, iron gate to a side lane, staircase, meter box wall, hand pump corner, planter). Build them in
+   the Blender kit with textures, baked AO and LODs, the same way as the houses.
+4. Nothing may overlap the road, footpath or another building. Add an automated overlap check.
+Accept: from road level at every spot there is no view to bare terrain and no flat box; overlap check = 0.
 
-Accept: bike cannot pass through car, auto, bus, moving cow, sitting cow, tree at 5, 20 and 50 km/h;
-0 vehicle pairs closer than 1.2 m over 60 s; no traffic deadlock after 5 minutes.
-
----
-
-## TASK A4: keep-left traffic (India)
-
-Definition: `seg_right = seg_fwd.cross(Vector3.UP)` is the driver's right. A normal vehicle must satisfy
-`dot(position - road_centreline, seg_right) < 0`.
-
-Root causes (verified):
-- `CityLifeDirector`: `lat` / `lx` sign puts the spawn leg on the right.
-- Those agents have 2 waypoints and `loop_path = true`, so they return along the SAME line.
-- `PatnaMapBuilder._populate_graph_traffic_and_hazards`: loops with positive `offset` are on the right.
-
+## T4: delete everything that serves no road
+Cause: the back-row loop in `_build_urban_canyon` scatters buildings on a 22 m grid at >= 12.5 m from any
+road, with no collision (S06, S11, S12).
 Do:
-1. Patna, marine_drive, city_arterial: `var lat := -lane_side * ...` and `var lx := -lane_side * ...`
-   (keep the existing `if lane_side < 0.0` reversal).
-2. Give two-way edges a 4-point circuit: out on one half, back on the other (shift = drive_right * 2 * |lat|).
-   One-way carriageways: no return leg; recycle through the pool at the end.
-3. Graph loops: always offset left (`- normal * absf(lat_off)`), using the average of the incoming and
-   outgoing segment normals at each node so turns do not cut across the centreline.
-4. Overtake, yield, weave and avoid offsets must not push a normal vehicle across the centreline.
-5. Smooth U-turns only at dead ends and junctions, never mid-road.
-6. Audit CityAndHighwayBuilder, MarineDriveBuilder, TrafficDirector. Roundabouts circulate CLOCKWISE.
-7. Keep intentional `wrong_side` hazards, rare.
+1. Remove the back row. If a thin skyline is visible behind frontage, add one cheap row only there.
+2. Generate ground, props, trees and colliders only within about 25 m of the road area. Remove isolated
+   objects and parks that no road touches. Shrink the terrain and world bounds to fit.
+3. Where a hole could be seen, close it with frontage (T3), not with open ground.
+Accept: top view shows buildings only along roads; no view from a road shows void; report triangles, draw
+calls, node count and load time before and after.
 
-Reference: items 1-3 in a test copy cut wrong-side samples on Patna roads from 49% to 17%. The rest needs
-items 4-5.
+## T5: parks
+Cause: `PatnaRoadGraph.PARKS` are plain rectangles placed regardless of roads (S10), and
+`_build_parks_and_greenery` makes wall meshes with no collision (S08).
+Do: clip each park to the land left after subtracting road and footpath (buffered); kerb, textured wall with
+railing and a gate on the clipped outline; real ground inside; no overlap with buildings.
+Accept: no lawn pixel on any road in the top view; walls are solid.
 
-Accept: new test samples every normal vehicle each second for 60 s, excluding 8 m around junctions:
-wrong-side samples < 2% in every district.
+## T6: camera never goes through walls
+Cause: `CockpitAnimator` chase camera has a fixed offset and no collision test (S07).
+Do: ray or sphere cast from the rider's head to the wanted chase position each frame (layer 1, excluding the
+bike); pull in smoothly on hit, ease back out. Keep the camera near plane clear in first person too.
+Accept: reverse against a wall in a gali, in both views: nothing ever seen from inside a building.
 
----
+## T7: FPS
+Targets on the phone: >= 30 FPS, < 500 draw calls, < 350k triangles in rider view. Last PC measurement was
+about 770 draws and 900k triangles, so both are roughly 1.5x to 2.5x over.
+Do, one change at a time with numbers from T0:
+1. Check T4's gain first.
+2. Citywide kit: cut LOD0/1 distances (now 28/78 m) and LOD2 end (190 m, match fog); simplify LOD1/LOD2
+   meshes. The AO subdivision doubled open-shop LOD1 triangles: keep AO only on LOD0.
+3. Hero slice: same LOD treatment and merge materials.
+4. Fewer materials per building (atlas) to cut draw calls; review chunk size.
+5. Shadows: only near buildings cast; test shorter shadow distance.
+6. Check no per-frame allocations or per-frame scene-wide searches in traffic, HUD or coach.
+7. If the player cannot ride between districts, build only the active one.
+8. Add a graphics setting (Low/Medium/High: render scale, shadows, traffic count, draw distance).
+Do not claim phone FPS. The owner measures it with the BENCH button, without screen recording.
+Accept: draws and triangles under budget at every T0 spot, or the gap stated with what is left.
 
-## TASK A5: trees on the road
-
-Root cause: the park cluster loop at the end of `_populate_living_patna_props` places trees with no road
-check. Found trunks on Rajendra Path W near (-219,226), (-213,223) and Park Rd near (128,-86).
-The roadside tree condition also lets a tree skip the road check if it is inside a park.
-
+## T8: traffic that behaves
+Seen: flicker on the phone, vehicles bunching and overlapping at junctions, poor decisions. A 40 s headless
+sim did NOT reproduce heading flicker or per-frame flicker (0 yaw flips, 8 jumps over 0.3 m in 163k
+samples), so the flicker cause is unknown.
 Do:
-1. Every tree placement (GLB and `_append_tree`) requires `_min_dist_to_roads(p, segs) > canopy_radius`.
-2. Fix tree models: canopy blobs look detached from the trunk. Trunk must reach into the canopy, with
-   2-3 visible branches. Stay within the triangle budget.
+1. Reproduce first: a debug logger for per-vehicle frame-to-frame jumps, yaw reversals, visibility/LOD
+   toggles, pool recycles near the player, and pairs closer than 1.2 m, run near junctions. Also capture
+   consecutive rendered frames to check z-fighting on the road and LOD popping.
+2. Junctions: each vehicle reserves the junction (or a slot on the golambar) and waits at a stop line; queue
+   behind the one ahead; time-out to avoid deadlock. Smooth turn curves, no snapping.
+3. Vehicles stay inside the road area from T1; keep-left stays (tests/test_keep_left.gd).
+4. Never spawn, recycle or teleport within 60 m of the player or inside view.
+5. Interpolate vehicle visuals between physics ticks so low FPS does not stutter them.
+6. Also verify `_steer_around_static_obstacles` in TrafficAgent does not oscillate near walls after T2/T3.
+Accept: 0 pairs under 1.2 m, 0 visible teleports, no vehicle stuck over 20 s, over a 5 minute sim.
 
-Accept: automated check finds 0 trunks or canopies over any road; one screenshot of each tree type.
+## T9: street life and looks (every road, not only the slice)
+- Footpath objects like the slice (poles, meters, stalls, parked two-wheelers, bins, benches), placed
+  behind the kerb so they never block the road; density that respects T7.
+- Break repetition: mix facade, height, colour and awnings so neighbours differ.
+- Shop floors darker and dirtier with wall-contact shade (S02).
+- Fix: untextured parked scooter; octagonal manhole discs (textured, round, flush); speed breaker sits flush
+  on the road with a readable painted profile.
+Accept: screenshots from 8 different roads look different from each other and close to S03.
 
----
+## T10: final check
+Re-run T0, all tests, containment and overlap checks. Build the APK if the machine can. Write in AGENTS.md:
+numbers before and after, every item of the S01-S13 table marked fixed / partly / not fixed with evidence,
+and what the owner must test on the phone.
 
-## TASK A6: upside-down landscape
-
-Root cause: `project.godot` has `window/handheld/orientation=0` (fixed landscape).
-
-Do: set it to 4 (sensor landscape). Check tilt steering in `InputController.gd` in BOTH orientations on a
-real device; calibration (`gyro_zero_roll`) must survive or reset on flip.
-
-Accept: screen flips with auto-rotate on; tilting right steers right in both.
-
----
-
-# BATCH B: world believability (only after all A tasks pass on the phone)
-
-## TASK B1: voids and old box buildings
-Measured: 7% of sample points on shop roads (10% on non-shop roads) have no collidable building within 8 m.
-Cause: skip rules and end margins in `_build_urban_canyon`; behind them, the legacy `PatnaBuildingsMM` boxes.
-Do: fill gaps with kit modules, compound walls, gates or fenced vacant plots. Replace the legacy boxes with
-a low-LOD back row from the kit. Keep real junction openings and parks open.
-Accept: top-down before/after images; no view from road level to bare terrain or old box assets.
-
-## TASK B2: shop open/closed
-Cause: `mod_bldg_count % 3 != 0` (also `total_buildings % 3` in `tools/build_daldali_slice.gd`) is a fixed
-pattern; roads with `has_shops=false` are 100% shutters.
-Do: seeded random, 80% open / 20% closed, max 2 closed in a row. `has_shops=false`: residential ground floors
-(doors, grilles, gates). Re-bake the slice scene.
-Accept: print open/closed counts per road.
-
-## TASK B3: shutter variety
-Do: 6-8 designs in one atlas, including hand-painted Hindi/English ads, some faded or rusty. Choose per
-instance with MultiMesh custom data and a small shader, so draw calls do not grow.
-Accept: no two identical shutters side by side; draw calls unchanged.
-
-## TASK B4: open-shop interiors
-Do: in the Blender kit, bake vertex-colour AO so floor, back wall and corners are clearly darker than the
-front step; soft contact shadow where wall meets floor. No runtime lights.
-Accept: close-up before/after at day and dusk.
-
-## TASK B5: roads and ground
-Do: all roads get the variation the hero slice has: dust/sand at both edges, patches, cracks, tyre tracks,
-via vertex colour or splat shader (not Decal nodes). Fix base terrain UV/texture: it reads as striped planks.
-Accept: screenshots from 5 different roads that do not look identical.
-
-## TASK B6: distance haze
-Cause: exponential fog (0.0009-0.0014) is only about 16-23% opaque at the 190 m `LOD2_END`, so buildings pop.
-Do: in `WorldBuilder.apply_shared_environment` use `FOG_MODE_DEPTH`, begin ~60 m, end just before the cull
-distance, colour matched to the sky horizon. Tune per time of day. Verify on device.
-Accept: ride a long straight road; no visible building cut-off line.
-
----
-
-## BUDGETS (every task)
-< 500 draw calls, < 350k triangles, >= 30 FPS on the phone in rider view. Report measured numbers.
+## Budgets (every task)
+< 500 draw calls, < 350k triangles, >= 30 FPS phone rider view. If a new asset pushes past budget,
+simplify it.
