@@ -299,9 +299,12 @@ static func apply_shared_environment(parent: Node3D, world_name: String, mood_ov
 		env.ambient_light_color = Color(0.52, 0.64, 0.90)
 		env.ambient_light_energy = 0.50
 		env.ambient_light_sky_contribution = 0.80
-		env.fog_light_color = Color(0.26, 0.30, 0.46)
-		env.fog_density = 0.00055 if is_md else 0.0014
-		env.fog_sky_affect = 0.24
+		env.fog_light_color = Color(0.32, 0.34, 0.54)
+		env.fog_density = 1.0
+		env.fog_depth_begin = 100.0 if is_md else 52.0
+		env.fog_depth_end = 360.0 if is_md else 178.0
+		env.fog_depth_curve = 1.25 if is_md else 1.35
+		env.fog_sky_affect = 0.22
 		env.tonemap_exposure = 1.08
 		env.glow_intensity = 0.22
 	elif ResourceLoader.exists(hdri_path):
@@ -312,8 +315,11 @@ static func apply_shared_environment(parent: Node3D, world_name: String, mood_ov
 		sky.sky_material = pm
 		env.ambient_light_energy = 0.62 if mood == "morning" else 0.56
 		env.ambient_light_sky_contribution = 0.90
-		env.fog_light_color = Color(0.76, 0.80, 0.85) if mood == "morning" else Color(0.84, 0.74, 0.60)
-		env.fog_density = 0.00032 if is_md else (0.0009 if mood == "morning" else 0.0011)
+		env.fog_light_color = Color(0.76, 0.82, 0.88) if mood == "morning" else Color(0.84, 0.74, 0.60)
+		env.fog_density = 1.0
+		env.fog_depth_begin = (120.0 if mood == "morning" else 110.0) if is_md else (62.0 if mood == "morning" else 58.0)
+		env.fog_depth_end = (420.0 if mood == "morning" else 390.0) if is_md else (184.0 if mood == "morning" else 182.0)
+		env.fog_depth_curve = 1.20 if is_md else (1.30 if mood == "morning" else 1.35)
 		env.fog_sky_affect = 0.18
 		env.tonemap_exposure = 0.98
 		env.glow_intensity = 0.14
@@ -326,8 +332,11 @@ static func apply_shared_environment(parent: Node3D, world_name: String, mood_ov
 		sky.sky_material = sky_mat
 		env.ambient_light_energy = 0.58
 		env.ambient_light_sky_contribution = 0.88
-		env.fog_light_color = Color(0.78, 0.74, 0.66)
-		env.fog_density = 0.00032 if is_md else 0.0010
+		env.fog_light_color = Color(0.80, 0.74, 0.64)
+		env.fog_density = 1.0
+		env.fog_depth_begin = 110.0 if is_md else 58.0
+		env.fog_depth_end = 390.0 if is_md else 182.0
+		env.fog_depth_curve = 1.25 if is_md else 1.35
 		env.fog_sky_affect = 0.18
 		env.tonemap_exposure = 0.98
 		env.glow_intensity = 0.14
@@ -347,6 +356,7 @@ static func apply_shared_environment(parent: Node3D, world_name: String, mood_ov
 	env.adjustment_saturation = 1.08
 	env.adjustment_brightness = 1.02
 	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env_node.environment = env
 	parent.add_child(env_node)
 
