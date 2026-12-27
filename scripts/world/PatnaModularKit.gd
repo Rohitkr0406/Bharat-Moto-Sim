@@ -118,6 +118,8 @@ static func get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> 
 		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
 		if mat == _mat_trim:
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var base_cols_v = arr[Mesh.ARRAY_COLOR]
+			var has_base_cols: bool = (base_cols_v is PackedColorArray) and (base_cols_v as PackedColorArray).size() == uvs.size()
 			var cols := PackedColorArray()
 			cols.resize(uvs.size())
 			var new_uvs := uvs.duplicate()
@@ -137,7 +139,9 @@ static func get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> 
 			for i: int in range(uvs.size()):
 				var uv_y := uvs[i].y
 				var in_shutter := (uv_y > 0.680 and uv_y < 0.820)
-				cols[i] = plaster_tint if uv_y < 0.498 else Color(1.0, 1.0, 1.0)
+				var base_c: Color = (base_cols_v as PackedColorArray)[i] if has_base_cols else Color(1.0, 1.0, 1.0)
+				var tint_c: Color = plaster_tint if uv_y < 0.498 else Color(1.0, 1.0, 1.0)
+				cols[i] = Color(base_c.r * tint_c.r, base_c.g * tint_c.g, base_c.b * tint_c.b, 1.0)
 				if in_shutter and has_sh_bounds:
 					new_uvs[i].x = clampf((verts[i].x - sh_min_x) / (sh_max_x - sh_min_x), 0.0, 1.0)
 					new_uvs[i].y = lerpf(0.685, 0.815, clampf((sh_max_y - verts[i].y) / (sh_max_y - sh_min_y), 0.0, 1.0))
