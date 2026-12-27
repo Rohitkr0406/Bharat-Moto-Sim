@@ -23,6 +23,7 @@ Likes the controls and bike physics. Do not change them. The world and maps are 
 - scripts/bike/: MotorcycleBody, CockpitAnimator (mirrors)
 - scripts/ui/InputController.gd (touch and tilt), scripts/career/LessonManager.gd
 - tools/build_daldali_slice.gd regenerates scenes/worlds/daldali_slice.scn
+- tools/map_viewer.gd: free-fly and top-view inspection of the Daldali map
 - tools/setup_env.ps1, tools/build_apk.ps1, tools/env_paths.json (tool locations)
 
 ## Commands (PowerShell, from the repo root)
@@ -36,6 +37,7 @@ Tests (all must pass):
     & $godot --headless --path . -s res://tests/run_tests.gd
     & $godot --headless --path . -s res://tests/test_patna_graph.gd
     & $godot --headless --path . -s res://tests/test_marine_drive_graph.gd
+    & $godot --headless --path . -s res://tests/test_keep_left.gd
 
 Build and install:
     powershell -ExecutionPolicy Bypass -File tools\build_apk.ps1
@@ -49,7 +51,23 @@ Phone evidence:
     & $adb shell screencap -p /sdcard/shot.png
     & $adb pull /sdcard/shot.png build\shot.png
 
-## SETUP CHECK (do this once, before any task, then STOP and report)
+## REMOTE (Linux VM) SETUP: check first, install only what is missing
+The owner runs most agent work on a remote VM. Run the checks first. If a tool is already there with a
+working version, use it and do NOT reinstall it. A new VM may start empty, so always check.
+
+| Needed | Check | Install if missing |
+|---|---|---|
+| Godot 4.8-stable | `godot --version` (also look in `~/godot/`) | unzip `https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip` into `~/godot/` |
+| Virtual display + software Vulkan | `which xvfb-run`; `ls /usr/share/vulkan/icd.d/*lvp*` | `sudo apt-get install -y xvfb mesa-vulkan-drivers` |
+| Blender (only to rebuild models; overnight run used 4.0.2) | `blender --version` | `sudo apt-get install -y blender` |
+| Python Pillow with raqm (only to rebuild Hindi textures) | `python3 -c "from PIL import features; print(features.check('raqm'))"` | `pip install --break-system-packages Pillow` |
+
+- Work from branch `claude/review-fixes` (or wherever it has been merged), not an older `main`.
+- Rendering, screenshots and scene baking: `xvfb-run -a godot --path . -s <script>`. Never `--headless` for those.
+- APK build and phone testing happen on the owner's Windows PC, not on the VM.
+- Map inspection: `godot --path . -s res://tools/map_viewer.gd` (add `-- --export=DIR` for top-view tiles).
+
+## SETUP CHECK, owner's Windows PC (do this once, before any task, then STOP and report)
 1. Prove you can run commands here: `Get-Location`, `git log --oneline -3`, `git status`.
    If you cannot run commands or read local files, say exactly that and stop. Do not guess file contents.
 2. Uncommitted changes: list them. Do not discard or overwrite them without asking.
