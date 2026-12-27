@@ -256,6 +256,32 @@ static func _build_rto_perimeter_curbs(parent: Node3D, origin: Vector3) -> void:
 	if not is_free_roam:
 		_make_box_static(parent, "RTOCurbWest", Vector3(0.5, 0.8, 110.0), origin + Vector3(-25.75, 0.4, -45.0), curb_col, "world_obstacle")
 
+	# T2: invisible layer-3 low-friction barrier (traffic/camera ignore layer 3)
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.02
+	pm.bounce = 0.0
+	var sb := StaticBody3D.new()
+	sb.name = "RTORoadBarriers"
+	sb.collision_layer = 4
+	sb.collision_mask = 0
+	sb.physics_material_override = pm
+	sb.add_to_group("road_barrier")
+	var walls: Array = [
+		[Vector3(0.36, 1.5, 110.8), origin + Vector3(25.75, 0.75, -45.0)],
+		[Vector3(52.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, -99.75)],
+		[Vector3(52.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, 9.75)],
+	]
+	if not is_free_roam:
+		walls.append([Vector3(0.36, 1.5, 110.8), origin + Vector3(-25.75, 0.75, -45.0)])
+	for w: Array in walls:
+		var col := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = w[0] as Vector3
+		col.shape = bx
+		col.position = w[1] as Vector3
+		sb.add_child(col)
+	parent.add_child(sb)
+
 
 static func _add_direction_arrow(parent: Node3D, pos: Vector3, rot_y_deg: float, color: Color) -> void:
 	var holder := Node3D.new()

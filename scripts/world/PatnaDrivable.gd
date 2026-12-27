@@ -175,16 +175,33 @@ func _build_spatial_grids() -> void:
 				(_seg_grid[ck] as Array[int]).append(si)
 
 
+static func _point_in_ring(p: Vector2, poly: PackedVector2Array) -> bool:
+	var n := poly.size()
+	if n < 3:
+		return false
+	var inside := false
+	var j := n - 1
+	for i: int in range(n):
+		var a := poly[i]
+		var b := poly[j]
+		if ((a.y > p.y) != (b.y > p.y)):
+			var ix := a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)
+			if p.x < ix:
+				inside = not inside
+		j = i
+	return inside
+
+
 func _raw_point_in_road(p: Vector2) -> bool:
 	var inside_outer := false
 	for op: PackedVector2Array in outer_rings:
-		if Geometry2D.is_point_in_polygon(p, op):
+		if _point_in_ring(p, op):
 			inside_outer = true
 			break
 	if not inside_outer:
 		return false
 	for hp: PackedVector2Array in hole_rings:
-		if Geometry2D.is_point_in_polygon(p, hp):
+		if _point_in_ring(p, hp):
 			return false
 	return true
 

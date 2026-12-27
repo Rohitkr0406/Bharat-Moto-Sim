@@ -90,6 +90,7 @@ static func build(
 	var drivable := PatnaDrivable.build_from_graph(edge_segments, is_free_roam)
 	root.set_meta("patna_drivable", drivable)
 	_build_roads_and_junctions(root, origin, mats, edge_segments, drivable)
+	_build_kerb_barriers(root, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
 
@@ -611,6 +612,50 @@ static func _build_roads_and_junctions(parent: Node3D, origin: Vector3, mats: Di
 		_add_multimesh(parent, "PatnaMedianGuardrailsMM", rail_m, rail_xforms, false)
 		var st_m := BoxMesh.new(); st_m.size = Vector3.ONE; st_m.material = mats["yellow_paint"]
 		_add_multimesh(parent, "PatnaMedianStripesMM", st_m, stripe_xforms, false)
+
+
+static func _build_kerb_barriers(parent: Node3D, drivable: PatnaDrivable) -> void:
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.02
+	pm.bounce = 0.0
+	var tile_bodies: Dictionary = {} # Vector2i -> StaticBody3D
+	var barrier_h := 1.5
+	var thick := 0.36
+	var overlap := 0.18
+	for kseg: Dictionary in drivable.kerb_segments:
+		var a: Vector2 = kseg["a"]
+		var b: Vector2 = kseg["b"]
+		var n_out: Vector2 = kseg["normal_out"]
+		var ab := b - a
+		var seg_len := ab.length()
+		if seg_len < 0.04:
+			continue
+		var mid := (a + b) * 0.5
+		var tid := Vector2i(int(floor(mid.x / PatnaDrivable.TILE_SZ)), int(floor(mid.y / PatnaDrivable.TILE_SZ)))
+		if not tile_bodies.has(tid):
+			var sb := StaticBody3D.new()
+			sb.name = "PatnaKerbBarriers_%d_%d" % [tid.x, tid.y]
+			sb.collision_layer = 4 # layer 3 only: player mask includes it; traffic/camera ignore it
+			sb.collision_mask = 0
+			sb.physics_material_override = pm
+			sb.add_to_group("road_barrier")
+			tile_bodies[tid] = sb
+		var body := tile_bodies[tid] as StaticBody3D
+		var t_dir := ab / seg_len
+		var bx_axis := Vector3(t_dir.x, 0.0, t_dir.y)
+		var bz_axis := Vector3(n_out.x, 0.0, n_out.y)
+		# Keep right-handed orthonormal basis (det > 0)
+		if bx_axis.cross(Vector3.UP).dot(bz_axis) < 0.0:
+			bx_axis = -bx_axis
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(seg_len + overlap * 2.0, barrier_h, thick)
+		col.shape = box
+		var center2 := mid + n_out * (thick * 0.5)
+		col.transform = Transform3D(Basis(bx_axis, Vector3.UP, bz_axis), Vector3(center2.x, barrier_h * 0.5, center2.y))
+		body.add_child(col)
+	for tid: Vector2i in tile_bodies.keys():
+		parent.add_child(tile_bodies[tid] as StaticBody3D)
 
 
 static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: Vector2, radius: float) -> void:

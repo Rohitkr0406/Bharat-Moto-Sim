@@ -63,6 +63,7 @@ static func build(
 
 	# 2. Road ribbons (3D sloped decks + collision slabs), hubs, roundabouts & U-turn cuts
 	_build_roads_and_structures(root, mats, segs)
+	_build_marine_drive_road_barriers(root, segs)
 
 	# 3. JP Setu multi-span steel Warren/Pratt through-truss + parallel rail track deck
 	_build_jp_setu_truss(root, mats, segs)
@@ -638,6 +639,97 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 	_add_mm(parent, "MarineDriveAtalStripesMM", _box_mesh(mats["yellow_paint"]), stripe_yellow_xforms)
 	_add_mm(parent, "MarineDrivePalmTrunksMM", _cyl_mesh(0.5, 0.65, 1.0, 6, mats["tree_trunk"]), palm_trunk_xforms)
 	_add_mm(parent, "MarineDrivePalmLeavesMM", _sphere_mesh(1.0, 0.85, mats["turf_light"]), palm_leaf_xforms)
+
+
+static func _build_marine_drive_road_barriers(parent: Node3D, segs: Array[Dictionary]) -> void:
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.02
+	pm.bounce = 0.0
+	var sb := StaticBody3D.new()
+	sb.name = "MarineDriveRoadBarriers"
+	sb.collision_layer = 4
+	sb.collision_mask = 0
+	sb.physics_material_override = pm
+	sb.add_to_group("road_barrier")
+	var circles := _get_all_circles()
+	var barrier_h := 1.5
+	var thick := 0.36
+
+	for seg_idx: int in range(segs.size()):
+		var s: Dictionary = segs[seg_idx]
+		var a2: Vector2 = s["a2"]
+		var a3: Vector3 = s["a3"]
+		var b3: Vector3 = s["b3"]
+		var dir2: Vector2 = s["dir2"]
+		var right2: Vector2 = s["right2"]
+		var seg_len: float = float(s["len2"])
+		var hw: float = float(s["width"]) * 0.5
+		var yaw: float = atan2(dir2.x, dir2.y)
+		var flat_a: float = float(s.get("flat_a", 0.0))
+		var flat_b: float = float(s.get("flat_b", 0.0))
+		var ramp_a3 := _seg_pt3(s, flat_a)
+		var ramp_b3 := _seg_pt3(s, seg_len - flat_b)
+		var ramp_len2 := maxf(seg_len - flat_a - flat_b, 0.001)
+		var slope_pitch := -atan2(ramp_b3.y - ramp_a3.y, ramp_len2)
+		var basis_slope := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, slope_pitch)
+		var len_scale := ramp_a3.distance_to(ramp_b3) / ramp_len2
+		for side_sign: float in [-1.0, 1.0]:
+			var lat_e: float = side_sign * (hw + thick * 0.5)
+			var ivs := _clip_line_against_circles(a2, a3.y, b3.y, dir2, right2, seg_len, lat_e, 0.25, circles, 2.8, 0.4)
+			ivs = _clip_line_against_crossing_arms(ivs, seg_idx, lat_e, 0.25, segs, false)
+			for iv: Vector2 in ivs:
+				var dlen: float = iv.y - iv.x
+				if dlen < 0.8:
+					continue
+				var p0 := _seg_pt3(s, iv.x)
+				var p1 := _seg_pt3(s, iv.y)
+				var mid := (p0 + p1) * 0.5 + Vector3(right2.x * lat_e, barrier_h * 0.5, right2.y * lat_e)
+				var col := CollisionShape3D.new()
+				var bx := BoxShape3D.new()
+				bx.size = Vector3(thick, barrier_h, dlen * len_scale + 0.36)
+				col.shape = bx
+				col.transform = Transform3D(basis_slope, mid)
+				sb.add_child(col)
+
+	for c: Dictionary in circles:
+		var c2: Vector2 = c["c2"]
+		var cy: float = float(c["y"])
+		var r_out: float = float(c["r_out"])
+		var r_in: float = float(c.get("r_in", 0.0))
+		var r_b := r_out + thick * 0.5
+		const ARC_STEPS := 48
+		var seg_arc_len := 2.0 * r_b * sin(PI / float(ARC_STEPS)) + 0.32
+		for i: int in range(ARC_STEPS):
+			var a0 := (float(i) / float(ARC_STEPS)) * TAU
+			var a1 := (float(i + 1) / float(ARC_STEPS)) * TAU
+			var am := (a0 + a1) * 0.5
+			var pm_pt := c2 + Vector2(cos(am), sin(am)) * r_b
+			var open_arm := false
+			for s: Dictionary in segs:
+				var d_info := _dist_and_y_to_segment(pm_pt, s)
+				if absf(float(d_info.y) - cy) <= 3.0 and float(d_info.x) <= float(s["width"]) * 0.5 + 0.45:
+					open_arm = true
+					break
+			if open_arm:
+				continue
+			var tang := Vector2(-sin(am), cos(am))
+			var yaw_c := atan2(tang.x, tang.y)
+			var col := CollisionShape3D.new()
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(thick, barrier_h, seg_arc_len)
+			col.shape = bx
+			col.transform = Transform3D(Basis(Vector3.UP, yaw_c), Vector3(pm_pt.x, cy + barrier_h * 0.5, pm_pt.y))
+			sb.add_child(col)
+		if r_in > 1.0:
+			var isl_col := CollisionShape3D.new()
+			var cyl := CylinderShape3D.new()
+			cyl.radius = r_in + 0.1
+			cyl.height = barrier_h
+			isl_col.shape = cyl
+			isl_col.position = Vector3(c2.x, cy + barrier_h * 0.5, c2.y)
+			sb.add_child(isl_col)
+
+	parent.add_child(sb)
 
 
 static func _build_circle_outer_kerb(
