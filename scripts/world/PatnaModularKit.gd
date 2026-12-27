@@ -11,6 +11,12 @@ const TEX_DIR := "res://assets/textures/modular/"
 
 const SHOP_OPEN_KEYS: Array[String] = ["patna_shopfront_open_a", "patna_shopfront_open_b"]
 const SHOP_CLOSED_KEYS: Array[String] = ["patna_shopfront_a", "patna_shopfront_closed_b"]
+const NARROW_SHOP_KEYS: Array[String] = ["patna_narrow_shop_a"]
+const NARROW_HOUSE_KEYS: Array[String] = ["patna_narrow_house_a"]
+const FILLER_KEYS: Array[String] = [
+	"patna_filler_wall_gate", "patna_filler_side_gate",
+	"patna_filler_stairs_meter", "patna_filler_planter_pump",
+]
 const UPPER_KEYS: Array[String] = ["patna_upper_balcony_a", "patna_upper_window_a", "patna_upper_arch_a"]
 const ROOF_KEYS: Array[String] = ["patna_rooftop_tank_a", "patna_rooftop_flat_b", "patna_rooftop_terrace_c"]
 
@@ -62,6 +68,9 @@ static func ensure_loaded() -> void:
 		"patna_shopfront_open_b", "patna_shopfront_closed_b",
 		"patna_upper_balcony_a", "patna_upper_window_a", "patna_upper_arch_a",
 		"patna_rooftop_tank_a", "patna_rooftop_flat_b", "patna_rooftop_terrace_c",
+		"patna_narrow_house_a", "patna_narrow_shop_a",
+		"patna_filler_wall_gate", "patna_filler_side_gate",
+		"patna_filler_stairs_meter", "patna_filler_planter_pump",
 	]
 	for st: String in stems:
 		for suf: String in ["", "_lod1", "_lod2"]:
@@ -191,12 +200,16 @@ static func commit_chunks(parent: Node3D, chunk_batches: Dictionary) -> int:
 			var entry: Dictionary = cb[bk]
 			var xfs: Array[Transform3D] = entry["xfs"]
 			var shs: Array[int] = entry["shutters"]
-			var is_shop: bool = stem.begins_with("patna_shopfront")
+			var is_shop: bool = stem.begins_with("patna_shopfront") or stem.begins_with("patna_narrow_shop")
 			if is_shop:
 				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, ti, si), xfs, origin, 0.0, LOD0_END, shs)
 				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, LOD0_END, LOD1_END, shs)
 				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, shs)
 				total_mmis += 3
+			elif stem.begins_with("patna_filler_"):
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END)
+				total_mmis += 2
 			else:
 				# Upper floors & rooftops use lean LOD1/LOD2 across the outer 1km city (saves ~250k tris & ~1,000 MMIs!)
 				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END)

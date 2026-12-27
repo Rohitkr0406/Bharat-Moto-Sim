@@ -99,8 +99,8 @@ static func build(
 
 	perf_t = WorldBuilder.perf_mark("  daldali_parks", perf_t)
 
-	# 4. Dense MultiMesh urban canyon (2-4 story Patna buildings + awnings + shutters + water tanks)
-	_build_urban_canyon(root, mats, edge_segments)
+	# 4. Dense MultiMesh urban canyon along unified kerb outline (main + narrow + filler modules, zero flat gap walls)
+	_build_urban_canyon(root, mats, edge_segments, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
 
@@ -857,7 +857,92 @@ static func _append_tree(
 	lights.append(Transform3D(Basis.from_scale(Vector3(rad * 0.72, rad * 0.65, rad * 0.72)), Vector3(x + rng.randf_range(-0.9, 0.9), th + rad * 0.85, z + rng.randf_range(-0.9, 0.9))))
 
 
-static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Dictionary]) -> void:
+static func _obb_overlap_2d(a: Dictionary, b: Dictionary, shrink: float = 0.08) -> bool:
+	var dc := Vector2(float(b["cx"]) - float(a["cx"]), float(b["cz"]) - float(a["cz"]))
+	var ahw := maxf(float(a["hw"]) - shrink, 0.05)
+	var ahd := maxf(float(a["hd"]) - shrink, 0.05)
+	var bhw := maxf(float(b["hw"]) - shrink, 0.05)
+	var bhd := maxf(float(b["hd"]) - shrink, 0.05)
+	var ax := Vector2(float(a["ux"]), float(a["uz"]))
+	var az := Vector2(-ax.y, ax.x)
+	var bx := Vector2(float(b["ux"]), float(b["uz"]))
+	var bz := Vector2(-bx.y, bx.x)
+	var axes: Array[Vector2] = [ax, az, bx, bz]
+	for axis: Vector2 in axes:
+		var ra := absf(axis.dot(ax)) * ahw + absf(axis.dot(az)) * ahd
+		var rb := absf(axis.dot(bx)) * bhw + absf(axis.dot(bz)) * bhd
+		if absf(dc.dot(axis)) >= ra + rb:
+			return false
+	return true
+
+
+static func _fp_grid_overlaps(grid: Dictionary, placed: Array[Dictionary], obb: Dictionary, shrink: float = 0.08) -> bool:
+	var r := sqrt(float(obb["hw"]) * float(obb["hw"]) + float(obb["hd"]) * float(obb["hd"])) + 4.5
+	var cs := 16.0
+	var x0 := int(floor((float(obb["cx"]) - r) / cs))
+	var x1 := int(floor((float(obb["cx"]) + r) / cs))
+	var z0 := int(floor((float(obb["cz"]) - r) / cs))
+	var z1 := int(floor((float(obb["cz"]) + r) / cs))
+	for gx: int in range(x0, x1 + 1):
+		for gz: int in range(z0, z1 + 1):
+			var ck := Vector2i(gx, gz)
+			if not grid.has(ck):
+				continue
+			for idx: int in (grid[ck] as Array[int]):
+				if _obb_overlap_2d(obb, placed[idx], shrink):
+					return true
+	return false
+
+
+static func _fp_grid_insert(grid: Dictionary, placed: Array[Dictionary], obb: Dictionary) -> void:
+	var idx := placed.size()
+	placed.append(obb)
+	var cs := 16.0
+	var r := sqrt(float(obb["hw"]) * float(obb["hw"]) + float(obb["hd"]) * float(obb["hd"]))
+	var x0 := int(floor((float(obb["cx"]) - r) / cs))
+	var x1 := int(floor((float(obb["cx"]) + r) / cs))
+	var z0 := int(floor((float(obb["cz"]) - r) / cs))
+	var z1 := int(floor((float(obb["cz"]) + r) / cs))
+	for gx: int in range(x0, x1 + 1):
+		for gz: int in range(z0, z1 + 1):
+			var ck := Vector2i(gx, gz)
+			if not grid.has(ck):
+				var arr: Array[int] = []
+				grid[ck] = arr
+			(grid[ck] as Array[int]).append(idx)
+
+
+static func _nearest_road_edge(p: Vector2, segs: Array[Dictionary]) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 1e18
+	for s: Dictionary in segs:
+		var cp := Geometry2D.get_closest_point_to_segment(p, s["a"] as Vector2, s["b"] as Vector2)
+		var d := p.distance_squared_to(cp)
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+static func _is_on_roundabout_island(p: Vector2, drivable: PatnaDrivable) -> bool:
+	for isl: Dictionary in drivable.get_roundabout_islands():
+		var c: Vector2 = isl["center"]
+		if p.distance_to(c) < float(isl["radius"]) + 1.5:
+			return true
+	return false
+
+
+static func _is_near_slice_frontage(p: Vector2, segs: Array[Dictionary]) -> bool:
+	for s: Dictionary in segs:
+		if not _is_slice_edge(s):
+			continue
+		var cp := Geometry2D.get_closest_point_to_segment(p, s["a"] as Vector2, s["b"] as Vector2)
+		if p.distance_to(cp) <= float(s["width"]) * 0.5 + 4.2:
+			return true
+	return false
+
+
+static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Dictionary], drivable: PatnaDrivable) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 202612
 
@@ -873,157 +958,244 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	var solar_xforms: Array[Transform3D] = []
 	var win_xforms: Array[Transform3D] = []
 
-	# 1. Road-hugging MODULAR Blender urban canyon along EVERY street & gali in the Patna map!
-	#    Uses the exact 10-module x 3-LOD kit (open shops, HarfBuzz Hindi signs, balconies, chhajjas,
-	#    water tanks, weathered non-woody plaster) batched into 96m chunks with LOD0/1/2 culling!
+	# 1. T3 kerb-outline modular frontage placer:
+	#    Walks EVERY unified kerb segment (including corners, dead-ends & golambar outer rims!).
+	#    Fills by remaining gap width: >=4m main kit, 2-4m narrow modules, <2m textured fillers.
+	#    PatnaGapWallsMM flat boxes are DELETED completely.
 	var mod_chunk_batches: Dictionary = {}
 	var backrow_batches: Dictionary = {}
-	var gap_wall_xforms: Array[Transform3D] = []
-	var gap_wall_colors: Array[Color] = []
 	var mod_bldg_count := 0
-	# Single shared StaticBody3D for all modular building wall colliders (prevents Jolt 10,240 body limit!)
+	var narrow_count := 0
+	var filler_count := 0
+	var placed_obbs: Array[Dictionary] = []
+	var fp_grid: Dictionary = {}
+
+	# Single shared StaticBody3D for all modular building/filler wall colliders (1 Jolt body instead of 5,500+!)
 	var mod_col_body := StaticBody3D.new()
 	mod_col_body.name = "PatnaModBuildingColliders"
 	mod_col_body.collision_layer = 1
 	mod_col_body.add_to_group("world_obstacle")
+
 	var shop_stats: Dictionary = {}
 	var shutter_stats: Dictionary = {"total_closed": 0, "adjacent_same": 0, "counts": [0, 0, 0, 0, 0, 0, 0, 0]}
-	for s: Dictionary in segs:
-		# Skip only the 3 hero vertical-slice segments (already built with props/decals/peds in daldali_slice.scn!)
-		if _is_slice_edge(s):
+	var closed_streak_by_road: Dictionary = {}
+	var last_shutter_by_road: Dictionary = {}
+	var is_free_roam := (parent.name == "DaldaliGaliBranch")
+
+	# Process longer straight kerb segments first so main 4m bays align cleanly,
+	# then curved corner/golambar/dead-end arcs fill smoothly with narrow/filler modules.
+	var sorted_kerbs: Array[Dictionary] = drivable.kerb_segments.duplicate()
+	sorted_kerbs.sort_custom(func(ka: Dictionary, kb: Dictionary) -> bool:
+		return float(ka["len"]) > float(kb["len"])
+	)
+
+	for kseg: Dictionary in sorted_kerbs:
+		var a: Vector2 = kseg["a"]
+		var seg_len: float = float(kseg["len"])
+		if seg_len < 0.72:
 			continue
-		var a: Vector2 = s["a"]
-		var dir: Vector2 = s["dir"]
-		var right: Vector2 = s["right"]
-		var hw: float = float(s["width"]) * 0.5
-		var seg_len: float = float(s["len"])
-		var has_shops: bool = bool(s["has_shops"])
-		var tier: String = str(s["tier"])
+		var t_dir: Vector2 = kseg["dir"]
+		var n_out: Vector2 = kseg["normal_out"]
+		var k_mid: Vector2 = kseg["mid"]
+		if _is_on_roundabout_island(k_mid, drivable):
+			continue
+		if is_free_roam and k_mid.x < -428.0 and absf(k_mid.y - 96.0) < 13.0:
+			continue
+
+		var near_s := _nearest_road_edge(k_mid, segs)
+		var has_shops: bool = bool(near_s.get("has_shops", true))
+		var tier: String = str(near_s.get("tier", PatnaRoadGraph.TIER_GALI))
 		var is_arterial: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL)
-		var road_name := str(s.get("name", "Road"))
+		var is_wide: bool = (is_arterial or tier == PatnaRoadGraph.TIER_MARKET or float(near_s.get("width", 4.4)) >= 7.0)
+		var pad: float = (PatnaDrivable.FOOTPATH_OUTER_W + 0.08) if is_wide else (PatnaDrivable.GALI_DRAIN_W + 0.08)
+		var road_name := str(near_s.get("name", "Road"))
+		var r_key := "%s_%d" % [road_name, int(kseg.get("ring_id", 0))]
 		if not shop_stats.has(road_name):
 			shop_stats[road_name] = {"has_shops": has_shops, "open": 0, "closed": 0, "residential": 0, "max_closed_streak": 0}
+		if not closed_streak_by_road.has(r_key):
+			closed_streak_by_road[r_key] = 0
+			last_shutter_by_road[r_key] = -1
 		var st_entry: Dictionary = shop_stats[road_name]
-		var closed_streak := {-1.0: 0, 1.0: 0}
-		var last_shutter := {-1.0: -1, 1.0: -1}
 
-		var step_d: float = 4.05 # Exact modular 4.0m bay width so facades stack seamlessly with no gaps!
-		var start_margin: float = 5.2 if is_arterial else 3.0
-		var end_margin: float = 5.2 if is_arterial else 3.0
-		if bool(s["dead_end"]):
-			end_margin = 5.8
+		var face_yaw := atan2(-n_out.x, -n_out.y)
+		var b_basis := Basis(Vector3.UP, face_yaw)
+		var ux_v := Vector2(-n_out.y, n_out.x).normalized()
 
-		var pos_d: float = start_margin + 1.5
-		while pos_d < seg_len - end_margin:
-			for side: float in [-1.0, 1.0]:
-				var setback := rng.randf_range(0.65, 1.35) if is_arterial else rng.randf_range(-0.14, 0.34)
-				var dist_from_center := hw + 0.72 + setback
-				var bp2 := a + dir * pos_d + right * (side * dist_from_center)
-				var col_center2 := bp2 + right * (side * 2.0)
-				var face_yaw := atan2(-right.x * side, -right.y * side)
+		var cursor := 0.0
+		while cursor < seg_len - 0.65:
+			var rem := seg_len - cursor
+			var candidates: Array = []
+			if rem >= 3.85:
+				candidates.append({"w": 4.0, "d": 3.85, "kind": "main", "sx": clampf(minf(rem, 4.05) / 4.0, 0.94, 1.03)})
+				candidates.append({"w": 2.4, "d": 3.75, "kind": "narrow", "sx": 1.0})
+				candidates.append({"w": 1.6, "d": 0.56, "kind": "filler", "sx": 1.0})
+			elif rem >= 2.15:
+				candidates.append({"w": 2.4, "d": 3.75, "kind": "narrow", "sx": clampf(rem / 2.4, 0.86, 1.15)})
+				candidates.append({"w": 1.6, "d": 0.56, "kind": "filler", "sx": clampf(rem / 1.6, 0.90, 1.30)})
+			else:
+				candidates.append({"w": 1.6, "d": 0.56, "kind": "filler", "sx": clampf(rem / 1.6, 0.45, 1.32)})
 
-				if _inside_any_park(col_center2, 2.2) or _near_roundabout(col_center2, 26.0):
+			var placed_any := false
+			for cand: Dictionary in candidates:
+				var kind := str(cand["kind"])
+				var sx := float(cand["sx"])
+				var cw := float(cand["w"]) * sx
+				var cd := float(cand["d"])
+				var step_w := minf(cw, rem) if (kind == "filler" and rem < 2.15) else cw
+				var bp2 := a + t_dir * (cursor + step_w * 0.5) + n_out * pad
+				var cc2 := bp2 + n_out * (cd * 0.5)
+				if is_free_roam and bp2.x < -428.0 and absf(bp2.y - 96.0) < 13.0:
 					continue
-				if col_center2.x < -428.0 and absf(col_center2.y - 96.0) < 13.0:
+				if _is_near_slice_frontage(bp2, segs):
 					continue
-				if _is_too_close_to_other_road(col_center2, 2.55, segs, s):
-					# If the roadside edge itself is clear of any real junction carriageway,
-					# fill the void with a weathered compound wall + collider instead of empty terrain!
-					if not _is_too_close_to_other_road(bp2, 0.75, segs, s):
-						var wall_h := rng.randf_range(2.15, 2.75)
-						var wall_b := Basis(Vector3.UP, face_yaw) * Basis.from_scale(Vector3(4.02, wall_h, 0.36))
-						var wall_pos := Vector3(bp2.x, wall_h * 0.5, bp2.y)
-						gap_wall_xforms.append(Transform3D(wall_b, wall_pos))
-						gap_wall_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()].darkened(rng.randf_range(0.08, 0.22)))
-						var wcol := CollisionShape3D.new()
-						var wbx := BoxShape3D.new()
-						wbx.size = Vector3(4.02, wall_h, 0.42)
-						wcol.shape = wbx
-						wcol.position = wall_pos
-						wcol.rotation.y = face_yaw
-						mod_col_body.add_child(wcol)
+				# Keep Samaddar / Subhash / Gandhi Maidan / Shahi parks clear for T5 clipped park walls!
+				if _inside_any_park(cc2, 0.35 if kind != "filler" else 0.15):
 					continue
-
-				var b_basis := Basis(Vector3.UP, face_yaw)
-				var sk := ""
-				var gf_scale_y := 1.0
-				var shop_h := 3.40
-				var si_use := -1
-				var shutter_idx := 0
-				if has_shops:
-					var streak := int(closed_streak[side])
-					var is_open := true if streak >= 2 else (rng.randf() < 0.80)
-					if is_open:
-						closed_streak[side] = 0
-						st_entry["open"] = int(st_entry["open"]) + 1
-						sk = str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()])
-						shop_h = 3.60 if sk == "patna_shopfront_open_a" else 3.50
-						# Plain steel designs (0,2,4,6) for rolled-up slats peeking above open bays.
-						shutter_idx = (rng.randi() % 4) * 2
-					else:
-						streak += 1
-						closed_streak[side] = streak
-						st_entry["closed"] = int(st_entry["closed"]) + 1
-						if streak > int(st_entry["max_closed_streak"]):
-							st_entry["max_closed_streak"] = streak
-						sk = str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
-						shop_h = 3.40
-						var prev_sh := int(last_shutter[side])
-						shutter_idx = rng.randi() % 8
-						if shutter_idx == prev_sh:
-							shutter_idx = (shutter_idx + 1 + (rng.randi() % 7)) % 8
-						if shutter_idx == prev_sh:
-							shutter_stats["adjacent_same"] = int(shutter_stats["adjacent_same"]) + 1
-						last_shutter[side] = shutter_idx
-						shutter_stats["total_closed"] = int(shutter_stats["total_closed"]) + 1
-						(shutter_stats["counts"] as Array)[shutter_idx] = int((shutter_stats["counts"] as Array)[shutter_idx]) + 1
+				if _inside_any_park(bp2, 0.05):
+					continue
+				# Ensure zero overlap with drivable road surface at front/back corners
+				var f_l := bp2 - t_dir * (cw * 0.44)
+				var f_r := bp2 + t_dir * (cw * 0.44)
+				var b_l := f_l + n_out * cd
+				var b_r := f_r + n_out * cd
+				if drivable.distance_to_drivable(bp2) < (pad - 0.18):
+					continue
+				if drivable.distance_to_drivable(f_l) < (pad - 0.22) or drivable.distance_to_drivable(f_r) < (pad - 0.22):
+					continue
+				if kind != "filler":
+					if drivable.is_inside_drivable(cc2) or drivable.is_inside_drivable(b_l) or drivable.is_inside_drivable(b_r):
+						continue
 				else:
-					# Non-shop residential roads: arched entry / grilled window bays instead of 100% shutters!
-					st_entry["residential"] = int(st_entry["residential"]) + 1
-					sk = "patna_upper_arch_a" if rng.randf() < 0.45 else "patna_upper_window_a"
-					gf_scale_y = 1.06
-					shop_h = 3.20 * gf_scale_y
-				var uk := str(PatnaModularKit.UPPER_KEYS[rng.randi() % PatnaModularKit.UPPER_KEYS.size()])
-				var rk := str(PatnaModularKit.ROOF_KEYS[rng.randi() % PatnaModularKit.ROOF_KEYS.size()])
+					if drivable.is_inside_drivable(b_l) or drivable.is_inside_drivable(b_r):
+						continue
+
+				var obb := {
+					"cx": cc2.x, "cz": cc2.y,
+					"ux": ux_v.x, "uz": ux_v.y,
+					"hw": cw * 0.5, "hd": cd * 0.5,
+					"kind": kind,
+					"f_x": bp2.x, "f_z": bp2.y,
+				}
+				if _fp_grid_overlaps(fp_grid, placed_obbs, obb, 0.08):
+					continue
+
+				_fp_grid_insert(fp_grid, placed_obbs, obb)
+				var b_origin := Vector3(bp2.x, 0.0, bp2.y)
 				var ti: int = rng.randi() % 3
 				var c_ix: int = int(floor(bp2.x / PatnaModularKit.CHUNK_SZ))
 				var c_iz: int = int(floor(bp2.y / PatnaModularKit.CHUNK_SZ))
-				if has_shops:
-					si_use = (ti + absi(c_ix) + absi(c_iz)) % 4
-				var floors: int = (3 if rng.randf() < 0.55 else 4) if is_arterial else (2 if rng.randf() < 0.45 else (3 if rng.randf() < 0.80 else 4))
-				var up_sc := rng.randf_range(0.95, 1.06)
-				var b_origin := Vector3(bp2.x, 0.0, bp2.y)
+				var col_h := 3.0
 
-				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si_use, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, gf_scale_y, 1.0)), b_origin), shutter_idx)
-				var yt := shop_h
-				for _f: int in range(floors - 1):
-					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
-					yt += 3.20 * up_sc
-				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, rk, ti, -1, Transform3D(b_basis, Vector3(bp2.x, yt, bp2.y)))
-				mod_bldg_count += 1
+				if kind == "main":
+					var sk := ""
+					var gf_scale_y := 1.0
+					var shop_h := 3.40
+					var si_use := -1
+					var shutter_idx := 0
+					if has_shops:
+						var streak := int(closed_streak_by_road[r_key])
+						var is_open := true if streak >= 2 else (rng.randf() < 0.80)
+						if is_open:
+							closed_streak_by_road[r_key] = 0
+							st_entry["open"] = int(st_entry["open"]) + 1
+							sk = str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()])
+							shop_h = 3.60 if sk == "patna_shopfront_open_a" else 3.50
+							shutter_idx = (rng.randi() % 4) * 2
+						else:
+							streak += 1
+							closed_streak_by_road[r_key] = streak
+							st_entry["closed"] = int(st_entry["closed"]) + 1
+							if streak > int(st_entry["max_closed_streak"]):
+								st_entry["max_closed_streak"] = streak
+							sk = str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
+							shop_h = 3.40
+							var prev_sh := int(last_shutter_by_road[r_key])
+							shutter_idx = rng.randi() % 8
+							if shutter_idx == prev_sh:
+								shutter_idx = (shutter_idx + 1 + (rng.randi() % 7)) % 8
+							last_shutter_by_road[r_key] = shutter_idx
+							shutter_stats["total_closed"] = int(shutter_stats["total_closed"]) + 1
+							(shutter_stats["counts"] as Array)[shutter_idx] = int((shutter_stats["counts"] as Array)[shutter_idx]) + 1
+						si_use = (ti + absi(c_ix) + absi(c_iz)) % 4
+					else:
+						st_entry["residential"] = int(st_entry["residential"]) + 1
+						sk = "patna_upper_arch_a" if rng.randf() < 0.45 else "patna_upper_window_a"
+						gf_scale_y = 1.06
+						shop_h = 3.20 * gf_scale_y
+					var uk := str(PatnaModularKit.UPPER_KEYS[rng.randi() % PatnaModularKit.UPPER_KEYS.size()])
+					var rk := str(PatnaModularKit.ROOF_KEYS[rng.randi() % PatnaModularKit.ROOF_KEYS.size()])
+					var floors: int = (3 if rng.randf() < 0.55 else 4) if is_arterial else (2 if rng.randf() < 0.45 else (3 if rng.randf() < 0.80 else 4))
+					var up_sc := rng.randf_range(0.95, 1.06)
+					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si_use, Transform3D(b_basis * Basis.from_scale(Vector3(sx, gf_scale_y, 1.0)), b_origin), shutter_idx)
+					var yt := shop_h
+					for _f: int in range(floors - 1):
+						PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(sx, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
+						yt += 3.20 * up_sc
+					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, rk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(sx, 1.0, 1.0)), Vector3(bp2.x, yt, bp2.y)))
+					col_h = yt
+					mod_bldg_count += 1
+				elif kind == "narrow":
+					var n_shop := has_shops and rng.randf() < 0.65
+					var n_stem := "patna_narrow_shop_a" if n_shop else "patna_narrow_house_a"
+					var n_si := ((ti + absi(c_ix) + absi(c_iz)) % 4) if n_shop else -1
+					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, n_stem, ti, n_si, Transform3D(b_basis * Basis.from_scale(Vector3(sx, 1.0, 1.0)), b_origin))
+					var n_floors := 2 if rng.randf() < 0.6 else 1
+					var yt_n := 3.40
+					var uk_n := "patna_upper_window_a" if rng.randf() < 0.6 else "patna_upper_arch_a"
+					for _f: int in range(n_floors):
+						PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk_n, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(0.60 * sx, 0.96, 0.96)), Vector3(bp2.x, yt_n, bp2.y)))
+						yt_n += 3.20 * 0.96
+					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, "patna_rooftop_flat_b", ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(0.60 * sx, 1.0, 0.96)), Vector3(bp2.x, yt_n, bp2.y)))
+					col_h = yt_n
+					narrow_count += 1
+				else:
+					var fk := str(PatnaModularKit.FILLER_KEYS[rng.randi() % PatnaModularKit.FILLER_KEYS.size()])
+					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, fk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(sx, 1.0, 1.0)), b_origin))
+					col_h = 2.75
+					filler_count += 1
 
-				# Solid simplified building wall collider merged into shared StaticBody3D (1 Jolt body instead of 5,500+!)
 				var col := CollisionShape3D.new()
 				var bx := BoxShape3D.new()
-				bx.size = Vector3(3.95, yt, 3.85)
+				bx.size = Vector3(cw, col_h, cd)
 				col.shape = bx
-				col.position = Vector3(col_center2.x, yt * 0.5, col_center2.y)
+				col.position = Vector3(cc2.x, col_h * 0.5, cc2.y)
 				col.rotation.y = face_yaw
 				mod_col_body.add_child(col)
 
-			pos_d += step_d
+				cursor += step_w
+				placed_any = true
+				break
+			if not placed_any:
+				cursor += 0.65
 
+	# Automated T3 overlap check (0 overlaps with buildings or drivable road)
+	var bldg_overlaps := 0
+	var road_overlaps := 0
+	for i: int in range(placed_obbs.size()):
+		var oa: Dictionary = placed_obbs[i]
+		if drivable.is_inside_drivable(Vector2(float(oa["f_x"]), float(oa["f_z"]))):
+			road_overlaps += 1
+	for ck_k: Vector2i in fp_grid.keys():
+		var idxs: Array[int] = fp_grid[ck_k]
+		for a_i: int in range(idxs.size()):
+			for b_i: int in range(a_i + 1, idxs.size()):
+				var ia := idxs[a_i]
+				var ib := idxs[b_i]
+				if _obb_overlap_2d(placed_obbs[ia], placed_obbs[ib], 0.14):
+					bldg_overlaps += 1
+	parent.set_meta("patna_t3_stats", {
+		"main_bldgs": mod_bldg_count,
+		"narrow": narrow_count,
+		"fillers": filler_count,
+		"overlaps_bldg": bldg_overlaps,
+		"overlaps_road": road_overlaps,
+		"gap_walls": 0,
+	})
 	parent.set_meta("patna_shop_stats", shop_stats)
 	parent.set_meta("patna_shutter_stats", shutter_stats)
 
 	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
-
-	if not gap_wall_xforms.is_empty():
-		var gwm := BoxMesh.new()
-		gwm.size = Vector3.ONE
-		gwm.material = mats["building_white"]
-		_add_colored_multimesh(parent, "PatnaGapWallsMM", gwm, gap_wall_xforms, gap_wall_colors, false)
 
 	# 2. Inner courtyard infill blocks (replaced legacy PatnaBuildingsMM boxes with low-LOD2 kit back-row!)
 	for gx in range(int(WORLD_MIN_X + 35), int(WORLD_MAX_X - 30), 22):
@@ -1168,27 +1340,6 @@ static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats:
 			if seg_len > 42.0:
 				var spos2: Vector2 = a + dir * (seg_len * 0.72) + right * (-side_t * edge_off)
 				_place_obstacle_prop(parent, load_model_cb, "vehicles/parked_scooter.glb", Vector3(spos2.x, 0.0, spos2.y), yaw_deg + 14.0, Vector3(0.62, 1.08, 1.55))
-
-		# Dead-end painted warning barricade so riders visibly recognize palta-gali turnaround pockets
-		if bool(s["dead_end"]):
-			var ep2: Vector2 = s["b"] + dir * 5.6
-			var bar_sb := StaticBody3D.new()
-			bar_sb.collision_layer = 1
-			bar_sb.add_to_group("world_obstacle")
-			bar_sb.position = Vector3(ep2.x, 0.65, ep2.y)
-			bar_sb.rotation.y = yaw
-			var bcol := CollisionShape3D.new()
-			var bbox := BoxShape3D.new()
-			bbox.size = Vector3(6.8, 1.3, 0.6)
-			bcol.shape = bbox
-			bar_sb.add_child(bcol)
-			var bmi := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = bbox.size
-			bm.material = mats["yellow_paint"]
-			bmi.mesh = bm
-			bar_sb.add_child(bmi)
-			parent.add_child(bar_sb)
 
 	if not wire_xforms.is_empty():
 		var wm := BoxMesh.new()
