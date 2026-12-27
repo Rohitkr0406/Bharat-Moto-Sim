@@ -14,6 +14,7 @@ extends CharacterBody3D
 @export var climbing_grade_threshold: float = 0.03
 @export var forced_climbing: bool = false
 
+var lane_offset_from_center: float = 0.0
 var waypoints: Array[Vector3] = []
 var current_wp_idx: int = 0
 var lateral_offset: float = 0.0
@@ -25,6 +26,7 @@ var is_flashing_headlight: bool = false
 var current_blindspot_zone: String = ""
 var blindspot_dwell_sec: float = 0.0
 var is_sleeping: bool = false
+var reached_path_end: bool = false
 
 var _prev_wp_idx: int = 0
 var _director: Node = null
@@ -55,6 +57,7 @@ var _contact_shadow: MeshInstance3D = null
 
 var _blocked_side: int = 0 # -1 left blocked, +1 right blocked, 0 clear
 var _blocked_side_timer: float = 0.0
+var _blocked_wait_timer: float = 0.0
 var _current_grade: float = 0.0
 
 var _has_start_state: bool = false
@@ -130,6 +133,61 @@ func set_sleeping(sleep: bool) -> void:
 		velocity = Vector3.ZERO
 		current_blindspot_zone = ""
 		blindspot_dwell_sec = 0.0
+
+
+func set_pooled_inactive() -> void:
+	visible = false
+	collision_layer = 0
+	set_sleeping(true)
+	velocity = Vector3.ZERO
+	lateral_offset = 0.0
+	_yield_timer = 0.0
+	_overtake_timer = 0.0
+	_sudden_stop_timer = 0.0
+	_blocked_side = 0
+	_blocked_side_timer = 0.0
+	_blocked_wait_timer = 0.0
+	is_flashing_headlight = false
+	current_blindspot_zone = ""
+	blindspot_dwell_sec = 0.0
+
+
+func reconfigure_for_pool(p_waypoints: Array[Vector3], p_speed_mps: float, start_pos: Vector3, p_wrong_side: bool = false) -> void:
+	waypoints = p_waypoints
+	cruise_speed_mps = p_speed_mps
+	wrong_side = p_wrong_side or vehicle_type == "wrong_side_scooter"
+	_prev_wp_idx = 0
+	current_wp_idx = 1 if waypoints.size() > 1 else 0
+	velocity = Vector3.ZERO
+	lateral_offset = 0.0
+	_yield_timer = 0.0
+	_yield_target_offset = 0.0
+	_overtake_timer = 0.0
+	_overtake_target_offset = 0.0
+	_sudden_stop_timer = 0.0
+	_next_stop_cooldown = randf_range(10.0, 22.0)
+	_weave_time = 0.0
+	_flash_time = 0.0
+	_blocked_side = 0
+	_blocked_side_timer = 0.0
+	_current_grade = 0.0
+	is_climbing = false
+	is_flashing_headlight = false
+	reached_path_end = false
+	current_blindspot_zone = ""
+	blindspot_dwell_sec = 0.0
+	if is_inside_tree():
+		global_position = start_pos
+		if waypoints.size() > 1:
+			var look_xz := Vector3(waypoints[1].x, global_position.y, waypoints[1].z)
+			if global_position.distance_squared_to(look_xz) > 0.01:
+				look_at(look_xz, Vector3.UP)
+	else:
+		position = start_pos
+	collision_layer = 2
+	visible = true
+	set_sleeping(false)
+	capture_start_state()
 
 
 func get_half_width() -> float:
@@ -439,6 +497,7 @@ func _physics_process(delta: float) -> void:
 	if not bool(seg["valid"]):
 		velocity = velocity.move_toward(Vector3.ZERO, 8.0 * delta)
 		move_and_slide()
+		_separate_from_peers()
 		return
 
 	var seg_fwd: Vector3 = seg["fwd"]
@@ -472,6 +531,7 @@ func _physics_process(delta: float) -> void:
 		lateral_offset = lerpf(lateral_offset, _yield_target_offset, 3.0 * delta)
 		velocity = velocity.move_toward(Vector3.ZERO, 11.0 * delta)
 		move_and_slide()
+		_separate_from_peers()
 		return
 
 	var desired_lat := 0.0
@@ -503,6 +563,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		is_climbing = false
 
+	if leader_cap < 0.25:
+		_blocked_wait_timer += delta
+		if _blocked_wait_timer > 4.5:
+			# Anti-deadlock tie-break: creep briefly so crossing jams always drain
+			leader_cap = 1.4
+	else:
+		_blocked_wait_timer = 0.0
 	target_speed = minf(target_speed, leader_cap)
 
 	if wrong_side and _yield_timer > 0.0:
@@ -538,6 +605,7 @@ func _physics_process(delta: float) -> void:
 		look_at(Vector3(look_target.x, global_position.y, look_target.z), Vector3.UP)
 
 	move_and_slide()
+	_separate_from_peers()
 	_check_lateral_wall_collisions(seg_right)
 
 	# Wheel spin & brake light response
@@ -566,6 +634,7 @@ func _resolve_path_segment() -> Dictionary:
 	var along := (flat_pos - prev_flat).dot(seg_fwd) if seg_len > 0.05 else 0.0
 	if along >= seg_len - 1.5 or flat_pos.distance_to(target_flat) < 1.8:
 		if current_wp_idx + 1 >= waypoints.size() and not loop_path:
+			reached_path_end = true
 			return {"valid": false}
 		_prev_wp_idx = current_wp_idx
 		current_wp_idx = (current_wp_idx + 1) % waypoints.size()
@@ -668,32 +737,59 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 		if long_d < 0.0 and long_d > -(comb_l + 6.5) and absf(lat_d) < comb_w + 0.45:
 			has_tailgater = true
 
-		# Same-direction vehicle ahead in our lane corridor
-		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.38:
+		# Same-direction vehicle ahead in our lane corridor (queue cleanly instead of overlapping)
+		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.45:
 			var gap := long_d - comb_l
 			var my_speed := Vector2(velocity.x, velocity.z).length()
-			var safe_gap := 2.2 + my_speed * 0.65
+			var safe_gap := 2.6 + my_speed * 0.65
 			if gap < closest_leader_gap:
 				closest_leader_gap = gap
 				closest_leader_speed = other_speed
 			if gap < safe_gap:
-				var factor := clampf((gap - 1.4) / maxf(safe_gap - 1.4, 0.5), 0.0, 1.0)
+				var factor := clampf((gap - 1.8) / maxf(safe_gap - 1.8, 0.5), 0.0, 1.0)
 				leader_cap = minf(leader_cap, other_speed * factor)
+			if gap < 1.6:
+				leader_cap = 0.0
+
+		# Cross-traffic junction yield (deterministic priority tie-breaker avoids mutual deadlock)
+		elif absf(dir_dot) <= 0.45 and long_d > -0.5 and long_d < comb_l + 5.5 and absf(lat_d) < comb_w + 3.0:
+			var other_dist := rel.length()
+			var yield_to_other := (other_dist < comb_l + 2.2) or (other_speed > 1.5 and get_instance_id() > other.get_instance_id())
+			if yield_to_other:
+				if long_d < comb_l + 1.8:
+					leader_cap = 0.0
+				else:
+					leader_cap = minf(leader_cap, cruise_speed_mps * 0.25)
 
 		# Opposite-direction approaching vehicle in close lateral overlap
 		elif dir_dot < -0.45 and long_d > 0.0 and long_d < comb_l + 24.0:
 			if absf(lat_d) < comb_w + 0.35:
-				var avoid_dir := -1.0 if lat_d >= 0.0 else 1.0
+				var avoid_dir := (-1.0 if not wrong_side else (-1.0 if lat_d >= 0.0 else 1.0))
 				oncoming_avoid = avoid_dir * 0.65
-				if long_d < comb_l + 5.5:
+				if long_d < comb_l + 2.5 and absf(lat_d) < comb_w + 0.10:
+					if get_instance_id() > other.get_instance_id():
+						leader_cap = 0.0
+					else:
+						leader_cap = minf(leader_cap, cruise_speed_mps * 0.45)
+				elif long_d < comb_l + 5.5:
 					leader_cap = minf(leader_cap, cruise_speed_mps * 0.55)
+
+		# Emergency anti-overlap check for very tight gaps (< 2.2 m center-to-center)
+		if rel.length() < 2.2 and long_d > -0.25:
+			if get_instance_id() > other.get_instance_id():
+				leader_cap = 0.0
 
 	# Initiate smooth AI overtaking only when overtaking corridor is verified clear
 	if closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
 		if cruise_speed_mps > closest_leader_speed + 1.8 and not is_heavy_vehicle() and vehicle_type != "e_rickshaw" and not wrong_side:
-			var sides: Array[float] = [-1.0, 1.0]
+			var max_right_off := maxf(0.0, lane_offset_from_center - 0.35)
+			var sides: Array[float] = [-1.0]
+			if max_right_off >= 0.6:
+				sides.append(1.0)
 			for candidate_side in sides:
 				var candidate_off := candidate_side * minf(1.05, max_lateral_offset)
+				if candidate_off > max_right_off:
+					candidate_off = max_right_off
 				if _is_overtake_corridor_clear(candidate_off, seg_fwd, seg_right, 22.0):
 					_overtake_target_offset = candidate_off
 					_overtake_timer = 3.0
@@ -735,7 +831,8 @@ func _is_overtake_corridor_clear(candidate_off: float, seg_fwd: Vector3, seg_rig
 
 
 func _clamp_safe_lateral_offset(desired_offset: float, seg_fwd: Vector3, seg_right: Vector3) -> float:
-	var clamped := clampf(desired_offset, -max_lateral_offset, max_lateral_offset)
+	var max_right := max_lateral_offset if wrong_side else minf(max_lateral_offset, maxf(0.0, lane_offset_from_center - 0.35))
+	var clamped := clampf(desired_offset, -max_lateral_offset, max_right)
 	if _blocked_side != 0 and signf(clamped) == float(_blocked_side):
 		clamped = 0.0
 
@@ -780,3 +877,28 @@ func _check_lateral_wall_collisions(seg_right: Vector3) -> void:
 			_blocked_side = 1 if side_dot < 0.0 else -1
 			_blocked_side_timer = 0.70
 			break
+
+
+func _separate_from_peers() -> void:
+	const MIN_CENTER_DIST: float = 1.65
+	const MIN_SQ: float = MIN_CENTER_DIST * MIN_CENTER_DIST
+	var my_pos := global_position
+	var total_push := Vector3.ZERO
+	for node in _get_peer_agents():
+		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+			continue
+		var other := node as TrafficAgent
+		if other.is_sleeping:
+			continue
+		var diff := Vector3(my_pos.x - other.global_position.x, 0.0, my_pos.z - other.global_position.z)
+		var dsq := diff.length_squared()
+		if dsq < MIN_SQ:
+			var d := sqrt(dsq)
+			var push_dir := diff / d if d > 0.001 else Vector3(1.0, 0.0, 0.0)
+			total_push += push_dir * ((MIN_CENTER_DIST - d) * 0.75)
+	if total_push.length_squared() > 0.0001:
+		var prev_p := global_position
+		move_and_collide(total_push)
+		if global_position.distance_squared_to(prev_p) < 0.0004:
+			var back_dir := -get_forward_dir()
+			move_and_collide(back_dir * 0.25)

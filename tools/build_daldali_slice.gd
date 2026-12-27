@@ -25,7 +25,7 @@ const PLASTER_TINTS: Array[Color] = [
 	Color(0.86, 0.65, 0.56), # faded terracotta-sandstone
 ]
 
-var _mat_trim: StandardMaterial3D
+var _mat_trim: ShaderMaterial
 var _mat_glass: StandardMaterial3D
 var _mat_road: ShaderMaterial
 var _mat_drain: StandardMaterial3D
@@ -43,25 +43,15 @@ func _init() -> void:
 
 
 func _make_materials() -> void:
-	_mat_trim = StandardMaterial3D.new()
+	_mat_trim = ShaderMaterial.new()
 	_mat_trim.resource_name = "Mat_PatnaTrim"
-	_mat_trim.albedo_texture = load(TEX_DIR + "patna_trim_albedo.png") as Texture2D
-	_mat_trim.vertex_color_use_as_albedo = true
-	_mat_trim.vertex_color_is_srgb = true
-	_mat_trim.normal_enabled = true
-	_mat_trim.normal_texture = load(TEX_DIR + "patna_trim_normal.png") as Texture2D
-	_mat_trim.normal_scale = 0.55
-	var orm := load(TEX_DIR + "patna_trim_orm.png") as Texture2D
-	_mat_trim.ao_enabled = true
-	_mat_trim.ao_texture = orm
-	_mat_trim.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	_mat_trim.ao_light_affect = 0.60
-	_mat_trim.roughness_texture = orm
-	_mat_trim.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	_mat_trim.roughness = 1.0
-	_mat_trim.metallic_texture = orm
-	_mat_trim.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-	_mat_trim.metallic = 1.0
+	_mat_trim.shader = load("res://assets/shaders/patna_trim_shutter.gdshader") as Shader
+	_mat_trim.set_shader_parameter("trim_albedo", load(TEX_DIR + "patna_trim_albedo.png") as Texture2D)
+	_mat_trim.set_shader_parameter("trim_normal", load(TEX_DIR + "patna_trim_normal.png") as Texture2D)
+	_mat_trim.set_shader_parameter("trim_orm", load(TEX_DIR + "patna_trim_orm.png") as Texture2D)
+	_mat_trim.set_shader_parameter("shutter_atlas", load(TEX_DIR + "patna_shutter_atlas.png") as Texture2D)
+	_mat_trim.set_shader_parameter("normal_scale", 0.55)
+	_mat_trim.set_shader_parameter("ao_light_affect", 0.60)
 
 	_mat_glass = StandardMaterial3D.new()
 	_mat_glass.resource_name = "Mat_PatnaGlassSign"
@@ -148,19 +138,42 @@ func _get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> ArrayM
 	var base: Mesh = _raw_meshes[key]
 	var plaster_tint: Color = PLASTER_TINTS[tint_idx % PLASTER_TINTS.size()]
 	var u_shift: float = float(tint_idx % 3) * 0.3333 # 3 distinct plaster/pillar wear patterns, ZERO extra draw calls!
+	var is_closed_shutter_mesh: bool = key.begins_with("patna_shopfront_a") or key.begins_with("patna_shopfront_closed_b")
 	var out := ArrayMesh.new()
 	for si: int in range(base.get_surface_count()):
 		var mat := base.surface_get_material(si)
 		var arr := base.surface_get_arrays(si)
 		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
 		if mat == _mat_trim:
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var base_cols_v = arr[Mesh.ARRAY_COLOR]
+			var has_base_cols: bool = (base_cols_v is PackedColorArray) and (base_cols_v as PackedColorArray).size() == uvs.size()
 			var cols := PackedColorArray()
 			cols.resize(uvs.size())
 			var new_uvs := uvs.duplicate()
+			var sh_min_x := 1e9
+			var sh_max_x := -1e9
+			var sh_min_y := 1e9
+			var sh_max_y := -1e9
+			if is_closed_shutter_mesh:
+				for i: int in range(uvs.size()):
+					if uvs[i].y > 0.680 and uvs[i].y < 0.820:
+						sh_min_x = minf(sh_min_x, verts[i].x)
+						sh_max_x = maxf(sh_max_x, verts[i].x)
+						sh_min_y = minf(sh_min_y, verts[i].y)
+						sh_max_y = maxf(sh_max_y, verts[i].y)
+			var has_sh_bounds := is_closed_shutter_mesh and (sh_max_x - sh_min_x > 0.2) and (sh_max_y - sh_min_y > 0.2)
 			for i: int in range(uvs.size()):
-				cols[i] = plaster_tint if uvs[i].y < 0.498 else Color(1.0, 1.0, 1.0)
-				# Horizontally shift Band 0/1 plaster UVs cleanly inside [0, 1] so adjacent pillars never share identical wear
-				if uvs[i].y > 0.50:
+				var uv_y := uvs[i].y
+				var in_shutter := (uv_y > 0.680 and uv_y < 0.820)
+				var base_c: Color = (base_cols_v as PackedColorArray)[i] if has_base_cols else Color(1.0, 1.0, 1.0)
+				var tint_c: Color = plaster_tint if uv_y < 0.498 else Color(1.0, 1.0, 1.0)
+				cols[i] = Color(base_c.r * tint_c.r, base_c.g * tint_c.g, base_c.b * tint_c.b, 1.0)
+				if in_shutter and has_sh_bounds:
+					new_uvs[i].x = clampf((verts[i].x - sh_min_x) / (sh_max_x - sh_min_x), 0.0, 1.0)
+					new_uvs[i].y = lerpf(0.685, 0.815, clampf((sh_max_y - verts[i].y) / (sh_max_y - sh_min_y), 0.0, 1.0))
+				elif uv_y > 0.50 and not in_shutter:
+					# Horizontally shift Band 0/1 plaster UVs cleanly inside [0, 1] so adjacent pillars never share identical wear
 					new_uvs[i].x = fposmod(uvs[i].x + u_shift, 1.0)
 			arr[Mesh.ARRAY_TEX_UV] = new_uvs
 			arr[Mesh.ARRAY_COLOR] = cols
@@ -250,13 +263,16 @@ func _make_road_strip(a2: Vector2, b2: Vector2, width: float, y: float) -> Array
 	return st.commit()
 
 
-func _add_mm_to_chunk(chunk: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, casts_shadow: bool, render_layer: int = 1, rand_wear: bool = false) -> void:
+func _add_mm_to_chunk(chunk: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, casts_shadow: bool, render_layer: int = 1, rand_wear: bool = false, shutters: Array[int] = []) -> void:
 	if xforms.is_empty() or mesh == null:
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	if rand_wear:
 		mm.use_colors = true
+	var has_custom := (shutters.size() == xforms.size() and not shutters.is_empty())
+	if has_custom:
+		mm.use_custom_data = true
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i: int in range(xforms.size()):
@@ -267,6 +283,11 @@ func _add_mm_to_chunk(chunk: Node3D, mname: String, mesh: Mesh, xforms: Array[Tr
 			# Subtle per-building grime/sun-bleach brightness multiplier (zero extra draw calls!)
 			var w := 0.89 + float((i * 37 + int(absf(xf.origin.z) * 13.0)) % 17) * 0.01
 			mm.set_instance_color(i, Color(w, w * 0.99, w * 0.97))
+		if has_custom:
+			var s_idx := int(shutters[i]) % 8
+			if s_idx < 0:
+				s_idx += 8
+			mm.set_instance_custom_data(i, Color((float(s_idx) + 0.5) / 8.0, 0.0, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = mname
 	mmi.position = chunk_origin
@@ -434,9 +455,11 @@ func _run() -> void:
 				total_decals += 1
 
 			# 2. Modular Buildings batched per chunk (LOD0: 0-44m | LOD1: 44-100m | LOD2: 100-260m)
-			var mod_batches: Dictionary = {} # key -> Array[Transform3D]
+			var mod_batches: Dictionary = {} # key -> {"xfs": Array[Transform3D], "shutters": Array[int]}
 			var b_step := 4.0
 			var bd := d0 + 2.0
+			var closed_streak := {-1.0: 0, 1.0: 0}
+			var last_shutter := {-1.0: -1, 1.0: -1}
 			while bd < d1 - 1.2:
 				# Leave clean cross-street sightline openings near every node junction!
 				var near_junc := (bd < 4.5 or bd > seg_len - 4.5)
@@ -447,12 +470,22 @@ func _run() -> void:
 						var bp2 := a2 + dir2 * bd + right2 * (side * dist_from_center)
 						var face_yaw := atan2(-right2.x * side, -right2.y * side)
 
-						# Deterministic ~66% OPEN shops in daytime (strictly in 60-70% target!)
-						var is_open := (total_buildings % 3 != 0)
+						# Seeded random ~80% OPEN / 20% CLOSED shops, max 2 closed in a row per side
+						var streak := int(closed_streak[side])
+						var is_open := true if streak >= 2 else (rng.randf() < 0.80)
+						var shutter_idx := 0
 						if is_open:
+							closed_streak[side] = 0
 							total_open += 1
+							shutter_idx = (rng.randi() % 4) * 2
 						else:
+							closed_streak[side] = streak + 1
 							total_closed += 1
+							var prev_sh := int(last_shutter[side])
+							shutter_idx = rng.randi() % 8
+							if shutter_idx == prev_sh:
+								shutter_idx = (shutter_idx + 1 + (rng.randi() % 7)) % 8
+							last_shutter[side] = shutter_idx
 						var sk := str(shop_open_keys[rng.randi() % shop_open_keys.size()]) if is_open else str(shop_closed_keys[rng.randi() % shop_closed_keys.size()])
 						var uk := str(upper_keys[rng.randi() % upper_keys.size()])
 						var rk := str(roof_keys[rng.randi() % roof_keys.size()])
@@ -464,7 +497,7 @@ func _run() -> void:
 
 						var b_basis := Basis(Vector3.UP, face_yaw)
 						var b_origin := Vector3(bp2.x, 0.0, bp2.y)
-						_queue_batch(mod_batches, sk, ti, si, Transform3D(b_basis, b_origin))
+						_queue_batch(mod_batches, sk, ti, si, Transform3D(b_basis, b_origin), shutter_idx)
 						var yt := shop_h
 						for _f: int in range(floors - 1):
 							_queue_batch(mod_batches, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
@@ -515,11 +548,13 @@ func _run() -> void:
 				var stem := parts[0]
 				var ti := int(parts[1])
 				var si := int(parts[2])
-				var xfs: Array[Transform3D] = mod_batches[bk]
+				var entry: Dictionary = mod_batches[bk]
+				var xfs: Array[Transform3D] = entry["xfs"]
+				var shs: Array[int] = entry["shutters"]
 				var is_shop := (stem == "patna_shopfront_open_a") and (chunk_idx == 0)
-				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L0" % [stem, ti, si], _get_variant_mesh(stem, ti, si), xfs, chunk_origin, 0.0, LOD0_END, is_shop, 1, true)
-				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L1" % [stem, ti, si], _get_variant_mesh(stem + "_lod1", ti, si), xfs, chunk_origin, LOD0_END, LOD1_END, false, 1, true)
-				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L2" % [stem, ti, si], _get_variant_mesh(stem + "_lod2", ti, si), xfs, chunk_origin, LOD1_END, LOD2_END, false, 1, true)
+				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L0" % [stem, ti, si], _get_variant_mesh(stem, ti, si), xfs, chunk_origin, 0.0, LOD0_END, is_shop, 1, true, shs)
+				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L1" % [stem, ti, si], _get_variant_mesh(stem + "_lod1", ti, si), xfs, chunk_origin, LOD0_END, LOD1_END, false, 1, true, shs)
+				_add_mm_to_chunk(chunk, "MM_%s_t%d_s%d_L2" % [stem, ti, si], _get_variant_mesh(stem + "_lod2", ti, si), xfs, chunk_origin, LOD1_END, LOD2_END, false, 1, true, shs)
 
 			# 3. Verified Poly Haven CC0 street props batched per chunk (decimated mobile meshes, layer 2 = skipped by mirrors!)
 			#    11 props per segment chunk guarantees >=10 props cleanly within 30m of spawn!
@@ -627,9 +662,12 @@ func _run() -> void:
 	quit(0)
 
 
-func _queue_batch(batches: Dictionary, stem: String, tint_idx: int, sign_idx: int, xf: Transform3D) -> void:
+func _queue_batch(batches: Dictionary, stem: String, tint_idx: int, sign_idx: int, xf: Transform3D, shutter_idx: int = 0) -> void:
 	var bk := "%s|%d|%d" % [stem, tint_idx, sign_idx]
 	if not batches.has(bk):
 		var arr: Array[Transform3D] = []
-		batches[bk] = arr
-	(batches[bk] as Array[Transform3D]).append(xf)
+		var shs: Array[int] = []
+		batches[bk] = {"xfs": arr, "shutters": shs}
+	var entry: Dictionary = batches[bk]
+	(entry["xfs"] as Array[Transform3D]).append(xf)
+	(entry["shutters"] as Array[int]).append(shutter_idx)

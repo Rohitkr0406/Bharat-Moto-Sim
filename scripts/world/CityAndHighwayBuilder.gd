@@ -206,19 +206,19 @@ static func build_city(
 	# Cross-street TrafficAgent vehicles crossing intersections (coordinated with signal phase)
 	var cross_span := 24.0 if is_standalone else 12.5
 	var cross_car_wps: Array = [
-		origin + Vector3(-cross_span, 0.0, -87.2),
-		origin + Vector3(cross_span, 0.0, -87.2),
-		origin + Vector3(cross_span, 0.0, -92.8),
 		origin + Vector3(-cross_span, 0.0, -92.8),
+		origin + Vector3(cross_span, 0.0, -92.8),
+		origin + Vector3(cross_span, 0.0, -87.2),
+		origin + Vector3(-cross_span, 0.0, -87.2),
 	]
 	var cross_car := _spawn_traffic(city_root, load_model_cb, "vehicles/indian_car.glb", "indian_car", cross_car_wps, 8.0, bike, traffic_dir)
 	sig_ctrl_1.register_cross_agent(cross_car, 8.0)
 
 	var cross_auto_wps: Array = [
-		origin + Vector3(cross_span, 0.0, -197.4),
-		origin + Vector3(-cross_span, 0.0, -197.4),
-		origin + Vector3(-cross_span, 0.0, -192.6),
 		origin + Vector3(cross_span, 0.0, -192.6),
+		origin + Vector3(-cross_span, 0.0, -192.6),
+		origin + Vector3(-cross_span, 0.0, -197.4),
+		origin + Vector3(cross_span, 0.0, -197.4),
 	]
 	var cross_auto := _spawn_traffic(city_root, load_model_cb, "vehicles/auto_rickshaw.glb", "auto_rickshaw", cross_auto_wps, 6.8, bike, traffic_dir)
 	sig_ctrl_2.register_cross_agent(cross_auto, 6.8)
@@ -250,10 +250,10 @@ static func build_city(
 	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.HazardKind.PEDESTRIAN, origin + Vector3(5.0, 0.0, -189.0), Vector3.LEFT, bike, traffic_dir)
 
 	# Moving city arterial traffic (2-way)
-	_spawn_traffic(city_root, load_model_cb, "vehicles/auto_rickshaw.glb", "auto_rickshaw", [origin + Vector3(2.4, 0.0, -20.0), origin + Vector3(2.4, 0.0, -245.0)], 7.2, bike, traffic_dir)
-	_spawn_traffic(city_root, load_model_cb, "vehicles/e_rickshaw.glb", "e_rickshaw", [origin + Vector3(3.8, 0.0, -45.0), origin + Vector3(3.8, 0.0, -240.0)], 5.4, bike, traffic_dir)
-	_spawn_traffic(city_root, load_model_cb, "vehicles/indian_car.glb", "indian_car", [origin + Vector3(-2.6, 0.0, -235.0), origin + Vector3(-2.6, 0.0, -15.0)], 9.5, bike, traffic_dir)
-	_spawn_traffic(city_root, load_model_cb, "vehicles/indian_bus.glb", "indian_bus", [origin + Vector3(-2.8, 0.0, -175.0), origin + Vector3(-2.8, 0.0, -12.0)], 8.0, bike, traffic_dir)
+	_spawn_traffic(city_root, load_model_cb, "vehicles/auto_rickshaw.glb", "auto_rickshaw", [origin + Vector3(-2.4, 0.0, -20.0), origin + Vector3(-2.4, 0.0, -245.0), origin + Vector3(2.4, 0.0, -245.0), origin + Vector3(2.4, 0.0, -20.0)], 7.2, bike, traffic_dir)
+	_spawn_traffic(city_root, load_model_cb, "vehicles/e_rickshaw.glb", "e_rickshaw", [origin + Vector3(-3.8, 0.0, -45.0), origin + Vector3(-3.8, 0.0, -240.0), origin + Vector3(3.8, 0.0, -240.0), origin + Vector3(3.8, 0.0, -45.0)], 5.4, bike, traffic_dir)
+	_spawn_traffic(city_root, load_model_cb, "vehicles/indian_car.glb", "indian_car", [origin + Vector3(2.6, 0.0, -235.0), origin + Vector3(2.6, 0.0, -15.0), origin + Vector3(-2.6, 0.0, -15.0), origin + Vector3(-2.6, 0.0, -235.0)], 9.5, bike, traffic_dir)
+	_spawn_traffic(city_root, load_model_cb, "vehicles/indian_bus.glb", "indian_bus", [origin + Vector3(2.8, 0.0, -175.0), origin + Vector3(2.8, 0.0, -12.0), origin + Vector3(-2.8, 0.0, -12.0), origin + Vector3(-2.8, 0.0, -175.0)], 8.0, bike, traffic_dir)
 
 	# Living CityArterial street dressing: chai stalls, plastic chairs, bus-stop crowd,
 	# sitting cow, parked scooters, neem trees, coaching flex boards & street lights
@@ -375,14 +375,14 @@ static func build_highway(
 	_build_police_checkpost(hw_root, origin + Vector3(11.1, 0.0, -352.0), mats)
 
 	# Heavy trucks, buses & fast cars in player's 2 lanes (+X)
-	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_truck.glb", "indian_truck", [origin + Vector3(7.2, 0.0, -65.0), origin + Vector3(7.2, 0.0, -480.0)], 12.5, bike, traffic_dir)
-	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_bus.glb", "indian_bus", [origin + Vector3(7.2, 0.0, -140.0), origin + Vector3(7.2, 0.0, -490.0)], 17.5, bike, traffic_dir)
-	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_truck.glb", "indian_truck", [origin + Vector3(3.1, 0.0, -195.0), origin + Vector3(3.1, 0.0, -485.0)], 14.5, bike, traffic_dir)
-	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_car.glb", "indian_car", [origin + Vector3(3.0, 0.0, -240.0), origin + Vector3(3.0, 0.0, -495.0)], 22.0, bike, traffic_dir)
+	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_truck.glb", "indian_truck", [origin + Vector3(-7.2, 0.0, -65.0), origin + Vector3(-7.2, 0.0, -480.0), origin + Vector3(7.2, 0.0, -480.0), origin + Vector3(7.2, 0.0, -65.0)], 12.5, bike, traffic_dir)
+	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_bus.glb", "indian_bus", [origin + Vector3(-7.2, 0.0, -140.0), origin + Vector3(-7.2, 0.0, -490.0), origin + Vector3(7.2, 0.0, -490.0), origin + Vector3(7.2, 0.0, -140.0)], 17.5, bike, traffic_dir)
+	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_truck.glb", "indian_truck", [origin + Vector3(-3.1, 0.0, -195.0), origin + Vector3(-3.1, 0.0, -485.0), origin + Vector3(3.1, 0.0, -485.0), origin + Vector3(3.1, 0.0, -195.0)], 14.5, bike, traffic_dir)
+	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_car.glb", "indian_car", [origin + Vector3(-3.0, 0.0, -240.0), origin + Vector3(-3.0, 0.0, -495.0), origin + Vector3(3.0, 0.0, -495.0), origin + Vector3(3.0, 0.0, -240.0)], 22.0, bike, traffic_dir)
 
-	# Opposite carriageway (-X) trucks & buses moving +Z
-	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_truck.glb", "indian_truck", [origin + Vector3(-7.2, 0.0, -470.0), origin + Vector3(-7.2, 0.0, -25.0)], 14.0, bike, traffic_dir)
-	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_bus.glb", "indian_bus", [origin + Vector3(-3.2, 0.0, -420.0), origin + Vector3(-3.2, 0.0, -20.0)], 19.0, bike, traffic_dir)
+	# Opposite carriageway (+X) trucks & buses moving +Z (left-hand traffic)
+	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_truck.glb", "indian_truck", [origin + Vector3(7.2, 0.0, -470.0), origin + Vector3(7.2, 0.0, -25.0), origin + Vector3(-7.2, 0.0, -25.0), origin + Vector3(-7.2, 0.0, -470.0)], 14.0, bike, traffic_dir)
+	_spawn_traffic(hw_root, load_model_cb, "vehicles/indian_bus.glb", "indian_bus", [origin + Vector3(3.2, 0.0, -420.0), origin + Vector3(3.2, 0.0, -20.0), origin + Vector3(-3.2, 0.0, -20.0), origin + Vector3(-3.2, 0.0, -420.0)], 19.0, bike, traffic_dir)
 
 	# Wrong-side oncoming two-wheelers riding on the +X highway shoulder (with flashing headlight)
 	_spawn_traffic(hw_root, load_model_cb, "vehicles/parked_scooter.glb", "wrong_side_scooter", [origin + Vector3(9.1, 0.0, -300.0), origin + Vector3(9.1, 0.0, -40.0)], 8.5, bike, traffic_dir, true)

@@ -74,6 +74,18 @@ void fragment() {
 	float damp_mask = smoothstep(0.16, 0.01, edge_d) * smoothstep(0.52, 0.72, n_damp);
 	col = mix(col, mud_tint, damp_mask * 0.68);
 
+	// Asphalt repair patches & hairline cracks (world-space so no two roads look identical, zero decals!)
+	vec2 patch_cell = floor(v_world_pos.xz * 0.14);
+	float patch_rng = hash21(patch_cell + vec2(5.2, 1.3));
+	vec2 patch_uv = fract(v_world_pos.xz * 0.14);
+	float patch_box = step(0.18, patch_uv.x) * step(patch_uv.x, 0.82) * step(0.15, patch_uv.y) * step(patch_uv.y, 0.85);
+	float patch_mask = step(0.80, patch_rng) * patch_box * smoothstep(0.06, 0.22, edge_d);
+	col = mix(col, a_col * 0.72, patch_mask * 0.55);
+
+	float n_crack = abs(fbm(v_world_pos.xz * 0.72 + vec2(n_patch * 1.4, -n_edge * 1.2)) - 0.5);
+	float crack_mask = (1.0 - smoothstep(0.004, 0.022, n_crack)) * smoothstep(0.45, 0.75, n_patch) * (1.0 - dust_mask * 0.7);
+	col *= (1.0 - crack_mask * 0.42);
+
 	// Subtle center tire-track wear brightening (helps rider read lane & dusk contrast!)
 	float track = smoothstep(0.28, 0.06, abs(edge_d - 0.34));
 	col *= (1.0 + track * 0.09);

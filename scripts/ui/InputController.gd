@@ -54,6 +54,7 @@ var _filtered_roll: float = 0.0
 var _prev_raw_roll: float = 0.0
 var _filtered_roll_rate: float = 0.0
 var _touch_steer_smoothed: float = 0.0
+var _last_screen_orientation: int = -1
 
 var _kb_clutch: float = 0.0
 var _kb_throttle: float = 0.0
@@ -90,6 +91,23 @@ func recenter_tilt() -> void:
 	_prev_raw_roll = 0.0
 	_filtered_roll_rate = 0.0
 	tilt_recentered.emit(gyro_zero_roll)
+
+
+func handle_orientation_change(prev_ori: int, cur_ori: int) -> void:
+	# Flipping between normal and reverse landscape rotates the hardware gravity
+	# vector by 180 deg relative to the screen; keep steering calibrated on flip.
+	var flipped_180 := (
+		(prev_ori == DisplayServer.SCREEN_LANDSCAPE and cur_ori == DisplayServer.SCREEN_REVERSE_LANDSCAPE)
+		or (prev_ori == DisplayServer.SCREEN_REVERSE_LANDSCAPE and cur_ori == DisplayServer.SCREEN_LANDSCAPE)
+	)
+	if flipped_180:
+		gyro_zero_roll = wrapf(gyro_zero_roll + PI, -PI, PI)
+		_filtered_roll = 0.0
+		_prev_raw_roll = 0.0
+		_filtered_roll_rate = 0.0
+		tilt_recentered.emit(gyro_zero_roll)
+	else:
+		recenter_tilt()
 
 
 func set_control_mode(mode: ControlMode) -> void:
@@ -189,6 +207,10 @@ func _process(delta: float) -> void:
 
 	# 1. Active mobile / touch steering mode
 	if control_mode == ControlMode.TILT_GYRO and OS.has_feature("mobile"):
+		var cur_ori := int(DisplayServer.screen_get_orientation())
+		if _last_screen_orientation != -1 and cur_ori != _last_screen_orientation:
+			handle_orientation_change(_last_screen_orientation, cur_ori)
+		_last_screen_orientation = cur_ori
 		var grav := _read_gravity_vector()
 		if grav.length_squared() > 0.1:
 			var raw_roll := wrapf(atan2(grav.x, -grav.y) - gyro_zero_roll, -PI, PI)

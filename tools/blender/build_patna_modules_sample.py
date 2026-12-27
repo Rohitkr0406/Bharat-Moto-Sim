@@ -18,8 +18,9 @@ import bpy
 import bmesh
 from mathutils import Vector, Matrix
 
-TEX_DIR = r"c:\Users\rks93\Downloads\Bike_simulator\assets\textures\modular"
-OUT_DIR = r"c:\Users\rks93\Downloads\Bike_simulator\assets\models\modular"
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+TEX_DIR = os.path.join(_REPO_ROOT, "assets", "textures", "modular")
+OUT_DIR = os.path.join(_REPO_ROOT, "assets", "models", "modular")
 
 # UV band definitions matching revised build_patna_trim_sheet.py (Blender V=0 bottom, V=1 top)
 BAND_LOWER_PLASTER = (0.00, 0.755, 1.00, 0.995)   # damp base at V=0.755, clean cream lime above
@@ -47,6 +48,7 @@ def reset_scene():
 
 def make_materials():
     m_trim = bpy.data.materials.new("Mat_PatnaTrim")
+    m_trim.use_nodes = True
     nt = m_trim.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -74,6 +76,7 @@ def make_materials():
     nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
 
     m_glass = bpy.data.materials.new("Mat_PatnaGlassSign")
+    m_glass.use_nodes = True
     nt2 = m_glass.node_tree
     nt2.nodes.clear()
     out2 = nt2.nodes.new("ShaderNodeOutputMaterial")
@@ -364,6 +367,87 @@ def build_shopfront(lod: int, m_trim, m_glass, sign_idx=0):
 # MODULE 2: OPEN-SHOP VARIANT (4.0m W x 3.6m H x 4.0m D)
 # Raised shutter, deep lit interior, 3-tier shelves w/ goods, sales counter, LED tube!
 # ==============================================================================
+def bake_interior_ao(obj, cavity_depth: float, cavity_half_w: float, floor_z: float, ceil_z: float, lod: int = 0):
+    """Bake soft vertex-color AO into open-shop cavity so floor, back wall, corners,
+    and wall-meets-floor crease read clearly darker than the sunlit front step (zero runtime lights).
+    """
+    mesh = obj.data
+    if lod <= 1:
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bm.faces.ensure_lookup_table()
+        # Subdivide only large structural cavity shell planes (floor, back wall, side walls, soffit) for smooth contact shadows.
+        def _cut_plane(p_co, p_no):
+            cut_faces = [
+                f for f in bm.faces
+                if f.calc_area() > 0.35
+                and any(
+                    v.co.y >= -0.02 and v.co.y <= cavity_depth + 0.08
+                    and abs(v.co.x) <= cavity_half_w + 0.16
+                    and v.co.z >= floor_z - 0.04 and v.co.z <= ceil_z + 0.10
+                    for v in f.verts
+                )
+            ]
+            if not cut_faces:
+                return
+            geom = list(set(cut_faces) | {e for f in cut_faces for e in f.edges} | {v for f in cut_faces for v in f.verts})
+            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=p_co, plane_no=p_no, clear_inner=False, clear_outer=False)
+
+        for y_cut in (0.35, 0.90, 1.45):
+            if y_cut < cavity_depth - 0.12:
+                _cut_plane((0.0, y_cut, 0.0), (0.0, 1.0, 0.0))
+        for z_cut in (floor_z + 0.18, floor_z + 0.44, ceil_z - 0.36):
+            if floor_z + 0.05 < z_cut < ceil_z - 0.05:
+                _cut_plane((0.0, 0.0, z_cut), (0.0, 0.0, 1.0))
+        for x_cut in (-cavity_half_w + 0.30, cavity_half_w - 0.30):
+            _cut_plane((x_cut, 0.0, 0.0), (1.0, 0.0, 0.0))
+        bm.normal_update()
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+
+    # Remove stale color attributes if any, then author CORNER BYTE_COLOR "Col" (exported as glTF COLOR_0)
+    while len(mesh.color_attributes) > 0:
+        mesh.color_attributes.remove(mesh.color_attributes[0])
+    col_attr = mesh.color_attributes.new(name="Col", type="BYTE_COLOR", domain="CORNER")
+
+    def _smoothstep(t: float) -> float:
+        t = max(0.0, min(1.0, t))
+        return t * t * (3.0 - 2.0 * t)
+
+    min_ao = 1.0
+    max_ao = 0.0
+    for poly in mesh.polygons:
+        for li in poly.loop_indices:
+            vi = mesh.loops[li].vertex_index
+            co = mesh.vertices[vi].co
+            if co.y <= 0.04 or abs(co.x) > cavity_half_w + 0.10 or co.z < floor_z - 0.04 or co.z > ceil_z + 0.08:
+                ao = 1.0
+            else:
+                d = max(0.0, min(1.0, (co.y - 0.04) / max(cavity_depth - 0.04, 0.1)))
+                ao = 1.0 - 0.64 * (d ** 0.85)
+                cx = max(0.0, min(1.0, abs(co.x) / max(cavity_half_w, 0.1)))
+                corner = max(0.0, (cx - 0.56) / 0.44) ** 1.25
+                ao *= (1.0 - 0.34 * corner * (0.35 + 0.65 * d))
+                dz_floor = max(0.0, co.z - floor_z)
+                if dz_floor < 0.44:
+                    fl_mul = 0.46 + 0.54 * _smoothstep(dz_floor / 0.44)
+                    fl_w = min(1.0, d * 1.45)
+                    ao *= (1.0 - fl_w) + fl_mul * fl_w
+                dz_ceil = max(0.0, ceil_z - co.z)
+                if dz_ceil < 0.38:
+                    ao *= 0.64 + 0.36 * _smoothstep(dz_ceil / 0.38)
+                if co.y >= cavity_depth - 0.30 and dz_floor < 0.24:
+                    ao *= 0.72
+                ao = max(0.20, min(1.0, ao))
+            col_attr.data[li].color = (ao, ao, ao, 1.0)
+            if ao < min_ao:
+                min_ao = ao
+            if ao > max_ao:
+                max_ao = ao
+    print(f"  [AO] {obj.name:30s} | range=[{min_ao:.2f}, {max_ao:.2f}] | tris={sum(max(len(p.vertices)-2,1) for p in mesh.polygons)}")
+
+
 def build_shopfront_open(lod: int, m_trim, m_glass, sign_idx=1):
     name = "patna_shopfront_open_a" + ("" if lod == 0 else f"_lod{lod}")
     kb = KitBuilder(name, m_trim, m_glass)
@@ -449,7 +533,10 @@ def build_shopfront_open(lod: int, m_trim, m_glass, sign_idx=1):
             for cz in [0.60, 1.80, 3.00]:
                 kb.add_box((0.14, 0.10, 0.05), (1.82, -0.03, cz), SWATCH_IRON, force_full=True)
 
-    return kb.build_object()
+    obj, tris, mats = kb.build_object()
+    bake_interior_ao(obj, cavity_depth=1.90, cavity_half_w=1.48, floor_z=0.24, ceil_z=2.66, lod=lod)
+    tris = sum(max(len(p.vertices) - 2, 1) for p in obj.data.polygons)
+    return obj, tris, mats
 
 
 # ==============================================================================

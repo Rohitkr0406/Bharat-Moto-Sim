@@ -223,20 +223,55 @@ static func _precompute_edge_segments() -> Array[Dictionary]:
 
 
 static func _create_materials() -> Dictionary:
-	# Warm neutral charcoal-grey Patna asphalt (kills midnight blue sky tint!)
-	var asphalt_mat := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.86, 0.82, 0.75), 0.91, Vector3.ONE, false, 0.16)
-	asphalt_mat.metallic = 0.0
-	asphalt_mat.metallic_specular = 0.24
+	# Splat-blended weathered Patna road shader (dust at both edges, patches, cracks, tire tracks; zero Decals!)
+	var asphalt_mat: Material = null
+	var road_sh_path := "res://assets/shaders/patna_road_splat.gdshader"
+	if ResourceLoader.exists(road_sh_path):
+		var sh := load(road_sh_path) as Shader
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("asphalt_albedo", load(TEXTURE_ASPHALT) as Texture2D)
+		sm.set_shader_parameter("asphalt_normal", load(TEXTURE_ASPHALT_NRM) as Texture2D)
+		sm.set_shader_parameter("dust_albedo", load("res://assets/textures/pbr/sand_diara.png") as Texture2D)
+		sm.set_shader_parameter("shoulder_width", 0.20)
+		sm.set_shader_parameter("normal_strength", 0.30)
+		sm.set_shader_parameter("base_roughness", 0.90)
+		asphalt_mat = sm
+	else:
+		var fb := _pbr_mat(TEXTURE_ASPHALT, TEXTURE_ASPHALT_NRM, Color(0.86, 0.82, 0.75), 0.91, Vector3.ONE, false, 0.16)
+		fb.metallic = 0.0
+		fb.metallic_specular = 0.24
+		asphalt_mat = fb
+
+	# Anti-tiling dual-scale rotated world-space ground shader (eliminates striped plank look!)
+	var terrain_mat: Material = null
+	var gnd_sh_path := "res://assets/shaders/patna_ground_terrain.gdshader"
+	if ResourceLoader.exists(gnd_sh_path):
+		var gsh := load(gnd_sh_path) as Shader
+		var gsm := ShaderMaterial.new()
+		gsm.shader = gsh
+		gsm.set_shader_parameter("base_tex", load("res://assets/textures/pbr/sand_diara.png") as Texture2D)
+		terrain_mat = gsm
+	else:
+		terrain_mat = _pbr_mat("res://assets/textures/pbr/sand_diara.png", "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0)
+
 	var dust_mat := _pbr_mat("res://assets/textures/pbr/sand_diara.png", TEXTURE_CONCRETE_NRM, Color(0.68, 0.63, 0.54), 0.94, Vector3(0.28, 0.28, 0.28), true, 0.12)
 	var facade_mm_mat := _pbr_mat(TEXTURE_FACADE_SHOP, TEXTURE_FACADE_SHOP_NRM, Color(1.0, 1.0, 1.0), 0.86, Vector3(0.085, 0.085, 0.085), true, 0.38)
 	facade_mm_mat.vertex_color_use_as_albedo = true
 	var win_mat := _simple_mat(Color(0.10, 0.15, 0.24), 0.08)
 	win_mat.metallic = 0.80
 
+	var asphalt_hub_mat: Material = asphalt_mat
+	if asphalt_mat is ShaderMaterial:
+		var hsm := (asphalt_mat as ShaderMaterial).duplicate() as ShaderMaterial
+		hsm.set_shader_parameter("shoulder_width", -0.20)
+		asphalt_hub_mat = hsm
+
 	return {
 		"asphalt": asphalt_mat,
+		"asphalt_hub": asphalt_hub_mat,
 		"dust": dust_mat,
-		"terrain": _pbr_mat("res://assets/textures/pbr/sand_diara.png", "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0),
+		"terrain": terrain_mat,
 		"curb": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.70, 0.67, 0.62), 0.88, Vector3(0.30, 0.30, 0.30), true, 0.22),
 		"median": _pbr_mat(TEXTURE_MEDIAN_BY, TEXTURE_CONCRETE_NRM, Color(0.92, 0.90, 0.86), 0.84, Vector3(0.42, 0.42, 0.42), true, 0.20),
 		"white_paint": _simple_mat(Color(0.95, 0.95, 0.93), 0.68),
@@ -369,8 +404,8 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 		var apron_hw: float = hw + (1.8 if tier == PatnaRoadGraph.TIER_ARTERIAL else 1.1)
 		_add_quad_xz(st_dust, a, b, right, apron_hw, -0.035, 0.25, 0.25)
 
-		# Asphalt carriageway (0.000m)
-		_add_quad_xz(st_road, a, b, right, hw, 0.000, 0.20, 0.16)
+		# Asphalt carriageway (0.000m) with normalized UV.x (0..1) for edge dust/mud splat shader
+		_add_quad_xz_norm_u(st_road, a, b, right, hw, 0.000, 0.16)
 
 		# Lane markings (+0.026m — 2.6cm clear of asphalt, zero Z-fighting!)
 		var edge_inset: float = hw - 0.24
@@ -432,7 +467,7 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 
 	_commit_surface_mesh(parent, "PatnaDustAprons", st_dust, mats["dust"], false)
 	_commit_surface_mesh(parent, "PatnaRoadAsphalt", st_road, mats["asphalt"], false)
-	_commit_surface_mesh(parent, "PatnaJunctionHubs", st_hub, mats["asphalt"], false)
+	_commit_surface_mesh(parent, "PatnaJunctionHubs", st_hub, mats["asphalt_hub"], false)
 	_commit_surface_mesh(parent, "PatnaWhiteMarkings", st_white, mats["white_paint"], false)
 	_commit_surface_mesh(parent, "PatnaYellowMarkings", st_yellow, mats["yellow_paint"], false)
 
@@ -572,9 +607,10 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 		for _ti: int in range(tree_cnt):
 			var tx: float = c.x + rng.randf_range(-sz.x * 0.42, sz.x * 0.42)
 			var tz: float = c.y + rng.randf_range(-sz.y * 0.42, sz.y * 0.42)
-			if _min_dist_to_roads(Vector2(tx, tz), segs) < 3.6:
+			var rad: float = rng.randf_range(2.6, 4.4)
+			if _min_dist_to_roads(Vector2(tx, tz), segs) <= rad + 0.25:
 				continue
-			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng)
+			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 1.0, rad)
 
 	# Roadside avenue trees along S Gandhi Maidan Rd & Exhibition Rd
 	for s: Dictionary in segs:
@@ -587,9 +623,11 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 			var step_t: float = 16.0
 			while step_t < seg_len - 12.0:
 				for side: float in [-1.0, 1.0]:
-					var p2: Vector2 = a + dir * step_t + right * (side * (hw + 3.2))
-					if _min_dist_to_roads(p2, segs) >= hw + 2.4:
-						_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, p2.x, p2.y, rng, 0.85)
+					var sc_m: float = 0.85
+					var rad: float = rng.randf_range(2.4, 3.6) * sc_m
+					var p2: Vector2 = a + dir * step_t + right * (side * (hw + rad + 0.8))
+					if _min_dist_to_roads(p2, segs) > rad + 0.25:
+						_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, p2.x, p2.y, rng, sc_m, rad)
 				step_t += 22.0
 
 	# Scattered neem & peepal corner trees overhanging Daldali, Janak Kishore, Gali No 3, Kadamkuan & Thakurbari
@@ -598,8 +636,10 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 		for _k: int in range(3):
 			var tx: float = np.x + rng.randf_range(-16.0, 16.0)
 			var tz: float = np.y + rng.randf_range(-16.0, 16.0)
-			if _min_dist_to_roads(Vector2(tx, tz), segs) >= 2.8:
-				_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 0.92)
+			var sc_m: float = 0.92
+			var rad: float = rng.randf_range(2.4, 3.8) * sc_m
+			if _min_dist_to_roads(Vector2(tx, tz), segs) > rad + 0.25:
+				_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, sc_m, rad)
 
 	if not trunk_xforms.is_empty():
 		var trunk_m := CylinderMesh.new()
@@ -636,11 +676,30 @@ static func _append_tree(
 	x: float,
 	z: float,
 	rng: RandomNumberGenerator,
-	scale_mult: float = 1.0
+	scale_mult: float = 1.0,
+	forced_rad: float = -1.0
 ) -> void:
 	var th: float = rng.randf_range(3.2, 5.2) * scale_mult
-	var rad: float = rng.randf_range(2.6, 4.4) * scale_mult
-	trunks.append(Transform3D(Basis.from_scale(Vector3(1.0, th, 1.0)), Vector3(x, th * 0.5, z)))
+	var rad: float = forced_rad if forced_rad > 0.0 else rng.randf_range(2.6, 4.4) * scale_mult
+	# Extend trunk firmly up INTO the canopy so it never appears detached
+	var trunk_top := th + rad * 0.55
+	trunks.append(Transform3D(Basis.from_scale(Vector3(1.0, trunk_top, 1.0)), Vector3(x, trunk_top * 0.5, z)))
+	# 3 angled main branches radiating from upper trunk into canopy lobes (zero extra draw calls!)
+	var base_y := th * 0.68
+	var br_len := maxf(rad * 0.85, 1.6)
+	var b_ang0 := rng.randf() * TAU
+	for bi: int in range(3):
+		var ang := b_ang0 + float(bi) * (TAU / 3.0) + rng.randf_range(-0.25, 0.25)
+		var tilt := rng.randf_range(0.55, 0.82)
+		var br_dir := Vector3(cos(ang) * sin(tilt), cos(tilt), sin(ang) * sin(tilt)).normalized()
+		var br_mid := Vector3(x, base_y, z) + br_dir * (br_len * 0.5)
+		var up_axis := Vector3.UP
+		var rot_axis := up_axis.cross(br_dir)
+		var br_basis := Basis.IDENTITY
+		if rot_axis.length_squared() > 0.0001:
+			br_basis = Basis(rot_axis.normalized(), acos(clampf(up_axis.dot(br_dir), -1.0, 1.0)))
+		br_basis = br_basis * Basis.from_scale(Vector3(0.45, br_len, 0.45))
+		trunks.append(Transform3D(br_basis, br_mid))
 	darks.append(Transform3D(Basis.from_scale(Vector3(rad, rad * 0.85, rad)), Vector3(x, th + rad * 0.45, z)))
 	lights.append(Transform3D(Basis.from_scale(Vector3(rad * 0.72, rad * 0.65, rad * 0.72)), Vector3(x + rng.randf_range(-0.9, 0.9), th + rad * 0.85, z + rng.randf_range(-0.9, 0.9))))
 
@@ -665,12 +724,17 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	#    Uses the exact 10-module x 3-LOD kit (open shops, HarfBuzz Hindi signs, balconies, chhajjas,
 	#    water tanks, weathered non-woody plaster) batched into 96m chunks with LOD0/1/2 culling!
 	var mod_chunk_batches: Dictionary = {}
+	var backrow_batches: Dictionary = {}
+	var gap_wall_xforms: Array[Transform3D] = []
+	var gap_wall_colors: Array[Color] = []
 	var mod_bldg_count := 0
 	# Single shared StaticBody3D for all modular building wall colliders (prevents Jolt 10,240 body limit!)
 	var mod_col_body := StaticBody3D.new()
 	mod_col_body.name = "PatnaModBuildingColliders"
 	mod_col_body.collision_layer = 1
 	mod_col_body.add_to_group("world_obstacle")
+	var shop_stats: Dictionary = {}
+	var shutter_stats: Dictionary = {"total_closed": 0, "adjacent_same": 0, "counts": [0, 0, 0, 0, 0, 0, 0, 0]}
 	for s: Dictionary in segs:
 		# Skip only the 3 hero vertical-slice segments (already built with props/decals/peds in daldali_slice.scn!)
 		if _is_slice_edge(s):
@@ -683,46 +747,101 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 		var has_shops: bool = bool(s["has_shops"])
 		var tier: String = str(s["tier"])
 		var is_arterial: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL)
+		var road_name := str(s.get("name", "Road"))
+		if not shop_stats.has(road_name):
+			shop_stats[road_name] = {"has_shops": has_shops, "open": 0, "closed": 0, "residential": 0, "max_closed_streak": 0}
+		var st_entry: Dictionary = shop_stats[road_name]
+		var closed_streak := {-1.0: 0, 1.0: 0}
+		var last_shutter := {-1.0: -1, 1.0: -1}
 
 		var step_d: float = 4.05 # Exact modular 4.0m bay width so facades stack seamlessly with no gaps!
-		var start_margin: float = 7.5 if is_arterial else 4.6
-		var end_margin: float = 7.5 if is_arterial else 4.6
+		var start_margin: float = 5.2 if is_arterial else 3.0
+		var end_margin: float = 5.2 if is_arterial else 3.0
 		if bool(s["dead_end"]):
-			end_margin = 7.8
+			end_margin = 5.8
 
-		var pos_d: float = start_margin + 2.0
+		var pos_d: float = start_margin + 1.5
 		while pos_d < seg_len - end_margin:
 			for side: float in [-1.0, 1.0]:
 				var setback := rng.randf_range(0.65, 1.35) if is_arterial else rng.randf_range(-0.14, 0.34)
 				var dist_from_center := hw + 0.72 + setback
 				var bp2 := a + dir * pos_d + right * (side * dist_from_center)
 				var col_center2 := bp2 + right * (side * 2.0)
+				var face_yaw := atan2(-right.x * side, -right.y * side)
 
-				if _inside_any_park(col_center2, 2.2):
-					continue
-				if _is_too_close_to_other_road(col_center2, 2.55, segs, s):
-					continue
-				if _near_roundabout(col_center2, 26.0):
+				if _inside_any_park(col_center2, 2.2) or _near_roundabout(col_center2, 26.0):
 					continue
 				if col_center2.x < -428.0 and absf(col_center2.y - 96.0) < 13.0:
 					continue
+				if _is_too_close_to_other_road(col_center2, 2.55, segs, s):
+					# If the roadside edge itself is clear of any real junction carriageway,
+					# fill the void with a weathered compound wall + collider instead of empty terrain!
+					if not _is_too_close_to_other_road(bp2, 0.75, segs, s):
+						var wall_h := rng.randf_range(2.15, 2.75)
+						var wall_b := Basis(Vector3.UP, face_yaw) * Basis.from_scale(Vector3(4.02, wall_h, 0.36))
+						var wall_pos := Vector3(bp2.x, wall_h * 0.5, bp2.y)
+						gap_wall_xforms.append(Transform3D(wall_b, wall_pos))
+						gap_wall_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()].darkened(rng.randf_range(0.08, 0.22)))
+						var wcol := CollisionShape3D.new()
+						var wbx := BoxShape3D.new()
+						wbx.size = Vector3(4.02, wall_h, 0.42)
+						wcol.shape = wbx
+						wcol.position = wall_pos
+						wcol.rotation.y = face_yaw
+						mod_col_body.add_child(wcol)
+					continue
 
-				var face_yaw := atan2(-right.x * side, -right.y * side)
 				var b_basis := Basis(Vector3.UP, face_yaw)
-				var is_open := has_shops and (mod_bldg_count % 3 != 0)
-				var sk := str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()]) if is_open else str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
+				var sk := ""
+				var gf_scale_y := 1.0
+				var shop_h := 3.40
+				var si_use := -1
+				var shutter_idx := 0
+				if has_shops:
+					var streak := int(closed_streak[side])
+					var is_open := true if streak >= 2 else (rng.randf() < 0.80)
+					if is_open:
+						closed_streak[side] = 0
+						st_entry["open"] = int(st_entry["open"]) + 1
+						sk = str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()])
+						shop_h = 3.60 if sk == "patna_shopfront_open_a" else 3.50
+						# Plain steel designs (0,2,4,6) for rolled-up slats peeking above open bays.
+						shutter_idx = (rng.randi() % 4) * 2
+					else:
+						streak += 1
+						closed_streak[side] = streak
+						st_entry["closed"] = int(st_entry["closed"]) + 1
+						if streak > int(st_entry["max_closed_streak"]):
+							st_entry["max_closed_streak"] = streak
+						sk = str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
+						shop_h = 3.40
+						var prev_sh := int(last_shutter[side])
+						shutter_idx = rng.randi() % 8
+						if shutter_idx == prev_sh:
+							shutter_idx = (shutter_idx + 1 + (rng.randi() % 7)) % 8
+						if shutter_idx == prev_sh:
+							shutter_stats["adjacent_same"] = int(shutter_stats["adjacent_same"]) + 1
+						last_shutter[side] = shutter_idx
+						shutter_stats["total_closed"] = int(shutter_stats["total_closed"]) + 1
+						(shutter_stats["counts"] as Array)[shutter_idx] = int((shutter_stats["counts"] as Array)[shutter_idx]) + 1
+				else:
+					# Non-shop residential roads: arched entry / grilled window bays instead of 100% shutters!
+					st_entry["residential"] = int(st_entry["residential"]) + 1
+					sk = "patna_upper_arch_a" if rng.randf() < 0.45 else "patna_upper_window_a"
+					gf_scale_y = 1.06
+					shop_h = 3.20 * gf_scale_y
 				var uk := str(PatnaModularKit.UPPER_KEYS[rng.randi() % PatnaModularKit.UPPER_KEYS.size()])
 				var rk := str(PatnaModularKit.ROOF_KEYS[rng.randi() % PatnaModularKit.ROOF_KEYS.size()])
 				var ti: int = rng.randi() % 3
 				var c_ix: int = int(floor(bp2.x / PatnaModularKit.CHUNK_SZ))
 				var c_iz: int = int(floor(bp2.y / PatnaModularKit.CHUNK_SZ))
-				var si: int = (ti + absi(c_ix) + absi(c_iz)) % 4
+				if has_shops:
+					si_use = (ti + absi(c_ix) + absi(c_iz)) % 4
 				var floors: int = (3 if rng.randf() < 0.55 else 4) if is_arterial else (2 if rng.randf() < 0.45 else (3 if rng.randf() < 0.80 else 4))
 				var up_sc := rng.randf_range(0.95, 1.06)
-				var shop_h := 3.60 if sk == "patna_shopfront_open_a" else (3.50 if sk == "patna_shopfront_open_b" else 3.40)
 				var b_origin := Vector3(bp2.x, 0.0, bp2.y)
 
-				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si, Transform3D(b_basis, b_origin))
+				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si_use, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, gf_scale_y, 1.0)), b_origin), shutter_idx)
 				var yt := shop_h
 				for _f: int in range(floors - 1):
 					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
@@ -741,10 +860,19 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 
 			pos_d += step_d
 
+	parent.set_meta("patna_shop_stats", shop_stats)
+	parent.set_meta("patna_shutter_stats", shutter_stats)
+
 	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
 
-	# 2. Inner courtyard infill blocks (low-cost MultiMesh only, matching dense Patna satellite roof mosaic!)
+	if not gap_wall_xforms.is_empty():
+		var gwm := BoxMesh.new()
+		gwm.size = Vector3.ONE
+		gwm.material = mats["building_white"]
+		_add_colored_multimesh(parent, "PatnaGapWallsMM", gwm, gap_wall_xforms, gap_wall_colors, false)
+
+	# 2. Inner courtyard infill blocks (replaced legacy PatnaBuildingsMM boxes with low-LOD2 kit back-row!)
 	for gx in range(int(WORLD_MIN_X + 35), int(WORLD_MAX_X - 30), 22):
 		for gz in range(int(WORLD_MIN_Z + 35), int(WORLD_MAX_Z - 30), 22):
 			var p2 := Vector2(float(gx) + rng.randf_range(-4.0, 4.0), float(gz) + rng.randf_range(-4.0, 4.0))
@@ -754,30 +882,22 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 				continue
 			if _min_dist_to_roads(p2, segs) < 12.5:
 				continue
-			var iw: float = rng.randf_range(10.0, 17.0)
-			var il: float = rng.randf_range(10.0, 17.0)
-			var ih: float = rng.randf_range(6.5, 13.5)
-			b_xforms.append(Transform3D(Basis.from_scale(Vector3(iw, ih, il)), Vector3(p2.x, ih * 0.5, p2.y)))
-			b_colors.append(PALETTE_FACADES[rng.randi() % PALETTE_FACADES.size()].darkened(rng.randf_range(0.0, 0.14)))
+			var sc_w := rng.randf_range(2.2, 3.6)
+			var sc_d := rng.randf_range(2.2, 3.4)
+			var yaw_br := float(rng.randi() % 4) * (PI * 0.5)
+			var br_basis := Basis(Vector3.UP, yaw_br) * Basis.from_scale(Vector3(sc_w, 1.0, sc_d))
+			var br_pos := Vector3(p2.x, 0.0, p2.y)
+			var ti_br: int = rng.randi() % 3
+			var uk_br := "patna_upper_window_a"
+			var rk_br := "patna_rooftop_flat_b"
+			var floors_br := rng.randi_range(2, 4)
+			for f_i: int in range(floors_br):
+				PatnaModularKit.queue_backrow(backrow_batches, br_pos, uk_br, ti_br, Transform3D(br_basis, Vector3(p2.x, float(f_i) * 3.20, p2.y)))
+			PatnaModularKit.queue_backrow(backrow_batches, br_pos, rk_br, ti_br, Transform3D(br_basis, Vector3(p2.x, float(floors_br) * 3.20, p2.y)))
 			if rng.randf() < 0.35:
-				tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.75, 1.2, 0.75)), Vector3(p2.x + 2.0, ih + 0.6, p2.y - 1.5)))
+				tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.75, 1.2, 0.75)), Vector3(p2.x + 2.0, float(floors_br) * 3.20 + 0.6, p2.y - 1.5)))
 
-	if not b_xforms.is_empty():
-		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE
-		_add_colored_multimesh(parent, "PatnaBuildingsMM", bm, b_xforms, b_colors, false, mats["building_facade_mm"] as StandardMaterial3D)
-		# Flat concrete roof caps so facade window textures NEVER wrap onto horizontal roofs!
-		var roof_xforms: Array[Transform3D] = []
-		for bt: Transform3D in b_xforms:
-			var sc_x: float = bt.basis.x.length()
-			var sc_y: float = bt.basis.y.length()
-			var sc_z: float = bt.basis.z.length()
-			var flat_b := Basis(bt.basis.x.normalized() * (sc_x + 0.16), Vector3.UP * 0.28, bt.basis.z.normalized() * (sc_z + 0.16))
-			roof_xforms.append(Transform3D(flat_b, bt.origin + Vector3(0.0, sc_y * 0.5 + 0.12, 0.0)))
-		var rm := BoxMesh.new()
-		rm.size = Vector3.ONE
-		rm.material = mats["chhajja"]
-		_add_multimesh(parent, "PatnaRoofCapsMM", rm, roof_xforms, false)
+	PatnaModularKit.commit_backrow_lod2(parent, backrow_batches)
 
 	if not shutter_xforms.is_empty():
 		var shm := BoxMesh.new()
@@ -1085,15 +1205,28 @@ static func _populate_graph_traffic_and_hazards(
 	for lp: Dictionary in loops:
 		var wps: Array[Vector3] = []
 		var node_ids: Array = lp["nodes"]
-		var lat_off: float = float(lp["offset"])
-		for i: int in range(node_ids.size()):
+		var lat_abs: float = maxf(absf(float(lp["offset"])), 1.0)
+		var count: int = node_ids.size()
+		for i: int in range(count):
+			var prev_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i - 1 + count) % count]))
 			var cur_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[i]))
-			var nxt_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i + 1) % node_ids.size()]))
-			var d := (nxt_p - cur_p).normalized()
-			var r := Vector2(-d.y, d.x)
-			var p2 := cur_p + r * lat_off
+			var nxt_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i + 1) % count]))
+			var in_v := cur_p - prev_p
+			var out_v := nxt_p - cur_p
+			var in_d := in_v.normalized() if in_v.length_squared() > 0.01 else Vector2.RIGHT
+			var out_d := out_v.normalized() if out_v.length_squared() > 0.01 else in_d
+			var in_r := Vector2(-in_d.y, in_d.x)
+			var out_r := Vector2(-out_d.y, out_d.x)
+			var avg_r := in_r + out_r
+			if avg_r.length_squared() < 0.01:
+				avg_r = out_r
+			else:
+				avg_r = avg_r.normalized()
+			var miter := clampf(1.0 / maxf(avg_r.dot(out_r), 0.55), 1.0, 1.45)
+			var p2 := cur_p - avg_r * (lat_abs * miter)
 			wps.append(parent.position + Vector3(p2.x, 0.0, p2.y))
 		var ag := TrafficAgent.new()
+		ag.lane_offset_from_center = lat_abs
 		parent.add_child(ag)
 		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike)
 		if traffic_dir != null:
@@ -1147,6 +1280,20 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 	var lamp_count := 0
 	var tree_count := 0
 
+	# Single shared Jolt StaticBody3D for all ground-level deco props (add all shapes first, then add_child!)
+	var deco_col_body := StaticBody3D.new()
+	deco_col_body.name = "PatnaDecoColliders"
+	deco_col_body.collision_layer = 1
+	deco_col_body.collision_mask = 0
+	deco_col_body.add_to_group("world_obstacle")
+	var deco_box_chai := BoxShape3D.new(); deco_box_chai.size = Vector3(2.2, 2.1, 1.4)
+	var deco_box_chair := BoxShape3D.new(); deco_box_chair.size = Vector3(1.2, 0.85, 1.2)
+	var deco_box_scooter := BoxShape3D.new(); deco_box_scooter.size = Vector3(0.72, 1.15, 1.72)
+	var deco_box_cow := BoxShape3D.new(); deco_box_cow.size = Vector3(0.95, 1.05, 1.75)
+	var deco_box_flex := BoxShape3D.new(); deco_box_flex.size = Vector3(2.0, 2.2, 0.35)
+	var deco_cap_pole := CylinderShape3D.new(); deco_cap_pole.radius = 0.16; deco_cap_pole.height = 5.0
+	var deco_cap_tree := CylinderShape3D.new(); deco_cap_tree.radius = 0.36; deco_cap_tree.height = 4.2
+
 	for s: Dictionary in segs:
 		if _is_slice_edge(s):
 			continue # Slice corridor dressed cleanly by daldali_slice.scn (zero overlapping legacy props!)
@@ -1166,22 +1313,29 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			if chai_ps != null and chai_count < 24 and rng.randf() < 0.65:
 				var cp2: Vector2 = a + dir * (seg_len * rng.randf_range(0.22, 0.44)) + right * (side_a * (edge_off + 0.55))
 				if cp2.distance_to(Vector2(2.0, -24.0)) > 9.0:
-					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5), 1.0, false, 68.0, 2)
+					var cyaw := yaw + (PI * 0.5 if side_a > 0 else -PI * 0.5)
+					_spawn_deco(parent, chai_ps, Vector3(cp2.x, 0.0, cp2.y), cyaw, 1.0, false, 68.0, 2)
+					_add_deco_shape(deco_col_body, deco_box_chai, Vector3(cp2.x, 1.05, cp2.y), cyaw)
 					chai_count += 1
 					if chair_ps != null:
 						var chp2: Vector2 = cp2 + dir * 2.1
 						_spawn_deco(parent, chair_ps, Vector3(chp2.x, 0.0, chp2.y), yaw, 0.95, false, 56.0, 2)
+						_add_deco_shape(deco_col_body, deco_box_chair, Vector3(chp2.x, 0.425, chp2.y), yaw)
 
 			# Parked scooter (1 per longer shop segment to keep mobile draw calls lean)
 			if scooter_ps != null and seg_len > 48.0:
 				var spk: Vector2 = a + dir * (seg_len * 0.62) + right * (-side_a * maxf(w * 0.5 - 0.30, 1.55))
-				_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), yaw + rng.randf_range(-0.35, 0.35), 1.0, false, 40.0, 2)
+				var syaw := yaw + rng.randf_range(-0.35, 0.35)
+				_spawn_deco(parent, scooter_ps, Vector3(spk.x, 0.0, spk.y), syaw, 1.0, false, 40.0, 2)
+				_add_deco_shape(deco_col_body, deco_box_scooter, Vector3(spk.x, 0.575, spk.y), syaw)
 
 			# Sitting cows calmly resting beside drains
 			if sit_cow_ps != null and cow_count < 10 and rng.randf() < 0.32:
 				var cowp: Vector2 = a + dir * (seg_len * rng.randf_range(0.30, 0.75)) + right * (side_a * maxf(w * 0.5 - 0.15, 1.65))
 				if cowp.distance_to(Vector2(2.0, -24.0)) > 12.0:
-					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), yaw + rng.randf_range(-0.5, 0.5), 1.0, false, 68.0, 2)
+					var cowyaw := yaw + rng.randf_range(-0.5, 0.5)
+					_spawn_deco(parent, sit_cow_ps, Vector3(cowp.x, 0.0, cowp.y), cowyaw, 1.0, false, 68.0, 2)
+					_add_deco_shape(deco_col_body, deco_box_cow, Vector3(cowp.x, 0.525, cowp.y), cowyaw)
 					cow_count += 1
 
 			# Colorful bunting festoons spanning narrow market galis
@@ -1194,22 +1348,28 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 		# Coaching & commercial flex boards on main roads & chaurahas
 		if flex_ps != null and flex_count < 18 and seg_len > 34.0 and (tier == PatnaRoadGraph.TIER_ARTERIAL or bool(s["has_shops"])):
 			var fp: Vector2 = a + dir * (seg_len * 0.25) + right * ((w * 0.5 + 1.8) * (1.0 if flex_count % 2 == 0 else -1.0))
-			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5), 1.0, false, 88.0, 2)
+			var fyaw := yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5)
+			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), fyaw, 1.0, false, 88.0, 2)
+			_add_deco_shape(deco_col_body, deco_box_flex, Vector3(fp.x, 1.1, fp.y), fyaw)
 			flex_count += 1
 
 		# Modern warm LED streetlights lining arterials & main connectors
 		if lamp_ps != null and lamp_count < 32 and seg_len > 42.0:
 			var lp: Vector2 = a + dir * (seg_len * 0.5) + right * (w * 0.5 + 0.9)
 			_spawn_deco(parent, lamp_ps, Vector3(lp.x, 0.0, lp.y), yaw + PI, 1.0, false, 92.0, 2)
+			_add_deco_shape(deco_col_body, deco_cap_pole, Vector3(lp.x, 2.5, lp.y), 0.0)
 			lamp_count += 1
 
 		# Multi-branch realistic neem / peepal / palm trees along corners & arterials
 		if tree_count < 42 and seg_len > 32.0:
 			var chosen_tree: PackedScene = neem_ps if tree_count % 3 == 0 else (peepal_ps if tree_count % 3 == 1 else palm_ps)
 			if chosen_tree != null:
-				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + 3.2) * (1.0 if tree_count % 2 == 0 else -1.0))
-				if _inside_any_park(tp, -1.0) or _min_dist_to_roads(tp, segs) > 1.8:
-					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.88, 1.22), true, 115.0, 1)
+				var tsc := rng.randf_range(0.88, 1.22)
+				var canopy_r := 3.6 * tsc
+				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + canopy_r + 0.5) * (1.0 if tree_count % 2 == 0 else -1.0))
+				if _min_dist_to_roads(tp, segs) > canopy_r:
+					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, tsc, true, 115.0, 1)
+					_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
 					tree_count += 1
 
 	# Rich multi-branch neem/peepal/palm clusters inside Subhash Park, Samaddar Park & JP Golambar
@@ -1217,8 +1377,13 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 		for k: int in range(6):
 			var tp := park_center + Vector2(rng.randf_range(-16.0, 16.0), rng.randf_range(-16.0, 16.0))
 			var chosen: PackedScene = palm_ps if k % 3 == 0 else (peepal_ps if k % 2 == 0 else neem_ps)
-			if chosen != null:
-				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, rng.randf_range(0.95, 1.30), true, 115.0, 1)
+			var tsc := rng.randf_range(0.95, 1.30)
+			var canopy_r := 3.6 * tsc
+			if chosen != null and _min_dist_to_roads(tp, segs) > canopy_r:
+				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, tsc, true, 115.0, 1)
+				_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
+
+	parent.add_child(deco_col_body)
 
 	# Circling pigeon flock high above Daldali / Subhash Park
 	if bird_ps != null:
@@ -1233,6 +1398,14 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 			b.scale = Vector3.ONE * rng.randf_range(0.9, 1.35)
 			flock.add_child(b)
 		parent.add_child(flock)
+
+
+static func _add_deco_shape(body: StaticBody3D, shape: Shape3D, pos: Vector3, yaw: float) -> void:
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = pos
+	cs.rotation.y = yaw
+	body.add_child(cs)
 
 
 static func _spawn_deco(parent: Node3D, ps: PackedScene, pos: Vector3, yaw: float, sc: float, cast_sh: bool, vis_end: float = 0.0, render_layer: int = 1) -> Node3D:
@@ -1353,6 +1526,30 @@ static func _load_scene(load_model_cb: Callable, rel_path: String) -> PackedScen
 
 # --- Geometry helpers (Godot front-face winding is CLOCKWISE viewed from +Y!) ---
 
+static func _add_quad_xz_norm_u(st: SurfaceTool, a: Vector2, b: Vector2, right: Vector2, half_w: float, y: float, uv_sy: float) -> void:
+	var p0 := Vector3(a.x - right.x * half_w, y, a.y - right.y * half_w)
+	var p1 := Vector3(a.x + right.x * half_w, y, a.y + right.y * half_w)
+	var p2 := Vector3(b.x + right.x * half_w, y, b.y + right.y * half_w)
+	var p3 := Vector3(b.x - right.x * half_w, y, b.y - right.y * half_w)
+	var v_len: float = a.distance_to(b) * uv_sy
+	var cross_y: float = (p1 - p0).cross(p2 - p0).y
+	st.set_normal(Vector3.UP)
+	if cross_y <= 0.0:
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p1)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(0.0, v_len)); st.add_vertex(p3)
+	else:
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(p1)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(p0)
+		st.set_uv(Vector2(0.0, v_len)); st.add_vertex(p3)
+		st.set_uv(Vector2(1.0, v_len)); st.add_vertex(p2)
+
+
 static func _add_quad_xz(st: SurfaceTool, a: Vector2, b: Vector2, right: Vector2, half_w: float, y: float, uv_sx: float, uv_sy: float) -> void:
 	var p0 := Vector3(a.x - right.x * half_w, y, a.y - right.y * half_w)
 	var p1 := Vector3(a.x + right.x * half_w, y, a.y + right.y * half_w)
@@ -1412,7 +1609,7 @@ static func _add_ring_xz(st: SurfaceTool, center: Vector2, r_in: float, r_out: f
 		st.add_vertex(i0); st.add_vertex(o1); st.add_vertex(i1)
 
 
-static func _commit_surface_mesh(parent: Node3D, mname: String, st: SurfaceTool, mat: StandardMaterial3D, cast_shadow: bool) -> void:
+static func _commit_surface_mesh(parent: Node3D, mname: String, st: SurfaceTool, mat: Material, cast_shadow: bool) -> void:
 	var mesh := st.commit()
 	if mesh == null or mesh.get_surface_count() == 0:
 		return

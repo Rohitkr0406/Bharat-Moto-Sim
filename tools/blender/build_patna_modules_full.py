@@ -67,7 +67,10 @@ def build_shopfront_open_b(lod: int, m_trim, m_glass, sign_idx=2):
         kb.add_box((3.72, 0.88, 0.06), (0.0, -0.42, 2.48), base.SWATCH_AWNING, rot_x=0.22, force_full=True)
         if lod == 0:
             kb.add_cyl(0.048, 3.50, (1.82, -0.06, 1.75), 8, base.BAND_CONCRETE)
-    return kb.build_object()
+    obj, tris, mats = kb.build_object()
+    base.bake_interior_ao(obj, cavity_depth=1.80, cavity_half_w=1.54, floor_z=0.24, ceil_z=2.58, lod=lod)
+    tris = sum(max(len(p.vertices) - 2, 1) for p in obj.data.polygons)
+    return obj, tris, mats
 
 
 def build_shopfront_closed_b(lod: int, m_trim, m_glass, sign_idx=3):

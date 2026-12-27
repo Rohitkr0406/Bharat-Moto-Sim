@@ -41,6 +41,16 @@ func register_agent(a: TrafficAgent) -> void:
 	a.set_director(self)
 
 
+func unregister_agent(a: TrafficAgent) -> void:
+	if a == null:
+		return
+	agents.erase(a)
+	if _overtake_candidate == a:
+		_overtake_candidate = null
+		_overtake_signaled = false
+	a.set_director(null)
+
+
 func register_hazard(h: GaliHazardAI) -> void:
 	if h == null:
 		return
