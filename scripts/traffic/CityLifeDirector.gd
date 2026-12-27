@@ -286,6 +286,12 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 		if a2.distance_to(b2) < 12.0:
 			return {}
 		var d2 := (b2 - a2).normalized()
+		if str(PatnaRoadGraph.NODES[e["from"]].get("kind", "")) == "roundabout":
+			a2 += d2 * (float(PatnaRoadGraph.NODES[e["from"]].get("radius", 20.0)) + 1.0)
+		if str(PatnaRoadGraph.NODES[e["to"]].get("kind", "")) == "roundabout":
+			b2 -= d2 * (float(PatnaRoadGraph.NODES[e["to"]].get("radius", 20.0)) + 1.0)
+		if a2.distance_to(b2) < 12.0:
+			return {}
 		var r2 := Vector2(-d2.y, d2.x)
 		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
 		var lat := -lane_side * clampf(w * 0.24, 0.95, 2.5)

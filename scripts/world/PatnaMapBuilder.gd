@@ -86,14 +86,10 @@ static func build(
 
 	perf_t = WorldBuilder.perf_mark("  daldali_terrain", perf_t)
 
-	# 2. Road surfaces, sidewalks/dust shoulders, roundabouts, dead-end turnarounds & lane markings
-	_build_roads_and_junctions(root, mats, edge_segments)
-	if is_free_roam:
-		# Internal west entry road connecting CityArterial bridge (local X=-520, Z=+100) into Exhibition Rd (ex_mid X=-432, Z=+92)
-		var entry_st := SurfaceTool.new()
-		entry_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_add_quad_xz(entry_st, Vector2(-520.0, 100.0), Vector2(-432.0, 92.0), Vector2(0.0, 1.0), 6.5, 0.004, 0.2, 0.16)
-		_commit_surface_mesh(root, "PatnaWestEntryRoad", entry_st, mats["asphalt"], false)
+	# 2. Single unified road union (PatnaDrivable): road tiles, kerbs, footpaths/drains, golambars & markings
+	var drivable := PatnaDrivable.build_from_graph(edge_segments, is_free_roam)
+	root.set_meta("patna_drivable", drivable)
+	_build_roads_and_junctions(root, origin, mats, edge_segments, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
 
@@ -144,7 +140,7 @@ static func build(
 	perf_t = WorldBuilder.perf_mark("  daldali_city_life", perf_t)
 
 	# 11. Pre-built Phase 1 Step 1B vertical slice (daldali_park -> daldali_loha, ~209m)
-	#     with chunked MultiMesh, LOD0/1/2, occluders, splat road, <=5 decals/chunk,
+	#     with chunked MultiMesh, LOD0/1/2, occluders, <=5 decals/chunk,
 	#     Poly Haven CC0 props, rigged 3-4k Indian pedestrians & dusk shop lights!
 	const SLICE_PATH := "res://scenes/worlds/daldali_slice.scn"
 	if ResourceLoader.exists(SLICE_PATH):
@@ -160,6 +156,10 @@ static func build(
 				d_lights.visible = is_dusk
 			for sn: Node in slice_inst.find_children("*", "MeshInstance3D", true, false):
 				var smi := sn as MeshInstance3D
+				# Hide slice's separate road strip so the unified PatnaDrivable road blends seamlessly with zero z-fighting.
+				if smi.name.begins_with("RoadMesh_"):
+					smi.visible = false
+					continue
 				if smi.material_override is ShaderMaterial:
 					(smi.material_override as ShaderMaterial).set_shader_parameter("dusk_lift", 1.0 if is_dusk else 0.0)
 			for mn: Node in slice_inst.find_children("*", "MultiMeshInstance3D", true, false):
@@ -232,8 +232,9 @@ static func _create_materials() -> Dictionary:
 		sm.shader = sh
 		sm.set_shader_parameter("asphalt_albedo", load(TEXTURE_ASPHALT) as Texture2D)
 		sm.set_shader_parameter("asphalt_normal", load(TEXTURE_ASPHALT_NRM) as Texture2D)
-		sm.set_shader_parameter("dust_albedo", load("res://assets/textures/pbr/sand_diara.png") as Texture2D)
-		sm.set_shader_parameter("shoulder_width", 0.20)
+		# Matte non-rippled concrete_clean.png kills the striped sand-plank look across all roads!
+		sm.set_shader_parameter("dust_albedo", load(TEXTURE_CONCRETE) as Texture2D)
+		sm.set_shader_parameter("shoulder_width", 0.22)
 		sm.set_shader_parameter("normal_strength", 0.30)
 		sm.set_shader_parameter("base_roughness", 0.90)
 		asphalt_mat = sm
@@ -250,12 +251,13 @@ static func _create_materials() -> Dictionary:
 		var gsh := load(gnd_sh_path) as Shader
 		var gsm := ShaderMaterial.new()
 		gsm.shader = gsh
-		gsm.set_shader_parameter("base_tex", load("res://assets/textures/pbr/sand_diara.png") as Texture2D)
+		gsm.set_shader_parameter("base_tex", load(TEXTURE_CONCRETE) as Texture2D)
 		terrain_mat = gsm
 	else:
-		terrain_mat = _pbr_mat("res://assets/textures/pbr/sand_diara.png", "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0)
+		terrain_mat = _pbr_mat(TEXTURE_CONCRETE, "", Color(0.42, 0.39, 0.35), 0.96, Vector3(0.04, 0.04, 0.04), true, 0.0)
 
-	var dust_mat := _pbr_mat("res://assets/textures/pbr/sand_diara.png", TEXTURE_CONCRETE_NRM, Color(0.68, 0.63, 0.54), 0.94, Vector3(0.28, 0.28, 0.28), true, 0.12)
+	var dust_mat := _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.58, 0.54, 0.48), 0.94, Vector3(0.28, 0.28, 0.28), true, 0.12)
+	var footpath_mat := _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.68, 0.65, 0.60), 0.89, Vector3(0.42, 0.42, 0.42), true, 0.24)
 	var facade_mm_mat := _pbr_mat(TEXTURE_FACADE_SHOP, TEXTURE_FACADE_SHOP_NRM, Color(1.0, 1.0, 1.0), 0.86, Vector3(0.085, 0.085, 0.085), true, 0.38)
 	facade_mm_mat.vertex_color_use_as_albedo = true
 	var win_mat := _simple_mat(Color(0.10, 0.15, 0.24), 0.08)
@@ -271,6 +273,7 @@ static func _create_materials() -> Dictionary:
 		"asphalt": asphalt_mat,
 		"asphalt_hub": asphalt_hub_mat,
 		"dust": dust_mat,
+		"footpath": footpath_mat,
 		"terrain": terrain_mat,
 		"curb": _pbr_mat(TEXTURE_CONCRETE, TEXTURE_CONCRETE_NRM, Color(0.70, 0.67, 0.62), 0.88, Vector3(0.30, 0.30, 0.30), true, 0.22),
 		"median": _pbr_mat(TEXTURE_MEDIAN_BY, TEXTURE_CONCRETE_NRM, Color(0.92, 0.90, 0.86), 0.84, Vector3(0.42, 0.42, 0.42), true, 0.20),
@@ -358,29 +361,156 @@ static func _build_base_terrain(parent: Node3D, mats: Dictionary) -> void:
 	parent.add_child(mi)
 
 
-static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: Array[Dictionary]) -> void:
-	var st_dust := SurfaceTool.new()
-	st_dust.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_road := SurfaceTool.new()
-	st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_hub := SurfaceTool.new()
-	st_hub.begin(Mesh.PRIMITIVE_TRIANGLES)
+static func _bake_kerb_distance_texture(drivable: PatnaDrivable, tex_w: int = 512, tex_h: int = 352) -> ImageTexture:
+	var b := drivable.road_bounds.grow(4.0)
+	var n_px := tex_w * tex_h
+	var dists := PackedFloat32Array()
+	dists.resize(n_px)
+	var max_d := 2.4
+	dists.fill(max_d)
+	var inv_sx := float(tex_w) / maxf(b.size.x, 1.0)
+	var inv_sz := float(tex_h) / maxf(b.size.y, 1.0)
+	var sx := b.size.x / float(tex_w)
+	var sz := b.size.y / float(tex_h)
+	var pad := max_d + 1.5
+	for kseg: Dictionary in drivable.kerb_segments:
+		var a: Vector2 = kseg["a"]
+		var bb: Vector2 = kseg["b"]
+		var x0 := clampi(int(floor((minf(a.x, bb.x) - pad - b.position.x) * inv_sx)), 0, tex_w - 1)
+		var x1 := clampi(int(ceil((maxf(a.x, bb.x) + pad - b.position.x) * inv_sx)), 0, tex_w - 1)
+		var z0 := clampi(int(floor((minf(a.y, bb.y) - pad - b.position.y) * inv_sz)), 0, tex_h - 1)
+		var z1 := clampi(int(ceil((maxf(a.y, bb.y) + pad - b.position.y) * inv_sz)), 0, tex_h - 1)
+		for py: int in range(z0, z1 + 1):
+			var wz: float = b.position.y + (float(py) + 0.5) * sz
+			var row_off := py * tex_w
+			for px: int in range(x0, x1 + 1):
+				var wx: float = b.position.x + (float(px) + 0.5) * sx
+				var cp := Geometry2D.get_closest_point_to_segment(Vector2(wx, wz), a, bb)
+				var d: float = cp.distance_to(Vector2(wx, wz))
+				var idx := row_off + px
+				if d < dists[idx]:
+					dists[idx] = d
+	var data := PackedByteArray()
+	data.resize(n_px)
+	var inv_max := 255.0 / max_d
+	for i: int in range(n_px):
+		data[i] = int(clampf(dists[i] * inv_max, 0.0, 255.0))
+	var img := Image.create_from_data(tex_w, tex_h, false, Image.FORMAT_L8, data)
+	return ImageTexture.create_from_image(img)
+
+
+static func _append_tri_up_xz(st: SurfaceTool, p0: Vector2, p1: Vector2, p2: Vector2, y: float, uv_scale: float) -> void:
+	var v0 := Vector3(p0.x, y, p0.y)
+	var v1 := Vector3(p1.x, y, p1.y)
+	var v2 := Vector3(p2.x, y, p2.y)
+	st.set_normal(Vector3.UP)
+	# Godot front-face winding is CLOCKWISE: (v1 - v0).cross(v2 - v0).y <= 0 points toward +Y.
+	if (v1 - v0).cross(v2 - v0).y <= 0.0:
+		st.set_uv(p0 * uv_scale); st.add_vertex(v0)
+		st.set_uv(p1 * uv_scale); st.add_vertex(v1)
+		st.set_uv(p2 * uv_scale); st.add_vertex(v2)
+	else:
+		st.set_uv(p0 * uv_scale); st.add_vertex(v0)
+		st.set_uv(p2 * uv_scale); st.add_vertex(v2)
+		st.set_uv(p1 * uv_scale); st.add_vertex(v1)
+
+
+static func _append_simple_poly_xz(st: SurfaceTool, poly: PackedVector2Array, y: float, uv_scale: float) -> void:
+	if poly.size() < 3:
+		return
+	var tris := Geometry2D.triangulate_polygon(poly)
+	if tris.is_empty():
+		return
+	var i := 0
+	while i + 2 < tris.size():
+		_append_tri_up_xz(st, poly[tris[i]], poly[tris[i + 1]], poly[tris[i + 2]], y, uv_scale)
+		i += 3
+
+
+static func _append_kerb_extrusion(st: SurfaceTool, seg: Dictionary, kerb_w: float, kerb_h: float, base_y: float) -> void:
+	var a: Vector2 = seg["a"]
+	var b: Vector2 = seg["b"]
+	var n: Vector2 = seg["normal_out"]
+	var a_out := a + n * kerb_w
+	var b_out := b + n * kerb_w
+	var top_y := base_y + kerb_h
+	# Top cap facing UP
+	_append_tri_up_xz(st, a, b, b_out, top_y, 0.45)
+	_append_tri_up_xz(st, a, b_out, a_out, top_y, 0.45)
+	# Inner vertical face facing asphalt (-n), CW winding
+	var v0 := Vector3(a.x, base_y, a.y)
+	var v1 := Vector3(b.x, base_y, b.y)
+	var v2 := Vector3(b.x, top_y, b.y)
+	var v3 := Vector3(a.x, top_y, a.y)
+	var fn := Vector3(-n.x, 0.0, -n.y)
+	st.set_normal(fn)
+	if (v1 - v0).cross(v2 - v0).dot(fn) <= 0.0:
+		st.set_uv(Vector2(0, 0)); st.add_vertex(v0)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(v1)
+		st.set_uv(Vector2(1, 0.3)); st.add_vertex(v2)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(v0)
+		st.set_uv(Vector2(1, 0.3)); st.add_vertex(v2)
+		st.set_uv(Vector2(0, 0.3)); st.add_vertex(v3)
+	else:
+		st.set_uv(Vector2(0, 0)); st.add_vertex(v0)
+		st.set_uv(Vector2(1, 0.3)); st.add_vertex(v2)
+		st.set_uv(Vector2(1, 0)); st.add_vertex(v1)
+		st.set_uv(Vector2(0, 0)); st.add_vertex(v0)
+		st.set_uv(Vector2(0, 0.3)); st.add_vertex(v3)
+		st.set_uv(Vector2(1, 0.3)); st.add_vertex(v2)
+
+
+static func _build_roads_and_junctions(parent: Node3D, origin: Vector3, mats: Dictionary, segs: Array[Dictionary], drivable: PatnaDrivable) -> void:
+	# 1. Bake organic world-space kerb-distance map so dust hugs every curved kerb, fillet & golambar rim (zero stripes!)
+	var road_mat: Material = mats["asphalt"]
+	if road_mat is ShaderMaterial:
+		var k_tex := _bake_kerb_distance_texture(drivable, 512, 352)
+		var kb := drivable.road_bounds.grow(4.0)
+		var rsm := (road_mat as ShaderMaterial).duplicate() as ShaderMaterial
+		rsm.set_shader_parameter("use_kerb_map", true)
+		rsm.set_shader_parameter("kerb_dist_tex", k_tex)
+		rsm.set_shader_parameter("kerb_bounds", Vector4(origin.x + kb.position.x, origin.z + kb.position.y, kb.size.x, kb.size.y))
+		road_mat = rsm
+
+	# 2. ONE unified road surface per tile (zero overlapping discs, hexagons, or z-fighting!)
+	var tile_sts: Dictionary = {} # Vector2i -> SurfaceTool
+	for entry: Dictionary in drivable.get_tiled_simple_road_polys(PatnaDrivable.TILE_SZ):
+		var tid: Vector2i = entry["tile"]
+		if not tile_sts.has(tid):
+			var tst := SurfaceTool.new()
+			tst.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tile_sts[tid] = tst
+		_append_simple_poly_xz(tile_sts[tid] as SurfaceTool, entry["poly"] as PackedVector2Array, 0.000, 0.16)
+	for tid: Vector2i in tile_sts.keys():
+		_commit_surface_mesh(parent, "PatnaRoadTile_%d_%d" % [tid.x, tid.y], tile_sts[tid] as SurfaceTool, road_mat, false)
+
+	# 3. Unified concrete drain band (narrow galis & all outer road margins) + raised footpaths on wide roads
+	var st_drain := SurfaceTool.new()
+	st_drain.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for entry: Dictionary in drivable.get_tiled_simple_band_polys(drivable.footpath_outer_polys, PatnaDrivable.TILE_SZ):
+		_append_simple_poly_xz(st_drain, entry["poly"] as PackedVector2Array, 0.055, 0.30)
+	_commit_surface_mesh(parent, "PatnaDrainBand", st_drain, mats["drain_slab"], false)
+
+	var st_fp := SurfaceTool.new()
+	st_fp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for entry: Dictionary in drivable.get_tiled_simple_band_polys(drivable.wide_footpath_polys, PatnaDrivable.TILE_SZ):
+		_append_simple_poly_xz(st_fp, entry["poly"] as PackedVector2Array, 0.115, 0.38)
+	_commit_surface_mesh(parent, "PatnaFootpaths", st_fp, mats["footpath"], false)
+
+	# 4. Continuous raised concrete kerb along every kerb segment (including junction corners & golambar islands)
+	var st_kerb := SurfaceTool.new()
+	st_kerb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for kseg: Dictionary in drivable.kerb_segments:
+		_append_kerb_extrusion(st_kerb, kseg, 0.24, 0.145, -0.02)
+	_commit_surface_mesh(parent, "PatnaRoadKerbs", st_kerb, mats["curb"], false)
+
+	# 5. Clean painted lane markings (+0.020m above unified asphalt) & arterial medians
 	var st_white := SurfaceTool.new()
 	st_white.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st_yellow := SurfaceTool.new()
 	st_yellow.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	# Compute each node's max connected road width so junction hubs cover every incoming street cleanly
-	var node_max_w: Dictionary = {}
-	for nid: String in PatnaRoadGraph.NODES.keys():
-		node_max_w[nid] = 4.0
-	for s: Dictionary in segs:
-		var w: float = float(s["width"])
-		node_max_w[s["from"]] = maxf(float(node_max_w[s["from"]]), w)
-		node_max_w[s["to"]] = maxf(float(node_max_w[s["to"]]), w)
-
-	# 1. Edge ribbons (dust apron at -0.035m, asphalt at 0.000m, painted stripes at +0.026m)
 	var median_transforms: Array[Transform3D] = []
+
 	for s: Dictionary in segs:
 		var a: Vector2 = s["a"]
 		var b: Vector2 = s["b"]
@@ -393,81 +523,57 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 		var tier: String = str(s["tier"])
 		var from_rb: bool = str(PatnaRoadGraph.NODES[s["from"]].get("kind", "")) == "roundabout"
 		var to_rb: bool = str(PatnaRoadGraph.NODES[s["to"]].get("kind", "")) == "roundabout"
-		var m_start: float = float(PatnaRoadGraph.NODES[s["from"]].get("radius", 20.0)) if from_rb else 2.5
-		var m_end: float = float(PatnaRoadGraph.NODES[s["to"]].get("radius", 20.0)) if to_rb else 2.5
-
-		# Skip legacy road strip & yellow dashes on the 3 daldali_slice.scn edges (zero double lines / Z-fighting!)
+		var m_start: float = float(PatnaRoadGraph.NODES[s["from"]].get("radius", 20.0)) + 0.5 if from_rb else (hw + 2.0)
+		var m_end: float = float(PatnaRoadGraph.NODES[s["to"]].get("radius", 20.0)) + 0.5 if to_rb else (hw + 2.0)
 		if _is_slice_edge(s):
 			continue
 
-		# Dust / concrete drain apron outside carriageway (-0.035m)
-		var apron_hw: float = hw + (1.8 if tier == PatnaRoadGraph.TIER_ARTERIAL else 1.1)
-		_add_quad_xz(st_dust, a, b, right, apron_hw, -0.035, 0.25, 0.25)
-
-		# Asphalt carriageway (0.000m) with normalized UV.x (0..1) for edge dust/mud splat shader
-		_add_quad_xz_norm_u(st_road, a, b, right, hw, 0.000, 0.16)
-
-		# Lane markings (+0.026m — 2.6cm clear of asphalt, zero Z-fighting!)
-		var edge_inset: float = hw - 0.24
+		var edge_inset: float = hw - 0.26
 		if tier == PatnaRoadGraph.TIER_ARTERIAL or tier == PatnaRoadGraph.TIER_MARKET:
 			if seg_len > m_start + m_end + 1.0:
-				# Edge lines (solid white on outer shoulders, trimmed cleanly outside roundabouts)
-				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, edge_inset, 0.14, 0.026)
-				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, -edge_inset, 0.14, 0.026)
-
+				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, edge_inset, 0.14, 0.020)
+				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, -edge_inset, 0.14, 0.020)
 			if is_divided:
 				if seg_len > m_start + m_end + 1.0:
-					# Solid yellow median edge stripes + concrete divider with U-turn gap!
-					_add_line_strip_xz(st_yellow, a + dir * m_start, b - dir * m_end, right, 0.55, 0.14, 0.026)
-					_add_line_strip_xz(st_yellow, a + dir * m_start, b - dir * m_end, right, -0.55, 0.14, 0.026)
-				var d_start: float = maxf(m_start + 2.0, 9.0)
-				var d_end: float = maxf(m_end + 2.0, 9.0)
+					_add_line_strip_xz(st_yellow, a + dir * m_start, b - dir * m_end, right, 0.55, 0.14, 0.020)
+					_add_line_strip_xz(st_yellow, a + dir * m_start, b - dir * m_end, right, -0.55, 0.14, 0.020)
+				var d_start: float = maxf(m_start + 2.0, 9.5)
+				var d_end: float = maxf(m_end + 2.0, 9.5)
 				if seg_len > d_start + d_end + 8.0:
 					var div_len: float = seg_len - d_start - d_end
 					var mid2: Vector2 = a + dir * (d_start + div_len * 0.5)
 					var yaw: float = atan2(dir.x, dir.y)
-					var basis := Basis(Vector3.UP, yaw)
-					var sc := Basis.from_scale(Vector3(0.75, 0.62, div_len))
-					median_transforms.append(Transform3D(basis * sc, Vector3(mid2.x, 0.31, mid2.y)))
+					median_transforms.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(0.75, 0.62, div_len)), Vector3(mid2.x, 0.31, mid2.y)))
 			else:
-				# Center dashed white line on two-way market roads
 				var d_pos: float = m_start + 2.0
 				while d_pos + 3.2 < seg_len - m_end - 2.0:
-					_add_line_strip_xz(st_white, a + dir * d_pos, a + dir * (d_pos + 3.0), right, 0.0, 0.14, 0.026)
+					_add_line_strip_xz(st_white, a + dir * d_pos, a + dir * (d_pos + 3.0), right, 0.0, 0.14, 0.020)
 					d_pos += 7.5
 		else:
-			# Subtle yellow dashed guide on Daldali Rd / wider galis
-			if w >= 4.4 and seg_len > 14.0:
-				var gp: float = 5.0
-				while gp + 2.5 < seg_len - 5.0:
-					_add_line_strip_xz(st_yellow, a + dir * gp, a + dir * (gp + 2.2), right, 0.0, 0.10, 0.026)
+			if w >= 4.4 and seg_len > m_start + m_end + 8.0:
+				var gp: float = m_start + 1.5
+				while gp + 2.5 < seg_len - m_end - 1.5:
+					_add_line_strip_xz(st_yellow, a + dir * gp, a + dir * (gp + 2.2), right, 0.0, 0.10, 0.020)
 					gp += 9.5
 
-	# 2. Junction hubs, chaurahas, JP Golambar roundabout, and palta-gali turnaround pads (+0.008m)
-	for nid: String in PatnaRoadGraph.NODES.keys():
-		var nd: Dictionary = PatnaRoadGraph.NODES[nid]
-		var np: Vector2 = nd["pos"]
-		var kind: String = str(nd.get("kind", "t_junc"))
-		var base_r: float = float(node_max_w[nid]) * 0.62
-		if kind == "roundabout":
-			var r_out: float = float(nd.get("radius", 22.0))
-			_add_disc_xz(st_dust, np, r_out + 2.2, -0.032, 28)
-			_add_disc_xz(st_hub, np, r_out, 0.008, 28)
-			_add_ring_xz(st_white, np, r_out - 0.6, r_out - 0.35, 0.026, 28)
-			_add_ring_xz(st_yellow, np, 10.6, 10.85, 0.026, 24)
-			# Lush central green island for JP Golambar
-			_build_roundabout_island(parent, mats, np, 10.2)
-		elif kind == "dead_end":
-			# Authentic palta-gali hammerhead / U-turn apron (>= 5.6m radius)
-			_add_disc_xz(st_dust, np, maxf(base_r + 3.8, 6.8), -0.034, 16)
-			_add_disc_xz(st_hub, np, maxf(base_r + 2.6, 5.6), 0.008, 16)
-		else:
-			_add_disc_xz(st_dust, np, base_r + 1.4, -0.034, 14)
-			_add_disc_xz(st_hub, np, base_r, 0.008, 14)
+	# 6. Golambar roundabouts: clean concentric lane markings + raised kerbed green island
+	for isl: Dictionary in drivable.get_roundabout_islands():
+		var np: Vector2 = isl["center"]
+		var r_in: float = float(isl["radius"])
+		var r_out: float = float(isl["r_out"])
+		var r_mid: float = (r_in + r_out) * 0.5
+		_add_ring_xz(st_white, np, r_out - 0.55, r_out - 0.35, 0.020, 40)
+		_add_ring_xz(st_yellow, np, r_in + 0.35, r_in + 0.55, 0.020, 36)
+		# Dashed white mid-carriageway lane guide around the annulus
+		for i: int in range(18):
+			var a0 := (float(i) / 18.0) * TAU
+			var a1 := a0 + (TAU / 36.0)
+			var p0 := np + Vector2(cos(a0), sin(a0)) * r_mid
+			var p1 := np + Vector2(cos(a1), sin(a1)) * r_mid
+			var rt := Vector2(-(p1 - p0).normalized().y, (p1 - p0).normalized().x)
+			_add_line_strip_xz(st_white, p0, p1, rt, 0.0, 0.14, 0.020)
+		_build_roundabout_island(parent, mats, np, r_in)
 
-	_commit_surface_mesh(parent, "PatnaDustAprons", st_dust, mats["dust"], false)
-	_commit_surface_mesh(parent, "PatnaRoadAsphalt", st_road, mats["asphalt"], false)
-	_commit_surface_mesh(parent, "PatnaJunctionHubs", st_hub, mats["asphalt_hub"], false)
 	_commit_surface_mesh(parent, "PatnaWhiteMarkings", st_white, mats["white_paint"], false)
 	_commit_surface_mesh(parent, "PatnaYellowMarkings", st_yellow, mats["yellow_paint"], false)
 
@@ -496,10 +602,8 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 			sb.add_child(col)
 			parent.add_child(sb)
 
-			# Yellow pedestrian tubular top rail on medians
 			var yaw_m := atan2(mt.basis.z.x, mt.basis.z.z)
 			rail_xforms.append(Transform3D(Basis(Vector3.UP, yaw_m) * Basis.from_scale(Vector3(0.10, 0.10, m_l)), Vector3(mt.origin.x, 0.98, mt.origin.z)))
-			# Black-yellow median hazard band near both ends
 			stripe_xforms.append(Transform3D(Basis(Vector3.UP, yaw_m) * Basis.from_scale(Vector3(m_w + 0.04, 0.24, 1.4)), Vector3(mt.origin.x, 0.36, mt.origin.z) + mt.basis.z.normalized() * (m_l * 0.5 - 0.7)))
 			stripe_xforms.append(Transform3D(Basis(Vector3.UP, yaw_m) * Basis.from_scale(Vector3(m_w + 0.04, 0.24, 1.4)), Vector3(mt.origin.x, 0.36, mt.origin.z) - mt.basis.z.normalized() * (m_l * 0.5 - 0.7)))
 
@@ -511,6 +615,7 @@ static func _build_roads_and_junctions(parent: Node3D, mats: Dictionary, segs: A
 
 static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: Vector2, radius: float) -> void:
 	var curb := MeshInstance3D.new()
+	curb.name = "PatnaRoundaboutCurb"
 	curb.position = Vector3(center.x, 0.25, center.y)
 	var cc := CylinderMesh.new()
 	cc.top_radius = radius
@@ -522,6 +627,7 @@ static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: V
 	parent.add_child(curb)
 
 	var sb := StaticBody3D.new()
+	sb.name = "PatnaRoundaboutCollider"
 	sb.collision_layer = 1
 	sb.add_to_group("world_obstacle")
 	sb.position = Vector3(center.x, 0.35, center.y)
@@ -534,6 +640,7 @@ static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: V
 	parent.add_child(sb)
 
 	var lawn := MeshInstance3D.new()
+	lawn.name = "PatnaRoundaboutLawn"
 	lawn.position = Vector3(center.x, 0.52, center.y)
 	var lc := CylinderMesh.new()
 	lc.top_radius = radius - 0.5
@@ -546,6 +653,7 @@ static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: V
 
 	# Central monument pillar + ring of leafy trees
 	var pillar := MeshInstance3D.new()
+	pillar.name = "PatnaRoundaboutPillar"
 	pillar.position = Vector3(center.x, 2.8, center.y)
 	var pm := CylinderMesh.new()
 	pm.top_radius = 1.2
