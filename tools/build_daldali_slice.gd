@@ -39,6 +39,12 @@ var _ph_scenes: Dictionary = {}
 
 
 func _init() -> void:
+	# The headless dummy renderer keeps no MultiMesh instance data: a headless bake saves
+	# all-zero transforms and every building in the slice turns invisible.
+	if DisplayServer.get_name() == "headless":
+		printerr("build_daldali_slice.gd must NOT run with --headless (MultiMesh data would be saved as zeros).")
+		quit(1)
+		return
 	call_deferred("_run")
 
 
