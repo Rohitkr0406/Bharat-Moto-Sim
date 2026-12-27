@@ -734,6 +734,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	mod_col_body.collision_layer = 1
 	mod_col_body.add_to_group("world_obstacle")
 	var shop_stats: Dictionary = {}
+	var shutter_stats: Dictionary = {"total_closed": 0, "adjacent_same": 0, "counts": [0, 0, 0, 0, 0, 0, 0, 0]}
 	for s: Dictionary in segs:
 		# Skip only the 3 hero vertical-slice segments (already built with props/decals/peds in daldali_slice.scn!)
 		if _is_slice_edge(s):
@@ -751,6 +752,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 			shop_stats[road_name] = {"has_shops": has_shops, "open": 0, "closed": 0, "residential": 0, "max_closed_streak": 0}
 		var st_entry: Dictionary = shop_stats[road_name]
 		var closed_streak := {-1.0: 0, 1.0: 0}
+		var last_shutter := {-1.0: -1, 1.0: -1}
 
 		var step_d: float = 4.05 # Exact modular 4.0m bay width so facades stack seamlessly with no gaps!
 		var start_margin: float = 5.2 if is_arterial else 3.0
@@ -794,6 +796,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 				var gf_scale_y := 1.0
 				var shop_h := 3.40
 				var si_use := -1
+				var shutter_idx := 0
 				if has_shops:
 					var streak := int(closed_streak[side])
 					var is_open := true if streak >= 2 else (rng.randf() < 0.80)
@@ -802,6 +805,8 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 						st_entry["open"] = int(st_entry["open"]) + 1
 						sk = str(PatnaModularKit.SHOP_OPEN_KEYS[rng.randi() % PatnaModularKit.SHOP_OPEN_KEYS.size()])
 						shop_h = 3.60 if sk == "patna_shopfront_open_a" else 3.50
+						# Plain steel designs (0,2,4,6) for rolled-up slats peeking above open bays.
+						shutter_idx = (rng.randi() % 4) * 2
 					else:
 						streak += 1
 						closed_streak[side] = streak
@@ -810,6 +815,15 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 							st_entry["max_closed_streak"] = streak
 						sk = str(PatnaModularKit.SHOP_CLOSED_KEYS[rng.randi() % PatnaModularKit.SHOP_CLOSED_KEYS.size()])
 						shop_h = 3.40
+						var prev_sh := int(last_shutter[side])
+						shutter_idx = rng.randi() % 8
+						if shutter_idx == prev_sh:
+							shutter_idx = (shutter_idx + 1 + (rng.randi() % 7)) % 8
+						if shutter_idx == prev_sh:
+							shutter_stats["adjacent_same"] = int(shutter_stats["adjacent_same"]) + 1
+						last_shutter[side] = shutter_idx
+						shutter_stats["total_closed"] = int(shutter_stats["total_closed"]) + 1
+						(shutter_stats["counts"] as Array)[shutter_idx] = int((shutter_stats["counts"] as Array)[shutter_idx]) + 1
 				else:
 					# Non-shop residential roads: arched entry / grilled window bays instead of 100% shutters!
 					st_entry["residential"] = int(st_entry["residential"]) + 1
@@ -827,7 +841,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 				var up_sc := rng.randf_range(0.95, 1.06)
 				var b_origin := Vector3(bp2.x, 0.0, bp2.y)
 
-				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si_use, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, gf_scale_y, 1.0)), b_origin))
+				PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, sk, ti, si_use, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, gf_scale_y, 1.0)), b_origin), shutter_idx)
 				var yt := shop_h
 				for _f: int in range(floors - 1):
 					PatnaModularKit.queue_instance(mod_chunk_batches, b_origin, uk, ti, -1, Transform3D(b_basis * Basis.from_scale(Vector3(1.0, up_sc, 1.0)), Vector3(bp2.x, yt, bp2.y)))
@@ -847,6 +861,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 			pos_d += step_d
 
 	parent.set_meta("patna_shop_stats", shop_stats)
+	parent.set_meta("patna_shutter_stats", shutter_stats)
 
 	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)

@@ -27,7 +27,7 @@ const LOD2_END := 190.0
 const CHUNK_SZ := 96.0
 
 static var _initialized := false
-static var _mat_trim: StandardMaterial3D = null
+static var _mat_trim: ShaderMaterial = null
 static var _mat_glass: StandardMaterial3D = null
 static var _raw_meshes: Dictionary = {}
 static var _variant_cache: Dictionary = {}
@@ -38,25 +38,15 @@ static func ensure_loaded() -> void:
 		return
 	_initialized = true
 
-	_mat_trim = StandardMaterial3D.new()
+	_mat_trim = ShaderMaterial.new()
 	_mat_trim.resource_name = "Mat_PatnaTrim"
-	_mat_trim.albedo_texture = load(TEX_DIR + "patna_trim_albedo.png") as Texture2D
-	_mat_trim.vertex_color_use_as_albedo = true
-	_mat_trim.vertex_color_is_srgb = true
-	_mat_trim.normal_enabled = true
-	_mat_trim.normal_texture = load(TEX_DIR + "patna_trim_normal.png") as Texture2D
-	_mat_trim.normal_scale = 0.55
-	var orm := load(TEX_DIR + "patna_trim_orm.png") as Texture2D
-	_mat_trim.ao_enabled = true
-	_mat_trim.ao_texture = orm
-	_mat_trim.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	_mat_trim.ao_light_affect = 0.60
-	_mat_trim.roughness_texture = orm
-	_mat_trim.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	_mat_trim.roughness = 1.0
-	_mat_trim.metallic_texture = orm
-	_mat_trim.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-	_mat_trim.metallic = 1.0
+	_mat_trim.shader = load("res://assets/shaders/patna_trim_shutter.gdshader") as Shader
+	_mat_trim.set_shader_parameter("trim_albedo", load(TEX_DIR + "patna_trim_albedo.png") as Texture2D)
+	_mat_trim.set_shader_parameter("trim_normal", load(TEX_DIR + "patna_trim_normal.png") as Texture2D)
+	_mat_trim.set_shader_parameter("trim_orm", load(TEX_DIR + "patna_trim_orm.png") as Texture2D)
+	_mat_trim.set_shader_parameter("shutter_atlas", load(TEX_DIR + "patna_shutter_atlas.png") as Texture2D)
+	_mat_trim.set_shader_parameter("normal_scale", 0.55)
+	_mat_trim.set_shader_parameter("ao_light_affect", 0.60)
 
 	_mat_glass = StandardMaterial3D.new()
 	_mat_glass.resource_name = "Mat_PatnaGlassSign"
@@ -120,18 +110,38 @@ static func get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> 
 	var base: Mesh = _raw_meshes[key]
 	var plaster_tint: Color = PLASTER_TINTS[tint_idx % PLASTER_TINTS.size()]
 	var u_shift: float = float(tint_idx % 3) * 0.3333
+	var is_closed_shutter_mesh: bool = key.begins_with("patna_shopfront_a") or key.begins_with("patna_shopfront_closed_b")
 	var out := ArrayMesh.new()
 	for si: int in range(base.get_surface_count()):
 		var mat := base.surface_get_material(si)
 		var arr := base.surface_get_arrays(si)
 		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
 		if mat == _mat_trim:
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var cols := PackedColorArray()
 			cols.resize(uvs.size())
 			var new_uvs := uvs.duplicate()
+			# Compute continuous planar bounds for closed-shopfront shutter slats so ads do not repeat per slat.
+			var sh_min_x := 1e9
+			var sh_max_x := -1e9
+			var sh_min_y := 1e9
+			var sh_max_y := -1e9
+			if is_closed_shutter_mesh:
+				for i: int in range(uvs.size()):
+					if uvs[i].y > 0.680 and uvs[i].y < 0.820:
+						sh_min_x = minf(sh_min_x, verts[i].x)
+						sh_max_x = maxf(sh_max_x, verts[i].x)
+						sh_min_y = minf(sh_min_y, verts[i].y)
+						sh_max_y = maxf(sh_max_y, verts[i].y)
+			var has_sh_bounds := is_closed_shutter_mesh and (sh_max_x - sh_min_x > 0.2) and (sh_max_y - sh_min_y > 0.2)
 			for i: int in range(uvs.size()):
-				cols[i] = plaster_tint if uvs[i].y < 0.498 else Color(1.0, 1.0, 1.0)
-				if uvs[i].y > 0.50:
+				var uv_y := uvs[i].y
+				var in_shutter := (uv_y > 0.680 and uv_y < 0.820)
+				cols[i] = plaster_tint if uv_y < 0.498 else Color(1.0, 1.0, 1.0)
+				if in_shutter and has_sh_bounds:
+					new_uvs[i].x = clampf((verts[i].x - sh_min_x) / (sh_max_x - sh_min_x), 0.0, 1.0)
+					new_uvs[i].y = lerpf(0.685, 0.815, clampf((sh_max_y - verts[i].y) / (sh_max_y - sh_min_y), 0.0, 1.0))
+				elif uv_y > 0.50 and not in_shutter:
 					new_uvs[i].x = fposmod(uvs[i].x + u_shift, 1.0)
 			arr[Mesh.ARRAY_TEX_UV] = new_uvs
 			arr[Mesh.ARRAY_COLOR] = cols
@@ -148,7 +158,7 @@ static func get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> 
 	return out
 
 
-static func queue_instance(chunk_batches: Dictionary, pos: Vector3, stem: String, tint_idx: int, sign_idx: int, xf: Transform3D) -> void:
+static func queue_instance(chunk_batches: Dictionary, pos: Vector3, stem: String, tint_idx: int, sign_idx: int, xf: Transform3D, shutter_idx: int = 0) -> void:
 	var ck := Vector2i(int(floor(pos.x / CHUNK_SZ)), int(floor(pos.z / CHUNK_SZ)))
 	if not chunk_batches.has(ck):
 		chunk_batches[ck] = {}
@@ -156,8 +166,11 @@ static func queue_instance(chunk_batches: Dictionary, pos: Vector3, stem: String
 	var bk := "%s|%d|%d" % [stem, tint_idx, sign_idx]
 	if not cb.has(bk):
 		var arr: Array[Transform3D] = []
-		cb[bk] = arr
-	(cb[bk] as Array[Transform3D]).append(xf)
+		var shs: Array[int] = []
+		cb[bk] = {"xfs": arr, "shutters": shs}
+	var entry: Dictionary = cb[bk]
+	(entry["xfs"] as Array[Transform3D]).append(xf)
+	(entry["shutters"] as Array[int]).append(shutter_idx)
 
 
 static func commit_chunks(parent: Node3D, chunk_batches: Dictionary) -> int:
@@ -171,12 +184,14 @@ static func commit_chunks(parent: Node3D, chunk_batches: Dictionary) -> int:
 			var stem := parts[0]
 			var ti := int(parts[1])
 			var si := int(parts[2])
-			var xfs: Array[Transform3D] = cb[bk]
+			var entry: Dictionary = cb[bk]
+			var xfs: Array[Transform3D] = entry["xfs"]
+			var shs: Array[int] = entry["shutters"]
 			var is_shop: bool = stem.begins_with("patna_shopfront")
 			if is_shop:
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, ti, si), xfs, origin, 0.0, LOD0_END)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, LOD0_END, LOD1_END)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, ti, si), xfs, origin, 0.0, LOD0_END, shs)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, LOD0_END, LOD1_END, shs)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, shs)
 				total_mmis += 3
 			else:
 				# Upper floors & rooftops use lean LOD1/LOD2 across the outer 1km city (saves ~250k tris & ~1,000 MMIs!)
@@ -216,12 +231,15 @@ static func commit_backrow_lod2(parent: Node3D, chunk_batches: Dictionary) -> in
 	return total_mmis
 
 
-static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float) -> void:
+static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, shutters: Array[int] = []) -> void:
 	if xforms.is_empty() or mesh == null:
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	var has_custom := (shutters.size() == xforms.size() and not shutters.is_empty())
+	if has_custom:
+		mm.use_custom_data = true
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i: int in range(xforms.size()):
@@ -230,6 +248,11 @@ static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Tr
 		mm.set_instance_transform(i, xf)
 		var w := 0.89 + float((i * 37 + int(absf(xf.origin.z) * 13.0)) % 17) * 0.01
 		mm.set_instance_color(i, Color(w, w * 0.99, w * 0.97))
+		if has_custom:
+			var s_idx := int(shutters[i]) % 8
+			if s_idx < 0:
+				s_idx += 8
+			mm.set_instance_custom_data(i, Color((float(s_idx) + 0.5) / 8.0, 0.0, 0.0, 0.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = mname
 	mmi.position = chunk_origin
