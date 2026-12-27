@@ -81,31 +81,33 @@ static func build(
 	var edge_segments := _precompute_edge_segments()
 	perf_t = WorldBuilder.perf_mark("  daldali_materials_edges", perf_t)
 
-	# 1. Unified invisible physics ground plane at Y=0.0 + visual dusty city base at Y=-0.08
-	_build_base_terrain(root, mats)
+	# 1. Build single unified road union first (T4 bounds & <=25m road-serving filter)
+	var drivable := PatnaDrivable.build_from_graph(edge_segments, is_free_roam)
+	root.set_meta("patna_drivable", drivable)
+
+	# Unified invisible physics ground plane at Y=0.0 + visual dusty city base at Y=-0.08, shrunk to road_bounds + 28m
+	_build_base_terrain(root, mats, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_terrain", perf_t)
 
-	# 2. Single unified road union (PatnaDrivable): road tiles, kerbs, footpaths/drains, golambars & markings
-	var drivable := PatnaDrivable.build_from_graph(edge_segments, is_free_roam)
-	root.set_meta("patna_drivable", drivable)
+	# 2. Road tiles, kerbs, footpaths/drains, golambars, markings & layer-3 kerb barriers
 	_build_roads_and_junctions(root, origin, mats, edge_segments, drivable)
 	_build_kerb_barriers(root, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
 
-	# 3. Satellite-exact parks, Gandhi Maidan green belt & JP Golambar island
-	_build_parks_and_greenery(root, mats, edge_segments)
+	# 3. Road-touching parks only (isolated parks removed) & trees within <=25m of road
+	_build_parks_and_greenery(root, mats, edge_segments, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_parks", perf_t)
 
-	# 4. Dense MultiMesh urban canyon along unified kerb outline (main + narrow + filler modules, zero flat gap walls)
+	# 4. Dense MultiMesh urban canyon along unified kerb outline (T4: NO off-road backrow!)
 	_build_urban_canyon(root, mats, edge_segments, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
 
-	# 5. Perimeter boundary walls keeping rider cleanly inside the ~1km city
-	_build_perimeter_walls(root, mats, is_free_roam)
+	# 5. Perimeter boundary walls shrunk tightly around road_bounds + 28m
+	_build_perimeter_walls(root, mats, is_free_roam, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_walls", perf_t)
 
@@ -124,9 +126,8 @@ static func build(
 
 	perf_t = WorldBuilder.perf_mark("  daldali_traffic", perf_t)
 
-	# 9. Dense living city assets: chai stalls, plastic chairs, sitting cows, bunting festoons,
-	#    coaching flex boards, streetlights, realistic neem/peepal/palm trees & bird flock
-	_populate_living_patna_props(root, load_model_cb, edge_segments)
+	# 9. Dense living city assets within <=25m of road
+	_populate_living_patna_props(root, load_model_cb, edge_segments, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_living_props", perf_t)
 
@@ -332,11 +333,13 @@ static func _simple_mat(col: Color, rough: float) -> StandardMaterial3D:
 	return m
 
 
-static func _build_base_terrain(parent: Node3D, mats: Dictionary) -> void:
-	var w: float = WORLD_MAX_X - WORLD_MIN_X
-	var d: float = WORLD_MAX_Z - WORLD_MIN_Z
-	var cx: float = (WORLD_MIN_X + WORLD_MAX_X) * 0.5
-	var cz: float = (WORLD_MIN_Z + WORLD_MAX_Z) * 0.5
+static func _build_base_terrain(parent: Node3D, mats: Dictionary, drivable: PatnaDrivable) -> void:
+	var tb := drivable.road_bounds.grow(28.0) if drivable != null and drivable.road_bounds.size.x > 1.0 else Rect2(WORLD_MIN_X, WORLD_MIN_Z, WORLD_MAX_X - WORLD_MIN_X, WORLD_MAX_Z - WORLD_MIN_Z)
+	var w: float = tb.size.x
+	var d: float = tb.size.y
+	var cx: float = tb.position.x + w * 0.5
+	var cz: float = tb.position.y + d * 0.5
+	parent.set_meta("patna_world_bounds", tb)
 
 	# Invisible continuous physics ground plane with exact top at Y = 0.0
 	var sb := StaticBody3D.new()
@@ -709,21 +712,42 @@ static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: V
 	parent.add_child(pillar)
 
 
-static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Array[Dictionary]) -> void:
+static func _park_touches_road(c: Vector2, sz: Vector2, drivable: PatnaDrivable, max_dist: float = 16.0) -> bool:
+	var hx := sz.x * 0.5
+	var hz := sz.y * 0.5
+	var samples: Array[Vector2] = [
+		c,
+		c + Vector2(-hx, -hz), c + Vector2(hx, -hz), c + Vector2(-hx, hz), c + Vector2(hx, hz),
+		c + Vector2(0.0, -hz), c + Vector2(0.0, hz), c + Vector2(-hx, 0.0), c + Vector2(hx, 0.0),
+	]
+	for sp: Vector2 in samples:
+		if drivable.distance_to_drivable(sp) <= max_dist:
+			return true
+	return false
+
+
+static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Array[Dictionary], drivable: PatnaDrivable) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 800001 # Patna pincode seed for deterministic greenery!
 
 	var trunk_xforms: Array[Transform3D] = []
 	var canopy_dark_xforms: Array[Transform3D] = []
 	var canopy_light_xforms: Array[Transform3D] = []
+	var kept_parks: Array[String] = []
+	var dropped_parks: Array[String] = []
 
 	for pk: Dictionary in PatnaRoadGraph.PARKS:
 		var c: Vector2 = pk["center"]
 		var sz: Vector2 = pk["size"]
+		var pname := str(pk["name"])
+		if not _park_touches_road(c, sz, drivable, 16.0):
+			dropped_parks.append(pname)
+			continue
+		kept_parks.append(pname)
 		var tree_cnt: int = int(pk["trees"])
 
 		var lawn := MeshInstance3D.new()
-		lawn.name = "Park_%s" % str(pk["name"]).replace(" ", "_")
+		lawn.name = "Park_%s" % pname.replace(" ", "_")
 		lawn.position = Vector3(c.x, 0.02, c.y)
 		lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var pm := BoxMesh.new()
@@ -733,7 +757,7 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 		parent.add_child(lawn)
 
 		# Low weathered gray plaster boundary wall with orange damp-stained base (Samaddar Park / Subhash / Shahi)
-		if str(pk["name"]) != "Gandhi Maidan Lawn":
+		if pname != "Gandhi Maidan Lawn":
 			var wall_h := 1.05
 			for side_info: Array in [
 				[Vector3(c.x, wall_h * 0.5, c.y - sz.y * 0.5), Vector3(sz.x, wall_h, 0.45), Vector3(c.x, 0.22, c.y - sz.y * 0.5), Vector3(sz.x + 0.04, 0.44, 0.49)],
@@ -761,9 +785,13 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 			var tx: float = c.x + rng.randf_range(-sz.x * 0.42, sz.x * 0.42)
 			var tz: float = c.y + rng.randf_range(-sz.y * 0.42, sz.y * 0.42)
 			var rad: float = rng.randf_range(2.6, 4.4)
-			if _min_dist_to_roads(Vector2(tx, tz), segs) <= rad + 0.25:
+			var tp2 := Vector2(tx, tz)
+			if _min_dist_to_roads(tp2, segs) <= rad + 0.25 or drivable.distance_to_drivable(tp2) > 25.0:
 				continue
 			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 1.0, rad)
+
+	parent.set_meta("patna_kept_parks", kept_parks)
+	parent.set_meta("patna_dropped_parks", dropped_parks)
 
 	# Roadside avenue trees along S Gandhi Maidan Rd & Exhibition Rd
 	for s: Dictionary in segs:
@@ -1197,32 +1225,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 	parent.add_child(mod_col_body)
 	PatnaModularKit.commit_chunks(parent, mod_chunk_batches)
 
-	# 2. Inner courtyard infill blocks (replaced legacy PatnaBuildingsMM boxes with low-LOD2 kit back-row!)
-	for gx in range(int(WORLD_MIN_X + 35), int(WORLD_MAX_X - 30), 22):
-		for gz in range(int(WORLD_MIN_Z + 35), int(WORLD_MAX_Z - 30), 22):
-			var p2 := Vector2(float(gx) + rng.randf_range(-4.0, 4.0), float(gz) + rng.randf_range(-4.0, 4.0))
-			if _inside_any_park(p2, 9.0) or _near_roundabout(p2, 30.0):
-				continue
-			if p2.x < -428.0 and absf(p2.y - 96.0) < 15.0:
-				continue
-			if _min_dist_to_roads(p2, segs) < 12.5:
-				continue
-			var sc_w := rng.randf_range(2.2, 3.6)
-			var sc_d := rng.randf_range(2.2, 3.4)
-			var yaw_br := float(rng.randi() % 4) * (PI * 0.5)
-			var br_basis := Basis(Vector3.UP, yaw_br) * Basis.from_scale(Vector3(sc_w, 1.0, sc_d))
-			var br_pos := Vector3(p2.x, 0.0, p2.y)
-			var ti_br: int = rng.randi() % 3
-			var uk_br := "patna_upper_window_a"
-			var rk_br := "patna_rooftop_flat_b"
-			var floors_br := rng.randi_range(2, 4)
-			for f_i: int in range(floors_br):
-				PatnaModularKit.queue_backrow(backrow_batches, br_pos, uk_br, ti_br, Transform3D(br_basis, Vector3(p2.x, float(f_i) * 3.20, p2.y)))
-			PatnaModularKit.queue_backrow(backrow_batches, br_pos, rk_br, ti_br, Transform3D(br_basis, Vector3(p2.x, float(floors_br) * 3.20, p2.y)))
-			if rng.randf() < 0.35:
-				tank_xforms.append(Transform3D(Basis.from_scale(Vector3(0.75, 1.2, 0.75)), Vector3(p2.x + 2.0, float(floors_br) * 3.20 + 0.6, p2.y - 1.5)))
-
-	PatnaModularKit.commit_backrow_lod2(parent, backrow_batches)
+	# T4: off-road 22m back-row building grid REMOVED completely (zero uncollided off-road buildings).
 
 	if not shutter_xforms.is_empty():
 		var shm := BoxMesh.new()
@@ -1402,25 +1405,32 @@ static func _build_landmark_signboards(parent: Node3D, mats: Dictionary) -> void
 		parent.add_child(holder)
 
 
-static func _build_perimeter_walls(parent: Node3D, mats: Dictionary, is_free_roam: bool) -> void:
-	var w: float = WORLD_MAX_X - WORLD_MIN_X
-	var d: float = WORLD_MAX_Z - WORLD_MIN_Z
-	var cx: float = (WORLD_MIN_X + WORLD_MAX_X) * 0.5
-	var cz: float = (WORLD_MIN_Z + WORLD_MAX_Z) * 0.5
+static func _build_perimeter_walls(parent: Node3D, mats: Dictionary, is_free_roam: bool, drivable: PatnaDrivable) -> void:
+	var tb := drivable.road_bounds.grow(28.0) if drivable != null and drivable.road_bounds.size.x > 1.0 else Rect2(WORLD_MIN_X, WORLD_MIN_Z, WORLD_MAX_X - WORLD_MIN_X, WORLD_MAX_Z - WORLD_MIN_Z)
+	var min_x := tb.position.x
+	var max_x := tb.end.x
+	var min_z := tb.position.y
+	var max_z := tb.end.y
+	var w: float = tb.size.x
+	var d: float = tb.size.y
+	var cx: float = min_x + w * 0.5
+	var cz: float = min_z + d * 0.5
 
 	for info: Array in [
-		["PatnaWallN", Vector3(cx, 1.0, WORLD_MIN_Z + 1.0), Vector3(w, 2.0, 2.0)],
-		["PatnaWallS", Vector3(cx, 1.0, WORLD_MAX_Z - 1.0), Vector3(w, 2.0, 2.0)],
-		["PatnaWallE", Vector3(WORLD_MAX_X - 1.0, 1.0, cz), Vector3(2.0, 2.0, d)],
+		["PatnaWallN", Vector3(cx, 1.0, min_z + 1.0), Vector3(w, 2.0, 2.0)],
+		["PatnaWallS", Vector3(cx, 1.0, max_z - 1.0), Vector3(w, 2.0, 2.0)],
+		["PatnaWallE", Vector3(max_x - 1.0, 1.0, cz), Vector3(2.0, 2.0, d)],
 	]:
 		_make_wall(parent, str(info[0]), info[1] as Vector3, info[2] as Vector3, mats["park_wall"])
 
 	if not is_free_roam:
-		_make_wall(parent, "PatnaWallW", Vector3(WORLD_MIN_X + 1.0, 1.0, cz), Vector3(2.0, 2.0, d), mats["park_wall"])
+		_make_wall(parent, "PatnaWallW", Vector3(min_x + 1.0, 1.0, cz), Vector3(2.0, 2.0, d), mats["park_wall"])
 	else:
 		# Leave west opening around local Z=+100 (world Z=-240) for CityArterial connector!
-		_make_wall(parent, "PatnaWallW_N", Vector3(WORLD_MIN_X + 1.0, 1.0, -115.0), Vector3(2.0, 2.0, 410.0), mats["park_wall"])
-		_make_wall(parent, "PatnaWallW_S", Vector3(WORLD_MIN_X + 1.0, 1.0, 210.0), Vector3(2.0, 2.0, 200.0), mats["park_wall"])
+		var north_h := maxf(89.0 - min_z, 2.0)
+		var south_h := maxf(max_z - 104.0, 2.0)
+		_make_wall(parent, "PatnaWallW_N", Vector3(min_x + 1.0, 1.0, min_z + north_h * 0.5), Vector3(2.0, 2.0, north_h), mats["park_wall"])
+		_make_wall(parent, "PatnaWallW_S", Vector3(min_x + 1.0, 1.0, 104.0 + south_h * 0.5), Vector3(2.0, 2.0, south_h), mats["park_wall"])
 		# Also prevent buildings blocking west entry connector corridor
 		_make_wall(parent, "PatnaEntryCurbN", Vector3(-476.0, 0.35, 89.0), Vector3(88.0, 0.7, 0.5), mats["park_wall"])
 		_make_wall(parent, "PatnaEntryCurbS", Vector3(-476.0, 0.35, 103.5), Vector3(88.0, 0.7, 0.5), mats["park_wall"])
@@ -1561,7 +1571,7 @@ static func _populate_graph_traffic_and_hazards(
 	return {"agents": spawned_agents}
 
 
-static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable, segs: Array[Dictionary]) -> void:
+static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable, segs: Array[Dictionary], drivable: PatnaDrivable) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 556677
 
@@ -1671,19 +1681,19 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 				var tsc := rng.randf_range(0.88, 1.22)
 				var canopy_r := 3.6 * tsc
 				var tp: Vector2 = a + dir * (seg_len * rng.randf_range(0.25, 0.78)) + right * ((w * 0.5 + canopy_r + 0.5) * (1.0 if tree_count % 2 == 0 else -1.0))
-				if _min_dist_to_roads(tp, segs) > canopy_r:
+				if _min_dist_to_roads(tp, segs) > canopy_r and drivable.distance_to_drivable(tp) <= 25.0:
 					_spawn_deco(parent, chosen_tree, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, tsc, true, 115.0, 1)
 					_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
 					tree_count += 1
 
-	# Rich multi-branch neem/peepal/palm clusters inside Subhash Park, Samaddar Park & JP Golambar
+	# Rich multi-branch neem/peepal/palm clusters inside road-adjacent parks & JP Golambar (<=25m from road)
 	for park_center: Vector2 in [Vector2(-102.0, -142.0), Vector2(128.0, -78.0), Vector2(-212.0, 212.0), Vector2(-460.0, -242.0)]:
 		for k: int in range(6):
 			var tp := park_center + Vector2(rng.randf_range(-16.0, 16.0), rng.randf_range(-16.0, 16.0))
 			var chosen: PackedScene = palm_ps if k % 3 == 0 else (peepal_ps if k % 2 == 0 else neem_ps)
 			var tsc := rng.randf_range(0.95, 1.30)
 			var canopy_r := 3.6 * tsc
-			if chosen != null and _min_dist_to_roads(tp, segs) > canopy_r:
+			if chosen != null and _min_dist_to_roads(tp, segs) > canopy_r and drivable.distance_to_drivable(tp) <= 25.0:
 				_spawn_deco(parent, chosen, Vector3(tp.x, 0.0, tp.y), rng.randf() * TAU, tsc, true, 115.0, 1)
 				_add_deco_shape(deco_col_body, deco_cap_tree, Vector3(tp.x, 2.1, tp.y), 0.0)
 
