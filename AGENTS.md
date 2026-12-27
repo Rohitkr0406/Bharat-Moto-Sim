@@ -103,6 +103,9 @@ working version, use it and do NOT reinstall it. A new VM may start empty, so al
 - Earlier A and B tasks were only checked headless, mostly not on the phone.
 - Budgets: < 500 draw calls, < 350k triangles, >= 30 FPS on phone, rider view.
 
+## Current plan (2026-12-28)
+docs/PERF_PLAN.md comes first (FPS and the blocked road). No new visuals until its Phase 2 gate passes.
+
 ## Session log (append after every task)
 Format: date | task | commit | what changed | measured before/after | still broken | next step
 If you are about to run out of quota, write this entry first, including any half-finished edit.
