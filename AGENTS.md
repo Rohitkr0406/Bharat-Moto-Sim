@@ -93,15 +93,14 @@ working version, use it and do NOT reinstall it. A new VM may start empty, so al
 - Delete or regenerate build\debug.keystore (the installed app would then reject updates).
 - Uninstall the app from the phone, factory-style resets, or delete files outside this repo.
 - git push --force, git reset --hard, rewriting history.
-- Change bike handling, engine, language or renderer.
+- Change bike handling, engine, language or renderer (only exception: docs/TASKS.md T2 step 3).
 
-## State on 2026-12-24
-- Baseline commit: 5295339 (modular Patna kit deployed map-wide).
-- Visual overhaul Phase 0 to 1B.1 done. Phase 2 NOT started; do not start it.
-- Owner's phone playtest found: stutter, 5-10 s load and restart, clipping, wrong-side and chaotic traffic,
-  voids beside roads, old box buildings, trees on road, weak haze, plain roads, repetitive shutters and shop
-  open/closed pattern, bright shop floors, no upside-down landscape.
-- Fix tasks with root causes: docs/TASKS.md. Next: TASK A1 (not started).
+## State on 2026-12-27
+- Owner playtest of main (43d6837): very low FPS, player can leave the road, void areas, flat box walls,
+  broken junctions, traffic flicker. Controls and bike physics are still liked.
+- Current work list: docs/TASKS.md (T0-T10), with annotated screenshots in docs/playtest_1227/.
+  It replaces the old A/B task list. Start at T0.
+- Earlier A and B tasks were only checked headless, mostly not on the phone.
 - Budgets: < 500 draw calls, < 350k triangles, >= 30 FPS on phone, rider view.
 
 ## Session log (append after every task)
