@@ -62,7 +62,7 @@ working version, use it and do NOT reinstall it. A new VM may start empty, so al
 | Blender (only to rebuild models; overnight run used 4.0.2) | `blender --version` | `sudo apt-get install -y blender` |
 | Python Pillow with raqm (only to rebuild Hindi textures) | `python3 -c "from PIL import features; print(features.check('raqm'))"` | `pip install --break-system-packages Pillow` |
 
-- Work from branch `claude/review-fixes` (or wherever it has been merged), not an older `main`.
+- Work from an up-to-date `main` (or the branch that holds the current docs/TASKS.md).
 - Rendering, screenshots and scene baking: `xvfb-run -a godot --path . -s <script>`. Never `--headless` for those.
 - APK build and phone testing happen on the owner's Windows PC, not on the VM.
 - Map inspection: `godot --path . -s res://tools/map_viewer.gd` (add `-- --export=DIR` for top-view tiles).
