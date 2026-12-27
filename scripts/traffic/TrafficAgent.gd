@@ -58,6 +58,8 @@ var _contact_shadow: MeshInstance3D = null
 var _blocked_side: int = 0 # -1 left blocked, +1 right blocked, 0 clear
 var _blocked_side_timer: float = 0.0
 var _blocked_wait_timer: float = 0.0
+var _avoid_timer: float = 0.0
+var _avoid_offset: float = 0.0
 var _current_grade: float = 0.0
 
 var _has_start_state: bool = false
@@ -110,6 +112,7 @@ func reset_to_start() -> void:
 	_next_stop_cooldown = 12.0
 	_weave_time = 0.0
 	_flash_time = 0.0
+	_avoid_timer = 0.0
 	_blocked_side = 0
 	_blocked_side_timer = 0.0
 	_current_grade = 0.0
@@ -144,6 +147,7 @@ func set_pooled_inactive() -> void:
 	_yield_timer = 0.0
 	_overtake_timer = 0.0
 	_sudden_stop_timer = 0.0
+	_avoid_timer = 0.0
 	_blocked_side = 0
 	_blocked_side_timer = 0.0
 	_blocked_wait_timer = 0.0
@@ -168,6 +172,7 @@ func reconfigure_for_pool(p_waypoints: Array[Vector3], p_speed_mps: float, start
 	_next_stop_cooldown = randf_range(10.0, 22.0)
 	_weave_time = 0.0
 	_flash_time = 0.0
+	_avoid_timer = 0.0
 	_blocked_side = 0
 	_blocked_side_timer = 0.0
 	_current_grade = 0.0
@@ -545,6 +550,10 @@ func _physics_process(delta: float) -> void:
 		desired_lat = sin(_weave_time * _weave_freq + _weave_phase) * _weave_amp
 
 	var safe_lat := _clamp_safe_lateral_offset(desired_lat, seg_fwd, seg_right)
+	if _avoid_timer > 0.0:
+		_avoid_timer -= delta
+		if _is_lateral_position_clear(_avoid_offset, seg_fwd, seg_right):
+			safe_lat = _avoid_offset
 	lateral_offset = lerpf(lateral_offset, safe_lat, 4.2 * delta)
 
 	var prev_flat := Vector3(prev_wp.x, global_position.y, prev_wp.z)
@@ -606,7 +615,9 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_separate_from_peers()
+	_ignore_road_surface_colliders()
 	_check_lateral_wall_collisions(seg_right)
+	_steer_around_static_obstacles(seg_fwd, seg_right)
 
 	# Wheel spin & brake light response
 	var horiz_spd := Vector2(velocity.x, velocity.z).length()
@@ -867,6 +878,15 @@ func _is_lateral_position_clear(cand_offset: float, seg_fwd: Vector3, seg_right:
 	return true
 
 
+# Potholes and speed breakers are thin static boxes meant for the player's bike. A traffic
+# body that bumps into one head-on stops against it forever, so drive over them instead.
+func _ignore_road_surface_colliders() -> void:
+	for i in range(get_slide_collision_count()):
+		var body := get_slide_collision(i).get_collider() as PhysicsBody3D
+		if body != null and (body.is_in_group("surface_pothole") or body.is_in_group("surface_speed_breaker")):
+			add_collision_exception_with(body)
+
+
 func _check_lateral_wall_collisions(seg_right: Vector3) -> void:
 	for i in range(get_slide_collision_count()):
 		var col := get_slide_collision(i)
@@ -877,6 +897,22 @@ func _check_lateral_wall_collisions(seg_right: Vector3) -> void:
 			_blocked_side = 1 if side_dot < 0.0 else -1
 			_blocked_side_timer = 0.70
 			break
+
+
+# A parked prop that pokes into the lane stops a vehicle dead. Edge sideways around it,
+# going at most as far as the road's centre line.
+func _steer_around_static_obstacles(seg_fwd: Vector3, seg_right: Vector3) -> void:
+	for i in range(get_slide_collision_count()):
+		var col := get_slide_collision(i)
+		var body := col.get_collider() as StaticBody3D
+		if body == null or not body.is_in_group("world_obstacle") or col.get_normal().dot(seg_fwd) > -0.5:
+			continue
+		var hit_side := (col.get_position() - global_position).dot(seg_right)
+		var step := -0.5 if hit_side > 0.25 else 0.5
+		var max_right := max_lateral_offset if wrong_side else minf(max_lateral_offset, lane_offset_from_center)
+		_avoid_offset = clampf(lateral_offset + step, -max_lateral_offset, max_right)
+		_avoid_timer = 2.0
+		return
 
 
 func _separate_from_peers() -> void:
