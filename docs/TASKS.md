@@ -54,6 +54,21 @@ APK is a debug build, so treat this as "very bad", not as a benchmark.
 
 ---
 
+## Owner priority: every road must look like the spawn road
+Today only the road where the bike spawns (the baked Daldali Rd hero slice, S03) looks natural. It has a
+good road surface, footpaths on the sides and objects on them, so no bare ground shows in front of shops.
+Every other road looks very bad: no footpath, bare ground before the shops, odd road surface (S01, S02,
+S04, S05, S09). This is map-wide and is as important as containment and FPS.
+
+It is done only when, on EVERY road in the map:
+1. The road surface has the same look as the spawn road (material, wear, edges). No stripes or patches.
+2. Both sides have a footpath. In galis too narrow for one, a paved strip with kerb and drain.
+3. Paving runs from the kerb right up to the shop or house front. No bare ground or sand visible anywhere.
+4. Footpaths carry objects like the spawn road, clear of the carriageway.
+Reuse the geometry, materials and props from tools/build_daldali_slice.gd in the map-wide generator instead
+of inventing a second style. This pulls the road, footpath and footpath-object work of T9 into T1.
+Accept: one rider-view screenshot from every named road, each compared side by side with the S03 spot.
+
 ## T0: measurement spots (do first)
 1. Write tools/shot_spots.gd: loads Daldali free roam with a real renderer and, at fixed spots matching
    S01-S13 plus 6 more (other junctions, galis, road ends), saves a rider-view PNG and prints draw calls and
