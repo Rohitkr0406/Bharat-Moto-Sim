@@ -9,7 +9,7 @@ Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike 
 | Step | Title | Status | Notes |
 |---|---|---|---|
 | **S0** | Setup: branch `perf`, merge `tasks-1227-t0-t4`, tests, build APK, install on phone, create this tracker + pointer in `AGENTS.md` | **DONE** | Clean merge (no conflicts). All 5 test commands PASS. Debug APK built: `build/bharat_moto_sim.apk` (61.98 MB). Installed & launched on `22101320I` (Adreno 642L, Vulkan 1.1.128 Forward Mobile). |
-| **S1** | Plan 0.1: fix blocked Exhibition Rd west entry + add `tests/test_connectivity.gd` (must fail before, pass after) | pending | |
+| **S1** | Plan 0.1: fix blocked Exhibition Rd west entry + add `tests/test_connectivity.gd` (must fail before, pass after) | **DONE (phone install pending)** | `test_connectivity.gd` FAILED before fix (10 `PatnaObstacleProp` + 8 structural blockers: `PatnaEntryCurbN/S` & `PatnaKerbBarriers_-7_1`) and PASSED after fix (74 edges x 2 halves + west entry ±5.6m + 9,158-cell corridor flood-fill, 0 leaks). All 6 tests PASS. APK rebuilt (`61.98 MB`); phone disconnected (`adb devices` empty), so S1 phone install & riding check are **NOT VERIFIED**. |
 | **S2** | Plan 0.2: on-screen BENCH results table (baseline, traffic off, glow off, shadows off, mirrors off, render scale 0.7 + physics/process ms); usable in release build behind a setting; build debug & release with same keystore; write `docs/phone_baseline.md` from owner numbers | pending | |
 | **S3** | Phase 1.1: Traffic CPU (cap ~16 near vehicles, profile GDScript, grid neighbor checks, 10 Hz decisions, plain-transform far vehicles) | pending | |
 | **S4** | Phase 1.2: 3D render scale `0.75` default (HUD native) | pending | |
@@ -35,12 +35,33 @@ Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike 
   - `tests/test_marine_drive_graph.gd`: **PASS** (EXIT 0) — 35 nodes, 38 edges, 6 U-turns, 2 Gandhi Maidan anchors.
   - `tests/test_keep_left.gd`: **PASS** (EXIT 0) — `DaldaliGali 0.30%` (6/1988), `MarineDrive 1.57%` (18/1149), `CityArterial 0.66%` (7/1058).
   - `tests/test_containment.gd`: **PASS** (EXIT 0) — `DaldaliGali 188831/0`, `TrainingYard 60109/0`, `RTOTrack 21917/0`, `CityArterial 17549/0`, `IndianHighway 50715/0`, `MarineDrive 499 shapes`.
-- **Known pre-existing standalone load failures** (`-s` fails with `Can't load the script ... as it doesn't inherit from SceneTree or MainLoop`, EXIT 1):
+- **Known helper modules run by `tests/run_tests.gd`** (not failures; cannot be invoked standalone with `-s` because they do not inherit from `SceneTree` or `MainLoop`):
   - `tests/test_drivetrain.gd`
   - `tests/test_physics_and_brakes.gd`
   - `tests/test_rto_coach_and_hud.gd`
   - `tests/test_scene_smoke.gd`
-  *(These are helper modules invoked by `tests/run_tests.gd`, where they pass.)*
 - **APK Build**: `build/bharat_moto_sim.apk` — 64,991,422 bytes (61.98 MB), signed with `build/debug.keystore`, verified OK.
 - **Phone install**: **PASS** — `adb install -r build\bharat_moto_sim.apk` (`Success`) & launched on `22101320I` (`Qualcomm - Adreno (TM) 642L`, `Vulkan 1.1.128 - Forward Mobile`), clean logcat, screenshot saved to `build\shot_s0.png`.
 - **Phone FPS / BENCH**: **NOT VERIFIED** (S2 me measure karenge).
+
+## S1 Verification Details (2026-12-28)
+
+- **Root causes fixed**:
+  1. `PatnaEntryCurbN/S` (88 m walls centered at `x=-476`) cut straight into Exhibition Rd center (`x=-432`) and blocked west entry/carriageways — **deleted**.
+  2. `FreeRoamCityDaldaliCurbN/S` in `WorldBuilder.gd` duplicated connector curbs ~4 m offset from Patna curbs — **deleted**, replaced by bridge edge kerbs + layer-3 `road_barrier` bodies derived strictly from `PatnaDrivable.WEST_ENTRY_*`.
+  3. `PatnaDrivable`'s semicircular west end-cap at `WEST_ENTRY_A (-520, 100)` got a layer-3 `PatnaKerbBarriers_-7_1` wall across the entire bridge entrance — skipped via `PatnaDrivable.is_west_entry_mouth(kseg)`.
+  4. `PatnaWallW_S` began at local `z=104.0` while the bridge south edge reaches `z=106.5` (blocking 2.5 m of the south lane) — aligned `PatnaWallW_N/S` gap to `WEST_ENTRY_A.y ± (WEST_ENTRY_HALF_W + 0.5)` (`93.0..107.0`).
+  5. Single-sourced connector constants (`WEST_ENTRY_A`, `WEST_ENTRY_B`, `WEST_ENTRY_HALF_W`, `is_in_west_entry_corridor`, `is_west_entry_mouth`) in `scripts/world/PatnaDrivable.gd`.
+  6. Named roadside clutter static bodies in `PatnaMapBuilder._place_obstacle_prop` as `PatnaObstacleProp` so connectivity probes clearly distinguish parked props from structural blockers.
+- **`tests/test_connectivity.gd` BEFORE fix**: **FAIL** (EXIT 1) — Standalone: 10 hits (`PatnaObstacleProp` edge clutter on tight galis). FreeRoamWorld: 18 hits including **8 structural blockers**: `FreeRoam Exhibition Rd (ex_mid->ex_south)[R]` by `PatnaEntryCurbS`, `FreeRoam Bridge[off=-3.2, 0.0, 3.2]` by `PatnaKerbBarriers_-7_1`, `FreeRoam WestEntry[off=-3.2]` & `ExRd_kab_mid[E]` by `PatnaEntryCurbN`, `FreeRoam WestEntry[off=3.2]` & `ExRd_mid_s[E]` by `PatnaEntryCurbS`.
+- **`tests/test_connectivity.gd` AFTER fix**: **PASS** (EXIT 0) — Standalone: all 74 edges x 2 halves clear (`roadside PatnaObstacleProp lane-probe hits=15`). FreeRoamWorld: all 74 edges x 2 halves + west entry connector (`±5.6m` full width) + corridor containment (**9,158 cells, leaks=0**) clear (`roadside PatnaObstacleProp lane-probe hits=15`). Legacy curb nodes confirmed absent.
+- **Full test suite after fix**:
+  - `tests/test_connectivity.gd`: **PASS** (EXIT 0)
+  - `tests/run_tests.gd`: **PASS** (EXIT 0)
+  - `tests/test_patna_graph.gd`: **PASS** (EXIT 0)
+  - `tests/test_marine_drive_graph.gd`: **PASS** (EXIT 0)
+  - `tests/test_keep_left.gd`: **PASS** (EXIT 0) — `DaldaliGali 0.30%`, `MarineDrive 1.57%`, `CityArterial 0.57%`.
+  - `tests/test_containment.gd`: **PASS** (EXIT 0) — 0 leaks across all worlds.
+- **APK Build**: `build/bharat_moto_sim.apk` (64,991,422 bytes / 61.98 MB, signed OK).
+- **Phone install (S1)**: **NOT VERIFIED** — wireless adb disconnected (`List of devices attached` empty).
+- **Phone riding / visual check**: **NOT VERIFIED**.

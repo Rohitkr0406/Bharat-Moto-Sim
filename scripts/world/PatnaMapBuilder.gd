@@ -92,7 +92,7 @@ static func build(
 
 	# 2. Road tiles, kerbs, footpaths/drains, golambars, markings & layer-3 kerb barriers
 	_build_roads_and_junctions(root, origin, mats, edge_segments, drivable)
-	_build_kerb_barriers(root, drivable)
+	_build_kerb_barriers(root, drivable, is_free_roam)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
 
@@ -617,7 +617,7 @@ static func _build_roads_and_junctions(parent: Node3D, origin: Vector3, mats: Di
 		_add_multimesh(parent, "PatnaMedianStripesMM", st_m, stripe_xforms, false)
 
 
-static func _build_kerb_barriers(parent: Node3D, drivable: PatnaDrivable) -> void:
+static func _build_kerb_barriers(parent: Node3D, drivable: PatnaDrivable, is_free_roam: bool = false) -> void:
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.02
 	pm.bounce = 0.0
@@ -626,6 +626,9 @@ static func _build_kerb_barriers(parent: Node3D, drivable: PatnaDrivable) -> voi
 	var thick := 0.36
 	var overlap := 0.18
 	for kseg: Dictionary in drivable.kerb_segments:
+		# Leave the FreeRoam west entry mouth open where PatnaDrivable joins the CityArterial bridge
+		if is_free_roam and PatnaDrivable.is_west_entry_mouth(kseg):
+			continue
 		var a: Vector2 = kseg["a"]
 		var b: Vector2 = kseg["b"]
 		var n_out: Vector2 = kseg["normal_out"]
@@ -1027,7 +1030,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 		var k_mid: Vector2 = kseg["mid"]
 		if _is_on_roundabout_island(k_mid, drivable):
 			continue
-		if is_free_roam and k_mid.x < -428.0 and absf(k_mid.y - 96.0) < 13.0:
+		if is_free_roam and PatnaDrivable.is_in_west_entry_corridor(k_mid):
 			continue
 
 		var near_s := _nearest_road_edge(k_mid, segs)
@@ -1072,7 +1075,7 @@ static func _build_urban_canyon(parent: Node3D, mats: Dictionary, segs: Array[Di
 				var step_w := minf(cw, rem) if (kind == "filler" and rem < 2.15) else cw
 				var bp2 := a + t_dir * (cursor + step_w * 0.5) + n_out * pad
 				var cc2 := bp2 + n_out * (cd * 0.5)
-				if is_free_roam and bp2.x < -428.0 and absf(bp2.y - 96.0) < 13.0:
+				if is_free_roam and PatnaDrivable.is_in_west_entry_corridor(bp2):
 					continue
 				if _is_near_slice_frontage(bp2, segs):
 					continue
@@ -1426,14 +1429,13 @@ static func _build_perimeter_walls(parent: Node3D, mats: Dictionary, is_free_roa
 	if not is_free_roam:
 		_make_wall(parent, "PatnaWallW", Vector3(min_x + 1.0, 1.0, cz), Vector3(2.0, 2.0, d), mats["park_wall"])
 	else:
-		# Leave west opening around local Z=+100 (world Z=-240) for CityArterial connector!
-		var north_h := maxf(89.0 - min_z, 2.0)
-		var south_h := maxf(max_z - 104.0, 2.0)
+		# Leave full west opening around PatnaDrivable.WEST_ENTRY_A (with 0.5m clearance) for CityArterial bridge!
+		var gap_min_z := PatnaDrivable.WEST_ENTRY_A.y - PatnaDrivable.WEST_ENTRY_HALF_W - 0.5
+		var gap_max_z := PatnaDrivable.WEST_ENTRY_A.y + PatnaDrivable.WEST_ENTRY_HALF_W + 0.5
+		var north_h := maxf(gap_min_z - min_z, 2.0)
+		var south_h := maxf(max_z - gap_max_z, 2.0)
 		_make_wall(parent, "PatnaWallW_N", Vector3(min_x + 1.0, 1.0, min_z + north_h * 0.5), Vector3(2.0, 2.0, north_h), mats["park_wall"])
-		_make_wall(parent, "PatnaWallW_S", Vector3(min_x + 1.0, 1.0, 104.0 + south_h * 0.5), Vector3(2.0, 2.0, south_h), mats["park_wall"])
-		# Also prevent buildings blocking west entry connector corridor
-		_make_wall(parent, "PatnaEntryCurbN", Vector3(-476.0, 0.35, 89.0), Vector3(88.0, 0.7, 0.5), mats["park_wall"])
-		_make_wall(parent, "PatnaEntryCurbS", Vector3(-476.0, 0.35, 103.5), Vector3(88.0, 0.7, 0.5), mats["park_wall"])
+		_make_wall(parent, "PatnaWallW_S", Vector3(min_x + 1.0, 1.0, gap_max_z + south_h * 0.5), Vector3(2.0, 2.0, south_h), mats["park_wall"])
 
 
 static func _make_wall(parent: Node3D, wname: String, pos: Vector3, sz: Vector3, mat: StandardMaterial3D) -> void:
@@ -1815,6 +1817,7 @@ static func _place_obstacle_prop(parent: Node3D, load_model_cb: Callable, rel_pa
 				gi.layers = 2
 		holder.add_child(inst)
 	var sb := StaticBody3D.new()
+	sb.name = "PatnaObstacleProp"
 	sb.collision_layer = 1
 	sb.add_to_group("world_obstacle")
 	var col := CollisionShape3D.new()

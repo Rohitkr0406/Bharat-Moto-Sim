@@ -221,14 +221,45 @@ func _connect_free_roam_zones(root: Node3D) -> void:
 	stripe_mat.albedo_color = Color(0.95, 0.85, 0.18)
 	stripe_mat.roughness = 0.7
 
-	# 3. Seamless non-overlapping asphalt connector between CityArterial east edge (X=+5.8) & Patna west gate (X=+120.0) at Z=-240
+	# 3. Seamless non-overlapping asphalt bridge between CityArterial east edge (X=+5.8) & PatnaDrivable.WEST_ENTRY_A
+	var bridge_end_x: float = FREE_ROAM_DALDALI_ORIGIN.x + PatnaDrivable.WEST_ENTRY_A.x
+	var bridge_start_x: float = 5.8
+	var bridge_len: float = bridge_end_x - bridge_start_x
+	var bridge_cx: float = (bridge_start_x + bridge_end_x) * 0.5
+	var bridge_cz: float = FREE_ROAM_DALDALI_ORIGIN.z + PatnaDrivable.WEST_ENTRY_A.y
+	var bridge_w: float = PatnaDrivable.WEST_ENTRY_HALF_W * 2.0
 	var gali_bridge_mat: StandardMaterial3D = road_mat.duplicate() as StandardMaterial3D
 	gali_bridge_mat.uv1_scale = Vector3(12.0, 2.0, 1.0)
-	_make_connector_slab(root, "FreeRoamCityToDaldaliBridge", Vector3(114.2, 0.5, 13.0), Vector3(62.9, -0.25, -240.0), gali_bridge_mat)
-	_make_connector_slab(root, "FreeRoamCityDaldaliCurbN", Vector3(114.2, 0.7, 0.5), Vector3(62.9, 0.35, -233.25), curb_mat, "world_obstacle")
-	_make_connector_slab(root, "FreeRoamCityDaldaliCurbS", Vector3(114.2, 0.7, 0.5), Vector3(62.9, 0.35, -246.75), curb_mat, "world_obstacle")
+	_make_connector_slab(root, "FreeRoamCityToDaldaliBridge", Vector3(bridge_len, 0.5, bridge_w), Vector3(bridge_cx, -0.25, bridge_cz), gali_bridge_mat)
+	# Bridge edge kerbs & layer-3 slide barriers derived strictly from PatnaDrivable.WEST_ENTRY_* (legacy FreeRoamCityDaldaliCurbN/S deleted)
+	var b_pm := PhysicsMaterial.new()
+	b_pm.friction = 0.02
+	b_pm.bounce = 0.0
+	for bside: Array in [["N", -1.0], ["S", 1.0]]:
+		var sz_off: float = float(bside[1]) * (PatnaDrivable.WEST_ENTRY_HALF_W + 0.18)
+		var kerb_mi := MeshInstance3D.new()
+		kerb_mi.name = "FreeRoamWestBridgeKerb%s" % str(bside[0])
+		var kbm := BoxMesh.new()
+		kbm.size = Vector3(bridge_len, 0.25, 0.36)
+		kbm.material = curb_mat
+		kerb_mi.mesh = kbm
+		kerb_mi.position = Vector3(bridge_cx, 0.125, bridge_cz + sz_off)
+		root.add_child(kerb_mi)
+		var b_sb := StaticBody3D.new()
+		b_sb.name = "FreeRoamWestBridgeBarrier%s" % str(bside[0])
+		b_sb.position = Vector3(bridge_cx, 0.75, bridge_cz + sz_off)
+		b_sb.collision_layer = 4
+		b_sb.collision_mask = 0
+		b_sb.physics_material_override = b_pm
+		b_sb.add_to_group("road_barrier")
+		var b_col := CollisionShape3D.new()
+		var b_bx := BoxShape3D.new()
+		b_bx.size = Vector3(bridge_len, 1.5, 0.36)
+		b_col.shape = b_bx
+		b_sb.add_child(b_col)
+		root.add_child(b_sb)
 	for bi: int in range(9):
-		_make_connector_strip(root, Vector3(4.0, 0.02, 0.16), Vector3(16.0 + float(bi) * 11.5, 0.032, -240.0), stripe_mat)
+		_make_connector_strip(root, Vector3(4.0, 0.02, 0.16), Vector3(16.0 + float(bi) * 11.5, 0.032, bridge_cz), stripe_mat)
 
 	# 4. Seamless connector road bridging CityArterial end (Z=-380) <-> Atal Path South / Shivpuri Loop (Z=-720) with zero overlap
 	var hw_bridge_mat: StandardMaterial3D = road_mat.duplicate() as StandardMaterial3D

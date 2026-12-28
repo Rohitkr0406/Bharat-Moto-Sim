@@ -17,6 +17,29 @@ const FOOTPATH_OUTER_W := 1.65
 const GALI_DRAIN_W := 0.72
 const MAX_SPLIT_DEPTH := 7
 
+# Single source of truth for the FreeRoam CityArterial <-> DaldaliGali (Exhibition Rd) west connector.
+# In Patna local coordinates; joins FreeRoamCityToDaldaliBridge east end (world X=120, Z=-240) to ex_mid.
+const WEST_ENTRY_A := Vector2(-520.0, 100.0)
+const WEST_ENTRY_B := Vector2(-432.0, 92.0)
+const WEST_ENTRY_HALF_W := 6.5
+const WEST_ENTRY_CORRIDOR_X := -428.0
+const WEST_ENTRY_CORRIDOR_Z := 96.0
+const WEST_ENTRY_CORRIDOR_HALF_Z := 13.0
+
+
+static func is_in_west_entry_corridor(p: Vector2) -> bool:
+	return p.x < WEST_ENTRY_CORRIDOR_X and absf(p.y - WEST_ENTRY_CORRIDOR_Z) < WEST_ENTRY_CORRIDOR_HALF_Z
+
+
+static func is_west_entry_mouth(kseg: Dictionary) -> bool:
+	var mid: Vector2 = kseg["mid"]
+	var n_out: Vector2 = kseg["normal_out"]
+	return (
+		mid.x <= WEST_ENTRY_A.x + 0.5
+		and absf(mid.y - WEST_ENTRY_A.y) <= WEST_ENTRY_HALF_W + 0.6
+		and n_out.x < -0.3
+	)
+
 var outer_rings: Array[PackedVector2Array] = []
 var hole_rings: Array[PackedVector2Array] = []
 var kerb_segments: Array[Dictionary] = []
@@ -50,11 +73,9 @@ static func build_from_graph(segs: Array[Dictionary], include_west_entry: bool =
 			wide_fp_pieces.append(_make_capsule(a, b, hw + FOOTPATH_OUTER_W, 10))
 
 	if include_west_entry:
-		var wa := Vector2(-520.0, 100.0)
-		var wb := Vector2(-432.0, 92.0)
-		pieces.append(_make_capsule(wa, wb, 6.5, 10))
-		fp_pieces.append(_make_capsule(wa, wb, 6.5 + FOOTPATH_OUTER_W, 10))
-		wide_fp_pieces.append(_make_capsule(wa, wb, 6.5 + FOOTPATH_OUTER_W, 10))
+		pieces.append(_make_capsule(WEST_ENTRY_A, WEST_ENTRY_B, WEST_ENTRY_HALF_W, 10))
+		fp_pieces.append(_make_capsule(WEST_ENTRY_A, WEST_ENTRY_B, WEST_ENTRY_HALF_W + FOOTPATH_OUTER_W, 10))
+		wide_fp_pieces.append(_make_capsule(WEST_ENTRY_A, WEST_ENTRY_B, WEST_ENTRY_HALF_W + FOOTPATH_OUTER_W, 10))
 
 	# Node turnaround pads & roundabout outer discs
 	for nid: String in PatnaRoadGraph.NODES.keys():
