@@ -15,6 +15,7 @@ extends Node
 var use_first_person: bool = true
 var shoulder_check_dir: int = 0 # -1 left, 0 forward, +1 right
 var mirrors_enabled: bool = true
+var mirror_update_stride: int = 6 # S5 default Medium (2=High, 6=Medium, 10=Low); always even >=2
 
 var _front_fork: Node3D
 var _handlebar: Node3D
@@ -370,7 +371,11 @@ func _update_cameras(delta: float) -> void:
 
 
 func _update_mirrors() -> void:
-	_mirror_frame_toggle = (_mirror_frame_toggle + 1) % 2
+	var stride := maxi(mirror_update_stride, 2)
+	if (stride % 2) != 0:
+		stride += 1
+	_mirror_frame_toggle = (_mirror_frame_toggle + 1) % stride
+	var right_slot := stride >> 1
 	var active_mirrors: bool = mirrors_enabled and use_first_person
 
 	if _left_mirror_vp != null and _left_mirror_cam != null:
@@ -381,7 +386,7 @@ func _update_mirrors() -> void:
 			_left_mirror_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 	if _right_mirror_vp != null and _right_mirror_cam != null:
-		if active_mirrors and _mirror_frame_toggle == 1:
+		if active_mirrors and _mirror_frame_toggle == right_slot:
 			_sync_mirror_cam(_right_mirror_cam)
 			_right_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 		else:

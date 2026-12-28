@@ -186,6 +186,7 @@ var _fps_overlay_enabled: bool = false
 var _city_ambience_enabled: bool = true
 var _render_scale_3d: float = 0.75
 var _scale_opt: OptionButton
+var _quality_opt: OptionButton
 var _active_lesson_idx: int = 0
 var _session_active: bool = false
 var _stored_spawn: Transform3D = Transform3D.IDENTITY
@@ -1518,6 +1519,25 @@ func _build_settings_panel() -> void:
 	)
 	tv.add_child(amb_chk)
 
+	var qual_row := HBoxContainer.new()
+	qual_row.add_theme_constant_override("separation", 8)
+	var qual_lbl := Label.new()
+	qual_lbl.text = "Graphics Quality (Live):"
+	_apply_font(qual_lbl, _font_medium, 14, COL_WHITE)
+	qual_row.add_child(qual_lbl)
+	_quality_opt = OptionButton.new()
+	_quality_opt.add_item("Low (No Shadows)", 0)
+	_quality_opt.add_item("Medium (Default)", 1)
+	_quality_opt.add_item("High (Full Look)", 2)
+	_quality_opt.select(0 if WorldBuilder.quality_preset == "low" else (2 if WorldBuilder.quality_preset == "high" else 1))
+	_apply_font(_quality_opt, _font_semibold, 14, COL_WHITE)
+	_quality_opt.item_selected.connect(func(idx: int):
+		var preset := "low" if idx == 0 else ("high" if idx == 2 else "medium")
+		_apply_quality_preset(preset)
+	)
+	qual_row.add_child(_quality_opt)
+	tv.add_child(qual_row)
+
 	var gfx_row := HBoxContainer.new()
 	gfx_row.add_theme_constant_override("separation", 8)
 	var gfx_lbl := Label.new()
@@ -1632,6 +1652,8 @@ func _refresh_settings_ui() -> void:
 		_fps_chk.set_pressed_no_signal(_fps_overlay_enabled)
 	if _scale_opt != null:
 		_scale_opt.select(0 if _render_scale_3d < 0.99 else 1)
+	if _quality_opt != null:
+		_quality_opt.select(0 if WorldBuilder.quality_preset == "low" else (2 if WorldBuilder.quality_preset == "high" else 1))
 	var in_menu := (_menu_layer != null and _menu_layer.visible) or not _session_active
 	if _settings_menu_btn != null:
 		_settings_menu_btn.visible = not in_menu
@@ -1639,6 +1661,14 @@ func _refresh_settings_ui() -> void:
 		_settings_close_btn.text = "Close" if in_menu else "Resume"
 	if _edit_hud_btn != null:
 		_edit_hud_btn.disabled = false
+
+
+func _apply_quality_preset(preset: String) -> void:
+	WorldBuilder.quality_preset = preset
+	if _world_container != null:
+		WorldBuilder.apply_quality_preset(_world_container, preset)
+	if _cockpit != null:
+		_cockpit.mirror_update_stride = WorldBuilder.get_mirror_update_stride(preset)
 
 
 func _apply_render_scale(scale_val: float) -> void:
@@ -2209,6 +2239,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_cockpit.bike_body = _bike
 	_cockpit.bike_model_root = model_inst
 	_cockpit.mirrors_enabled = _mirrors_enabled
+	_cockpit.mirror_update_stride = WorldBuilder.get_mirror_update_stride(WorldBuilder.quality_preset)
 	_bike.add_child(_cockpit)
 
 	_audio = BikeAudioController.new()

@@ -16,8 +16,50 @@ const FREE_ROAM_DALDALI_ORIGIN: Vector3 = Vector3(640.0, 0.0, -340.0)
 const FREE_ROAM_MARINE_DRIVE_ORIGIN: Vector3 = Vector3(-196.0, 0.0, -1950.0)
 const FREE_ROAM_HIGHWAY_ORIGIN: Vector3 = FREE_ROAM_MARINE_DRIVE_ORIGIN
 
-static var graphics_quality: String = "high" # "low" | "medium" | "high"
+static var graphics_quality: String = "high" # density scale: "low" | "medium" | "high" (kept "high" so traffic/people count is unchanged)
+static var quality_preset: String = "medium" # rendering preset (S5): "low" | "medium" | "high"
 static var time_of_day: String = "golden_hour" # "morning" | "golden_hour" | "dusk"
+
+
+static func get_mirror_update_stride(preset: String = "") -> int:
+	var p := preset if not preset.is_empty() else quality_preset
+	match p:
+		"high": return 2   # alternating every frame (original High look)
+		"low": return 10   # mirrors ON, low rate (1/5th cost)
+		_: return 6        # medium default: mirrors ON, lower rate (1/3rd cost)
+
+
+static func apply_quality_to_env_and_sun(env: Environment, sun: DirectionalLight3D, preset: String = "") -> void:
+	var p := preset if not preset.is_empty() else quality_preset
+	if env != null:
+		env.glow_enabled = (p == "high")
+	if sun != null:
+		match p:
+			"high":
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun.directional_shadow_max_distance = 92.0
+			"low":
+				sun.shadow_enabled = false
+			_: # "medium" default: one shadow split, short shadow distance
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+				sun.directional_shadow_max_distance = 38.0
+
+
+static func apply_quality_preset(target_root: Node, preset: String = "") -> void:
+	var p := preset if not preset.is_empty() else quality_preset
+	quality_preset = p
+	if target_root == null:
+		return
+	for n: Node in target_root.find_children("*", "WorldEnvironment", true, false):
+		var we := n as WorldEnvironment
+		if we != null and we.environment != null:
+			apply_quality_to_env_and_sun(we.environment, null, p)
+	for n: Node in target_root.find_children("*", "DirectionalLight3D", true, false):
+		var dl := n as DirectionalLight3D
+		if dl != null:
+			apply_quality_to_env_and_sun(null, dl, p)
 
 var _model_cache: Dictionary = {}
 var _texture_cache: Dictionary = {}
@@ -304,14 +346,14 @@ func _make_connector_strip(parent: Node3D, size: Vector3, pos: Vector3, mat: Sta
 
 
 func _add_environment(parent: Node3D, world_name: String) -> void:
-	apply_shared_environment(parent, world_name, time_of_day, graphics_quality)
+	apply_shared_environment(parent, world_name, time_of_day, quality_preset)
 
 
 static func apply_shared_environment(parent: Node3D, world_name: String, mood_override: String = "", quality_override: String = "") -> void:
 	var mood: String = mood_override if not mood_override.is_empty() else time_of_day
 	if mood == "daylight":
 		mood = "morning"
-	var qual: String = quality_override if not quality_override.is_empty() else graphics_quality
+	var qual: String = quality_override if not quality_override.is_empty() else quality_preset
 	var env_node: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
 	var sky: Sky = Sky.new()
@@ -378,7 +420,6 @@ static func apply_shared_environment(parent: Node3D, world_name: String, mood_ov
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 4.0
-	env.glow_enabled = (qual != "low")
 	env.glow_bloom = 0.035 if mood == "dusk" else 0.020
 	env.glow_hdr_threshold = 1.18 if mood == "dusk" else 1.45
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
@@ -405,15 +446,9 @@ static func apply_shared_environment(parent: Node3D, world_name: String, mood_ov
 		sun.rotation_degrees = Vector3(-34.0, -38.0, 0.0)
 		sun.light_color = Color(1.0, 0.91, 0.76)
 		sun.light_energy = 1.46
-	sun.shadow_enabled = true
 	sun.shadow_bias = 0.055
 	sun.shadow_normal_bias = 2.2
-	if qual == "high":
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 92.0
-	else:
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 68.0
+	apply_quality_to_env_and_sun(env, sun, qual)
 	parent.add_child(sun)
 
 
