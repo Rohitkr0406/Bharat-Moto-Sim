@@ -15,6 +15,7 @@ Measured on the VM (no GPU; counts and relative CPU cost only, not phone speed):
 | Game simulation, no rendering | 5.9 ms per physics tick |
 | Same with TrafficAgent nodes disabled | 1.5 ms |
 | Vehicles | 98 pooled, 38 awake at spawn |
+| Vehicle update cost, split | 4.6 ms per tick: 0.35 ms move calls, 4.2 ms inside the GDScript |
 | Physics | about 5,600 collision shapes, 1,000 bodies |
 | Scene | about 6,500 MeshInstance3D and 4,400 MultiMeshInstance3D nodes (all free-roam districts) |
 | Rider view draw calls, average / max | 399 / 645 |
@@ -52,8 +53,9 @@ Deliverable: docs/phone_baseline.md. Use it to decide the order inside Phase 1.
 
 1. Traffic (CPU).
    - At most about 16 vehicles simulated near the player; the rest do not exist or only update position.
-   - Vehicles follow their lane path as plain transforms. No move_and_slide. A simple kinematic body only for
-     the few within 25 m, so the bike still collides with them.
+   - Profile the GDScript in TrafficAgent first: that, not move_and_slide, is where the time goes.
+   - Far vehicles follow their lane path as plain transforms; a kinematic body only for the few within 25 m,
+     so the bike still collides with them.
    - Neighbour checks through a grid, not every vehicle against every other. Decisions at 10 Hz, spread over
      ticks; visuals interpolated.
    - Keep 60 ticks/s and do not touch bike handling.
@@ -78,7 +80,8 @@ Replace: building the world from thousands of nodes at runtime.
 4. Per chunk: occluders and collision (kerb line plus a few boxes). Only nearby chunks have collision.
 5. Load chunks on a background thread around the player; free far ones.
 6. Delete the runtime generator once the baked map matches it.
-7. If a script is still hot after this, move that loop to C++ (GDExtension).
+7. If traffic is still hot after Phase 1, port its decision loop to a GDExtension. C++ is the safer route on
+   Android; Rust (godot-rust) is possible, but test an Android build of a tiny module first.
 Do one 200 m test street first, measure it on the phone, then convert the whole map.
 Gate 2: stable 30 FPS after 10 minutes, no hitch over 50 ms, load under 5 s.
 
