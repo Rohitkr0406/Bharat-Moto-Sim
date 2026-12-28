@@ -184,6 +184,8 @@ var _mirrors_enabled: bool = true
 var _coach_enabled: bool = true
 var _fps_overlay_enabled: bool = false
 var _city_ambience_enabled: bool = true
+var _render_scale_3d: float = 0.75
+var _scale_opt: OptionButton
 var _active_lesson_idx: int = 0
 var _session_active: bool = false
 var _stored_spawn: Transform3D = Transform3D.IDENTITY
@@ -209,6 +211,7 @@ func _ready() -> void:
 
 	_load_fonts()
 	load_progress()
+	_apply_render_scale(_render_scale_3d)
 
 	_showroom = GarageShowroom.new()
 	_showroom.name = "GarageShowroom"
@@ -1533,6 +1536,23 @@ func _build_settings_panel() -> void:
 	gfx_row.add_child(gfx_opt)
 	tv.add_child(gfx_row)
 
+	var scale_row := HBoxContainer.new()
+	scale_row.add_theme_constant_override("separation", 8)
+	var scale_lbl := Label.new()
+	scale_lbl.text = "3D Render Scale (HUD Native):"
+	_apply_font(scale_lbl, _font_medium, 14, COL_WHITE)
+	scale_row.add_child(scale_lbl)
+	_scale_opt = OptionButton.new()
+	_scale_opt.add_item("0.75 (Default)", 0)
+	_scale_opt.add_item("1.0 (Native)", 1)
+	_scale_opt.select(0 if _render_scale_3d < 0.99 else 1)
+	_apply_font(_scale_opt, _font_semibold, 14, COL_WHITE)
+	_scale_opt.item_selected.connect(func(idx: int):
+		_apply_render_scale(0.75 if idx == 0 else 1.0)
+	)
+	scale_row.add_child(_scale_opt)
+	tv.add_child(scale_row)
+
 	var tod_row := HBoxContainer.new()
 	tod_row.add_theme_constant_override("separation", 8)
 	var tod_lbl := Label.new()
@@ -1610,6 +1630,8 @@ func _refresh_settings_ui() -> void:
 		_coach_chk.set_pressed_no_signal(_coach_enabled)
 	if _fps_chk != null:
 		_fps_chk.set_pressed_no_signal(_fps_overlay_enabled)
+	if _scale_opt != null:
+		_scale_opt.select(0 if _render_scale_3d < 0.99 else 1)
 	var in_menu := (_menu_layer != null and _menu_layer.visible) or not _session_active
 	if _settings_menu_btn != null:
 		_settings_menu_btn.visible = not in_menu
@@ -1617,6 +1639,13 @@ func _refresh_settings_ui() -> void:
 		_settings_close_btn.text = "Close" if in_menu else "Resume"
 	if _edit_hud_btn != null:
 		_edit_hud_btn.disabled = false
+
+
+func _apply_render_scale(scale_val: float) -> void:
+	_render_scale_3d = clampf(scale_val, 0.5, 1.0)
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = _render_scale_3d
 
 
 func _open_settings() -> void:
