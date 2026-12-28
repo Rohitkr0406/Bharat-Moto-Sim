@@ -62,6 +62,30 @@ Key takeaways:
 - O(N²) confirmed: going from **41 → 55 awake vehicles (1.34×)** made `awareness` jump **4.2 → 9.0 ms/t (2.14×)**.
 - **Fix budget to reach `avg_phys_ms ≤ 8.0 ms`**: non-AI floor is ~4.4 ms/t, so `TrafficAgent` total must drop from **15.4 / 25.3 ms/t** to **≤ 3.5 ms/t**.
 
+## S3 Change 1 — Cached Peer List + 24 m Pooled Spatial Hash Grid (`e7f66ec`, Debug APK)
+
+Pure speed change verified by `tests/test_traffic_grid.gd` (`61 agents`, `793 checks`, `0 mismatches`, `superset_ok=true`).
+
+### `PERF BENCH` (`baseline` phase, Before `c710808` → After `e7f66ec`)
+
+| Spot | `avg_fps` before → after | `avg_phys_ms` before → after | `worst_ms` before → after | `avg_dc` / `avg_tris` (after) |
+|---|---:|---:|---:|---:|
+| **Spawn** | 9.4 → **23.9** (**+14.5 / 2.54×**) | 26.88 → **8.10** (**−18.78 ms / 3.32×**) | 129.9 → **77.7** | 746 / 950,100 |
+| **Exhibition Rd jn** | 6.8 → **18.8** (**+12.0 / 2.76×**) | 35.58 → **14.52** (**−21.06 ms / 2.45×**) | 176.0 → **90.2** | 814 / 270,311 |
+
+All 5 phases (after):
+- **Spawn**: `baseline=23.9`, `traffic_hazards_off=23.9` (`phys=2.33 ms`, `proc=39.81 ms`), `mirrors_off=23.9` (`tris=658k`), `shadows_off=23.9`, `render_scale_0.7=24.0` — note GPU/vsync floor at **23.9 FPS** in this spawn angle (950k tris, 746 dc).
+- **Exhibition Rd**: `baseline=18.8` (`phys=14.52 ms`), `traffic_hazards_off=41.4` (`phys=3.04 ms`), `mirrors_off=15.8` (`phys=14.89 ms`), `shadows_off=18.5` (`phys=15.36 ms`), `render_scale_0.7=19.3` (`phys=14.55 ms`).
+
+### `PERF SPLIT` (Before `3bcceee` → After `e7f66ec`)
+
+| Spot | Awake veh | `TrafficAgent` total | ↳ `aw` | ↳ `lat` | ↳ `sep` | ↳ `mv` |
+|---|---:|---:|---:|---:|---:|---:|
+| **Spawn** | 41 → **40** | 15.4 → **5.2 ms/t** (−66%) | 4.2 → **1.26** | 5.4 → **0.62** | 3.2 → **0.50** | 1.0 → 1.60 |
+| **Exhibition Rd jn** | 55 → **56** | 25.3 → **10.7 ms/t** (−58%) | 9.0 → **3.95** | 7.6 → **1.51** | 4.7 → **0.98** | 2.2 → 2.53 |
+
+Target check (`avg_phys_ms ≤ 8.0 ms`): Spawn is **8.10 ms** (almost there), Exhibition Rd is **14.52 ms** (still needs **S3 Change 2: 10 Hz staggered decisions** + **S3 Change 3: plain transforms for far vehicles**).
+
 ## Raw `PERF BENCH` Logcat Lines
 
 ```text
