@@ -68,6 +68,13 @@ var _start_rot: Vector3 = Vector3.ZERO
 var _start_wp_idx: int = 0
 var _start_prev_wp_idx: int = 0
 
+# Reusable per-agent query buffers (zero heap allocations per tick; separate buffers keep nested queries safe)
+var _peer_buf_aware: Array[TrafficAgent] = []
+var _peer_buf_helper: Array[TrafficAgent] = []
+
+const MAX_OTHER_HALF_LEN: float = 4.4 # indian_bus (8.8m * 0.5)
+const MAX_OTHER_HALF_WID: float = 1.2 # indian_bus (2.4m * 0.5)
+
 
 func _ready() -> void:
 	add_to_group("traffic_vehicle")
@@ -753,6 +760,16 @@ func _get_peer_agents() -> Array:
 	return []
 
 
+func _fill_nearby_peers(radius: float, out: Array[TrafficAgent]) -> void:
+	if _director != null and _director.has_method("fill_peers_in_radius"):
+		_director.fill_peers_in_radius(global_position, radius, out)
+		return
+	out.clear()
+	for node in _get_peer_agents():
+		if is_instance_valid(node) and node is TrafficAgent:
+			out.append(node as TrafficAgent)
+
+
 func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictionary:
 	var leader_cap := cruise_speed_mps
 	var has_tailgater := false
@@ -760,12 +777,13 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 	var closest_leader_gap := 999.0
 	var closest_leader_speed := cruise_speed_mps
 
-	var peers := _get_peer_agents()
-	for node in peers:
-		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+	# Old loop rejects rel.length_squared() > 2025.0 (exact 45.0m radius)
+	_fill_nearby_peers(45.5, _peer_buf_aware)
+	var my_pos := global_position
+	for other: TrafficAgent in _peer_buf_aware:
+		if other == self or not is_instance_valid(other):
 			continue
-		var other := node as TrafficAgent
-		var rel := Vector3(other.global_position.x - global_position.x, 0.0, other.global_position.z - global_position.z)
+		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
 		if rel.length_squared() > 2025.0:
 			continue
 
@@ -857,11 +875,16 @@ func _is_overtake_corridor_clear(candidate_off: float, seg_fwd: Vector3, seg_rig
 		if b_long > -(_half_length + 4.0) and b_long < forward_range and absf(b_lat) < (_half_width + 0.95):
 			return false
 
-	for node in _get_peer_agents():
-		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+	# Query radius covers longest overtake look-ahead (comb_l + forward_range + 14m oncoming) plus lateral shift
+	var max_long := _half_length + MAX_OTHER_HALF_LEN + maxf(forward_range + 14.0, 3.0)
+	var max_lat := _half_width + MAX_OTHER_HALF_WID + 0.45 + absf(shift)
+	var query_r := sqrt(max_long * max_long + max_lat * max_lat) + 0.5
+	_fill_nearby_peers(query_r, _peer_buf_helper)
+	var my_pos := global_position
+	for other: TrafficAgent in _peer_buf_helper:
+		if other == self or not is_instance_valid(other):
 			continue
-		var other := node as TrafficAgent
-		var rel := Vector3(other.global_position.x - global_position.x, 0.0, other.global_position.z - global_position.z)
+		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
 		var long_d := rel.dot(seg_fwd)
 		var lat_d := rel.dot(seg_right) - shift
 		var comb_w := _half_width + other.get_half_width() + 0.45
@@ -896,11 +919,15 @@ func _is_lateral_position_clear(cand_offset: float, seg_fwd: Vector3, seg_right:
 		if absf(b_long) < (_half_length + 2.2) and absf(b_lat) < (_half_width + 0.65):
 			return false
 
-	for node in _get_peer_agents():
-		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
+	var max_long := _half_length + MAX_OTHER_HALF_LEN + 1.8
+	var max_lat := _half_width + MAX_OTHER_HALF_WID + 0.35 + absf(shift)
+	var query_r := sqrt(max_long * max_long + max_lat * max_lat) + 0.5
+	_fill_nearby_peers(query_r, _peer_buf_helper)
+	var my_pos := global_position
+	for other: TrafficAgent in _peer_buf_helper:
+		if other == self or not is_instance_valid(other):
 			continue
-		var other := node as TrafficAgent
-		var rel := Vector3(other.global_position.x - global_position.x, 0.0, other.global_position.z - global_position.z)
+		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
 		var long_d := rel.dot(seg_fwd)
 		var lat_d := rel.dot(seg_right) - shift
 		var comb_w := _half_width + other.get_half_width() + 0.35
@@ -947,16 +974,15 @@ func _steer_around_static_obstacles(seg_fwd: Vector3, seg_right: Vector3) -> voi
 		return
 
 
-func _separate_from_peers() -> void:
+func _compute_separation_push() -> Vector3:
 	const MIN_CENTER_DIST: float = 1.65
 	const MIN_SQ: float = MIN_CENTER_DIST * MIN_CENTER_DIST
 	var my_pos := global_position
 	var total_push := Vector3.ZERO
-	for node in _get_peer_agents():
-		if node == self or not is_instance_valid(node) or not (node is TrafficAgent):
-			continue
-		var other := node as TrafficAgent
-		if other.is_sleeping:
+	# Extra margin covers vehicles that moved slightly since grid build earlier in this physics tick
+	_fill_nearby_peers(4.5, _peer_buf_helper)
+	for other: TrafficAgent in _peer_buf_helper:
+		if other == self or not is_instance_valid(other) or other.is_sleeping:
 			continue
 		var diff := Vector3(my_pos.x - other.global_position.x, 0.0, my_pos.z - other.global_position.z)
 		var dsq := diff.length_squared()
@@ -964,6 +990,11 @@ func _separate_from_peers() -> void:
 			var d := sqrt(dsq)
 			var push_dir := diff / d if d > 0.001 else Vector3(1.0, 0.0, 0.0)
 			total_push += push_dir * ((MIN_CENTER_DIST - d) * 0.75)
+	return total_push
+
+
+func _separate_from_peers() -> void:
+	var total_push := _compute_separation_push()
 	if total_push.length_squared() > 0.0001:
 		var prev_p := global_position
 		move_and_collide(total_push)
