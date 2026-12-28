@@ -8,7 +8,7 @@ Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike 
 
 | Step | Title | Status | Notes |
 |---|---|---|---|
-| **S0** | Setup: branch `perf`, merge `tasks-1227-t0-t4`, tests, build APK, install on phone, create this tracker + pointer in `AGENTS.md` | **DONE (phone install pending)** | Clean merge (no conflicts). All 5 test commands PASS. Debug APK built: `build/bharat_moto_sim.apk` (61.98 MB). `adb devices` was empty, so phone install is **NOT VERIFIED**. |
+| **S0** | Setup: branch `perf`, merge `tasks-1227-t0-t4`, tests, build APK, install on phone, create this tracker + pointer in `AGENTS.md` | **DONE** | Clean merge (no conflicts). All 5 test commands PASS. Debug APK built: `build/bharat_moto_sim.apk` (61.98 MB). Installed & launched on `22101320I` (Adreno 642L, Vulkan 1.1.128 Forward Mobile). |
 | **S1** | Plan 0.1: fix blocked Exhibition Rd west entry + add `tests/test_connectivity.gd` (must fail before, pass after) | pending | |
 | **S2** | Plan 0.2: on-screen BENCH results table (baseline, traffic off, glow off, shadows off, mirrors off, render scale 0.7 + physics/process ms); usable in release build behind a setting; build debug & release with same keystore; write `docs/phone_baseline.md` from owner numbers | pending | |
 | **S3** | Phase 1.1: Traffic CPU (cap ~16 near vehicles, profile GDScript, grid neighbor checks, 10 Hz decisions, plain-transform far vehicles) | pending | |
@@ -42,5 +42,5 @@ Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike 
   - `tests/test_scene_smoke.gd`
   *(These are helper modules invoked by `tests/run_tests.gd`, where they pass.)*
 - **APK Build**: `build/bharat_moto_sim.apk` — 64,991,422 bytes (61.98 MB), signed with `build/debug.keystore`, verified OK.
-- **Phone install**: **NOT VERIFIED** — `adb devices` returned no connected device.
-- **Phone FPS / BENCH**: **NOT VERIFIED**.
+- **Phone install**: **PASS** — `adb install -r build\bharat_moto_sim.apk` (`Success`) & launched on `22101320I` (`Qualcomm - Adreno (TM) 642L`, `Vulkan 1.1.128 - Forward Mobile`), clean logcat, screenshot saved to `build\shot_s0.png`.
+- **Phone FPS / BENCH**: **NOT VERIFIED** (S2 me measure karenge).
