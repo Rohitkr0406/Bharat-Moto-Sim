@@ -151,6 +151,51 @@ Why Exhibition Rd dropped only 0.6 ms/t:
 12-28 16:09:59.225 22858 22937 I godot   : PERF BENCH DONE (settings restored)
 ```
 
+## S3 Change 3 — Far-Vehicle Simple Mode (`> 55 m` / `< 45 m` Hysteresis, `0cb0142`, Debug APK)
+
+Measured on `22101320I` (debug APK). Zero errors in logcat. **S3 target (`avg_phys_ms <= 8.0 ms`) CRUSHED at both spots without removing a single visible vehicle!**
+
+### Full S3 Progression (`baseline` phase, Debug APK)
+
+| Spot | Metric | Baseline (`c710808`) | C1 Grid (`e7f66ec`) | C2 10 Hz (`41b3ab7`) | **C3 Far mode (`0cb0142`)** | Total gain |
+|---|---|---:|---:|---:|---:|---:|
+| **Spawn** (~41 awake) | `avg_fps` | 9.4 | 23.9 | 23.9 | **24.0** *(GPU-bound)* | **+14.6 FPS (2.55×)** |
+| **Spawn** | `avg_phys_ms` | 26.88 | 8.10 | 6.66 | **4.11 ms** | **6.5× faster** |
+| **Spawn** | `TrafficAgent` | 15.4 ms/t | 5.2 ms/t | 3.6 ms/t | **1.19 ms/t** | **12.9× faster** |
+| **Exhibition Rd** (~55 awake) | `avg_fps` | 6.8 | 18.8 | 20.6 | **39.7** | **+32.9 FPS (5.84×)** |
+| **Exhibition Rd** | `avg_phys_ms` | 35.58 | 14.52 | 14.46 | **3.86 ms** | **9.2× faster** |
+| **Exhibition Rd** | `TrafficAgent` | 25.3 ms/t | 10.7 ms/t | 10.1 ms/t | **1.61 ms/t** | **15.7× faster** |
+
+### `PERF SPLIT` (C2 `41b3ab7` → C3 `0cb0142`)
+
+| Spot | Awake veh | `TrafficAgent` total | ↳ `aw` | ↳ `lat` | ↳ `sep` | ↳ `mv` |
+|---|---:|---:|---:|---:|---:|---:|
+| **Spawn** | 41 → **41** | 3.6 → **1.19 ms/t** (−67%) | 0.69 → **0.23** | 0.18 → **0.05** | 0.44 → **0.06** | 1.05 → **0.17** |
+| **Exhibition Rd jn** | 56 → **55** | 10.1 → **1.61 ms/t** (−84%) | 2.39 → **0.41** | 1.88 → **0.05** | 1.29 → **0.08** | 2.59 → **0.27** |
+
+All 5 phases (C3):
+- **Spawn** (100% GPU-bound — **0.0 FPS gap** vs `traffic_hazards_off`!): `baseline=24.0` (`phys=4.11`, `tris=850k`, `dc=725`), `traffic_hazards_off=24.0`, `mirrors_off=29.0` (`tris=556k`), `shadows_off=29.8` (`worst=45.1`), **`render_scale_0.7=29.9` (`worst=36.3 ms`)**.
+- **Exhibition Rd** (**0.2 FPS gap** vs `traffic_hazards_off`!): `baseline=39.7` (`phys=3.86`, `tris=286k`, `dc=722`), `traffic_hazards_off=39.9` (`phys=1.81`), `mirrors_off=39.9`, `shadows_off=39.9`, `render_scale_0.7=39.9`.
+
+### Raw `PERF BENCH` Logcat Lines — S3 Change 3 (`0cb0142`)
+
+```text
+12-28 16:25:30.315  3479  3519 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 16:25:40.274  3479  3519 I godot   : PERF BENCH phase=baseline sec=10.02 frames=240 avg_fps=24.0 worst_ms=65.2 avg_phys_ms=4.11 avg_proc_ms=36.16 avg_dc=725 avg_tris=850402
+12-28 16:25:50.292  3479  3519 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.02 frames=240 avg_fps=24.0 worst_ms=45.8 avg_phys_ms=2.81 avg_proc_ms=39.00 avg_dc=707 avg_tris=845741
+12-28 16:26:00.294  3479  3519 I godot   : PERF BENCH phase=mirrors_off sec=10.00 frames=290 avg_fps=29.0 worst_ms=50.9 avg_phys_ms=4.02 avg_proc_ms=29.79 avg_dc=590 avg_tris=555861
+12-28 16:26:10.327  3479  3519 I godot   : PERF BENCH phase=shadows_off sec=10.03 frames=299 avg_fps=29.8 worst_ms=45.1 avg_phys_ms=3.43 avg_proc_ms=29.33 avg_dc=690 avg_tris=835557
+12-28 16:26:20.350  3479  3519 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.02 frames=300 avg_fps=29.9 worst_ms=36.3 avg_phys_ms=3.60 avg_proc_ms=28.15 avg_dc=728 avg_tris=853433
+12-28 16:26:20.351  3479  3519 I godot   : PERF BENCH DONE (settings restored)
+12-28 16:30:06.658  3479  3519 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 16:30:16.616  3479  3519 I godot   : PERF BENCH phase=baseline sec=10.03 frames=398 avg_fps=39.7 worst_ms=83.0 avg_phys_ms=3.86 avg_proc_ms=22.88 avg_dc=722 avg_tris=285670
+12-28 16:30:26.619  3479  3519 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.00 frames=399 avg_fps=39.9 worst_ms=28.5 avg_phys_ms=1.81 avg_proc_ms=23.76 avg_dc=622 avg_tris=275213
+12-28 16:30:36.620  3479  3519 I godot   : PERF BENCH phase=mirrors_off sec=10.00 frames=399 avg_fps=39.9 worst_ms=32.4 avg_phys_ms=3.74 avg_proc_ms=22.34 avg_dc=659 avg_tris=201852
+12-28 16:30:46.631  3479  3519 I godot   : PERF BENCH phase=shadows_off sec=10.01 frames=399 avg_fps=39.9 worst_ms=31.9 avg_phys_ms=3.67 avg_proc_ms=22.41 avg_dc=666 avg_tris=276984
+12-28 16:30:56.632  3479  3519 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.00 frames=399 avg_fps=39.9 worst_ms=33.0 avg_phys_ms=4.83 avg_proc_ms=22.30 avg_dc=725 avg_tris=287928
+12-28 16:30:56.633  3479  3519 I godot   : PERF BENCH DONE (settings restored)
+```
+
 ## Raw `PERF BENCH` Logcat Lines — S3 Change 1 (`e7f66ec`)
 
 ```text
