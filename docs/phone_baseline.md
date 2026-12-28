@@ -1,0 +1,66 @@
+# Phone Baseline Measurements (`22101320I`, 2026-12-28)
+
+First part of **S2 (Plan 0.2)** — measured on the **debug APK** (`c710808`, branch `perf`, no code changes).
+
+- **Device**: `22101320I` (Qualcomm Adreno 642L, Vulkan 1.1.128 Forward Mobile, Godot 4.8-stable)
+- **Build**: Debug APK (`build/bharat_moto_sim.apk`, 61.98 MB, signed with `build/debug.keystore`)
+- **Mode**: Free Roam — `Patna Daldali Gali`
+- **Source**: `adb logcat -d -s godot` (`PERF BENCH phase=` lines after `adb logcat -c`)
+- **Not measured yet**: Spot 3 (golambar), 5-min thermal soak, and **release build** comparison (second part of S2).
+
+## Spot 1 — Spawn (`15:21:50`–`15:22:41`)
+
+| Phase | sec | frames | avg_fps | worst_ms | avg_phys_ms | avg_proc_ms | avg_dc | avg_tris |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `baseline` | 10.05 | 94 | **9.4** | 129.9 | 26.88 | 14.65 | 592 | 651,606 |
+| `traffic_hazards_off` | 10.00 | 321 | **32.1** | 73.3 | **4.33** | 29.42 | 585 | 650,286 |
+| `mirrors_off` | 10.01 | 96 | 9.6 | 110.3 | 25.27 | 15.31 | 504 | 407,977 |
+| `shadows_off` | 10.09 | 96 | 9.5 | 115.9 | 25.88 | 14.57 | 587 | 644,221 |
+| `render_scale_0.7` | 10.07 | 94 | **9.3** | 117.8 | 26.02 | 14.07 | 596 | 651,083 |
+
+## Spot 2 — Exhibition Rd junction (`15:25:07`–`15:25:57`)
+
+| Phase | sec | frames | avg_fps | worst_ms | avg_phys_ms | avg_proc_ms | avg_dc | avg_tris |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `baseline` | 10.00 | 68 | **6.8** | 176.0 | 35.58 | 12.55 | 683 | 272,698 |
+| `traffic_hazards_off` | 10.01 | 409 | **40.9** | 62.5 | **4.49** | 24.69 | 595 | 247,759 |
+| `mirrors_off` | 10.04 | 67 | 6.7 | 159.1 | 33.99 | 14.26 | 613 | 201,769 |
+| `shadows_off` | 10.07 | 65 | 6.5 | 172.6 | 38.53 | 13.10 | 503 | 260,051 |
+| `render_scale_0.7` | 10.13 | 66 | **6.5** | 161.8 | 37.76 | 13.65 | 687 | 278,198 |
+
+## Key Comparison vs `baseline`
+
+| Spot | `baseline` avg_fps | `traffic_hazards_off` avg_fps | Δ vs baseline | `render_scale_0.7` avg_fps | Δ vs baseline |
+|---|---:|---:|---:|---:|---:|
+| Spawn | 9.4 | **32.1** | **+22.7 FPS (3.41×)** | 9.3 | -0.1 FPS |
+| Exhibition Rd junction | 6.8 | **40.9** | **+34.1 FPS (6.01×)** | 6.5 | -0.3 FPS |
+
+Physics time (`avg_phys_ms`):
+- Spawn: **26.88 ms → 4.33 ms** (-22.55 ms / **6.2× faster**)
+- Exhibition Rd junction: **35.58 ms → 4.49 ms** (-31.09 ms / **7.9× faster**)
+
+## Bottleneck Diagnosis & Phase 1 Order
+
+- **Primary bottleneck: CPU physics tick (`avg_phys_ms`) inside traffic + hazards** (amplified by 60 Hz `max_physics_steps_per_frame = 4` spiral-of-death when frames slow down).
+- Every GPU toggle (`render_scale_0.7`, `mirrors_off`, `shadows_off`) produced **zero gain** (±0.3 FPS noise), even when mirrors cut triangles from 651k → 408k at spawn or shadows cut draw calls from 683 → 503 at Exhibition Rd.
+- Once `traffic_hazards_off` removes the CPU stall, the same debug APK jumps immediately to **32.1 FPS (spawn)** and **40.9 FPS (Exhibition Rd)** — already above Gate 1 (25 FPS) and Gate 2 (30 FPS) before any GPU optimization!
+- **Recommended Phase 1 order**: **S3 (Traffic CPU) MUST come FIRST.** S4 (render scale 0.75) gives zero benefit right now and should only come after S3 exposes the real GPU frame cost (note `avg_proc_ms` rises to ~24.7–29.4 ms when traffic is off, so GPU/render optimizations like S4/S5/S7 will matter after S3).
+
+## Raw `PERF BENCH` Logcat Lines
+
+```text
+12-28 15:21:50.947 12494 12772 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 15:22:00.956 12494 12772 I godot   : PERF BENCH phase=baseline sec=10.05 frames=94 avg_fps=9.4 worst_ms=129.9 avg_phys_ms=26.88 avg_proc_ms=14.65 avg_dc=592 avg_tris=651606
+12-28 15:22:10.957 12494 12772 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.00 frames=321 avg_fps=32.1 worst_ms=73.3 avg_phys_ms=4.33 avg_proc_ms=29.42 avg_dc=585 avg_tris=650286
+12-28 15:22:20.966 12494 12772 I godot   : PERF BENCH phase=mirrors_off sec=10.01 frames=96 avg_fps=9.6 worst_ms=110.3 avg_phys_ms=25.27 avg_proc_ms=15.31 avg_dc=504 avg_tris=407977
+12-28 15:22:31.054 12494 12772 I godot   : PERF BENCH phase=shadows_off sec=10.09 frames=96 avg_fps=9.5 worst_ms=115.9 avg_phys_ms=25.88 avg_proc_ms=14.57 avg_dc=587 avg_tris=644221
+12-28 15:22:41.124 12494 12772 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.07 frames=94 avg_fps=9.3 worst_ms=117.8 avg_phys_ms=26.02 avg_proc_ms=14.07 avg_dc=596 avg_tris=651083
+12-28 15:22:41.125 12494 12772 I godot   : PERF BENCH DONE (settings restored)
+12-28 15:25:07.273 12494 12772 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 15:25:17.238 12494 12772 I godot   : PERF BENCH phase=baseline sec=10.00 frames=68 avg_fps=6.8 worst_ms=176.0 avg_phys_ms=35.58 avg_proc_ms=12.55 avg_dc=683 avg_tris=272698
+12-28 15:25:27.244 12494 12772 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.01 frames=409 avg_fps=40.9 worst_ms=62.5 avg_phys_ms=4.49 avg_proc_ms=24.69 avg_dc=595 avg_tris=247759
+12-28 15:25:37.283 12494 12772 I godot   : PERF BENCH phase=mirrors_off sec=10.04 frames=67 avg_fps=6.7 worst_ms=159.1 avg_phys_ms=33.99 avg_proc_ms=14.26 avg_dc=613 avg_tris=201769
+12-28 15:25:47.354 12494 12772 I godot   : PERF BENCH phase=shadows_off sec=10.07 frames=65 avg_fps=6.5 worst_ms=172.6 avg_phys_ms=38.53 avg_proc_ms=13.10 avg_dc=503 avg_tris=260051
+12-28 15:25:57.481 12494 12772 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.13 frames=66 avg_fps=6.5 worst_ms=161.8 avg_phys_ms=37.76 avg_proc_ms=13.65 avg_dc=687 avg_tris=278198
+12-28 15:25:57.482 12494 12772 I godot   : PERF BENCH DONE (settings restored)
+```
