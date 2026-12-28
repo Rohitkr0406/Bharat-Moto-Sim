@@ -61,11 +61,12 @@ func _check_district(world_name: String, edges: Array) -> Dictionary:
 	for sec in range(60):
 		for _step in range(15):
 			var dt := 1.0 / 15.0
+			td.rebuild_spatial_grid()
 			for a in td.agents:
 				if is_instance_valid(a) and not a.is_sleeping and a.is_inside_tree():
 					a._physics_process(dt)
 		for a in td.agents:
-			if not is_instance_valid(a) or a.is_sleeping or a.wrong_side or a.vehicle_type == "parked_scooter":
+			if not is_instance_valid(a) or a.is_sleeping or a.wrong_side or a.reached_path_end or a.vehicle_type == "parked_scooter":
 				continue
 			var fwd3 := a.get_forward_dir()
 			var fwd2 := Vector2(fwd3.x, fwd3.z)
