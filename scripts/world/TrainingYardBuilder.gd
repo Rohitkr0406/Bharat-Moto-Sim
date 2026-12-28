@@ -132,6 +132,35 @@ static func _build_perimeter_curbs(parent: Node3D, origin: Vector3) -> void:
 		_make_box_static(parent, "YardCurbEast", Vector3(0.5, 0.8, 140.0), origin + Vector3(54.75, 0.4, -55.0), curb_col, "world_obstacle")
 		_make_box_static(parent, "YardCurbNorth", Vector3(110.0, 0.8, 0.5), origin + Vector3(0.0, 0.4, -124.75), curb_col, "world_obstacle")
 
+	# T2: invisible layer-3 low-friction barrier (traffic/camera ignore layer 3)
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.02
+	pm.bounce = 0.0
+	var sb := StaticBody3D.new()
+	sb.name = "YardRoadBarriers"
+	sb.collision_layer = 4
+	sb.collision_mask = 0
+	sb.physics_material_override = pm
+	sb.add_to_group("road_barrier")
+	var walls: Array = [
+		[Vector3(0.36, 1.5, 140.8), origin + Vector3(-54.75, 0.75, -55.0)],
+		[Vector3(110.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, 14.75)],
+	]
+	if is_free_roam:
+		walls.append([Vector3(47.9, 1.5, 0.36), origin + Vector3(-31.25, 0.75, -124.75)])
+		walls.append([Vector3(31.9, 1.5, 0.36), origin + Vector3(23.25, 0.75, -124.75)])
+	else:
+		walls.append([Vector3(0.36, 1.5, 140.8), origin + Vector3(54.75, 0.75, -55.0)])
+		walls.append([Vector3(110.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, -124.75)])
+	for w: Array in walls:
+		var col := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = w[0] as Vector3
+		col.shape = bx
+		col.position = w[1] as Vector3
+		sb.add_child(col)
+	parent.add_child(sb)
+
 
 static func _make_box_static(parent: Node3D, bname: String, size: Vector3, pos: Vector3, color: Color, group_tag: String = "", rot_deg: Vector3 = Vector3.ZERO) -> StaticBody3D:
 	var sb := StaticBody3D.new()

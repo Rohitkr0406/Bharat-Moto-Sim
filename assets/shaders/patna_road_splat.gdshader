@@ -9,14 +9,17 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 uniform sampler2D asphalt_albedo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D asphalt_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dust_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec3 asphalt_tint : source_color = vec3(0.42, 0.40, 0.37); // warm neutral charcoal-grey (NO blue tint!)
-uniform vec3 dust_tint : source_color = vec3(0.46, 0.42, 0.36); // muted Patna grey-taupe dust (no orange sand!)
+uniform vec3 asphalt_tint : source_color = vec3(0.58, 0.55, 0.51); // warm neutral charcoal-grey (NO blue tint!)
+uniform vec3 dust_tint : source_color = vec3(0.54, 0.50, 0.44); // muted Patna grey-taupe dust (no orange sand!)
 uniform vec3 mud_tint : source_color = vec3(0.24, 0.21, 0.17);
 uniform float uv_scale = 0.26;
 uniform float shoulder_width = 0.26; // fraction of UV.x from edge blended to dust/mud
 uniform float normal_strength = 0.32;
 uniform float base_roughness = 0.89;
 uniform float dusk_lift = 0.0; // subtle readability lift at dusk so potholes & pedestrians pop cleanly
+uniform bool use_kerb_map = false;
+uniform sampler2D kerb_dist_tex : hint_default_white, filter_linear, repeat_disable;
+uniform vec4 kerb_bounds = vec4(0.0, 0.0, 1.0, 1.0); // min_x, min_z, size_x, size_z
 
 varying vec3 v_world_pos;
 
@@ -57,22 +60,27 @@ void fragment() {
 	vec3 a_col = mix(vec3(a_lum), a_tex, 0.15) * asphalt_tint * 2.05;
 
 	vec3 d_tex = texture(dust_albedo, wuv * 0.65).rgb;
-	vec3 d_col = d_tex * dust_tint * 1.35;
+	float d_lum = dot(d_tex, vec3(0.333, 0.333, 0.334));
+	vec3 d_col = mix(vec3(d_lum), d_tex, 0.22) * dust_tint * 1.45;
 
-	// Edge dust/mud blend driven by UV.x (0 = left curb, 1 = right curb) + organic noise
+	// Edge dust/mud blend driven by baked kerb distance map (unified roads) or UV.x (strips)
 	float edge_d = min(UV.x, 1.0 - UV.x);
+	if (use_kerb_map) {
+		vec2 k_uv = clamp((v_world_pos.xz - kerb_bounds.xy) / max(kerb_bounds.zw, vec2(1.0)), vec2(0.0), vec2(1.0));
+		edge_d = texture(kerb_dist_tex, k_uv).r * 0.5;
+	}
 	float n_edge = fbm(v_world_pos.xz * 0.28);
-	float dust_mask = smoothstep(shoulder_width + 0.06, 0.02, edge_d + (n_edge - 0.5) * 0.14);
+	float dust_mask = smoothstep(shoulder_width + 0.02, 0.02, edge_d + (n_edge - 0.5) * 0.09);
 
 	// Subtle patchy dust scattered in tire ruts + darker damp drain-side streaks
 	float n_patch = fbm(v_world_pos.xz * 0.16 + vec2(11.3, 7.1));
-	float grime_patch = smoothstep(0.56, 0.78, n_patch) * 0.24;
-	vec3 col = mix(a_col, d_col, clamp(dust_mask * 0.78 + grime_patch, 0.0, 0.85));
+	float grime_patch = smoothstep(0.58, 0.80, n_patch) * 0.11;
+	vec3 col = mix(a_col, d_col, clamp(dust_mask * 0.70 + grime_patch, 0.0, 0.78));
 
 	// Occasional damp darker mud spots near the concrete drain edge
 	float n_damp = fbm(v_world_pos.xz * 0.42 + vec2(3.7, 19.4));
-	float damp_mask = smoothstep(0.16, 0.01, edge_d) * smoothstep(0.52, 0.72, n_damp);
-	col = mix(col, mud_tint, damp_mask * 0.68);
+	float damp_mask = smoothstep(0.14, 0.01, edge_d) * smoothstep(0.54, 0.74, n_damp);
+	col = mix(col, mud_tint, damp_mask * 0.52);
 
 	// Asphalt repair patches & hairline cracks (world-space so no two roads look identical, zero decals!)
 	vec2 patch_cell = floor(v_world_pos.xz * 0.14);

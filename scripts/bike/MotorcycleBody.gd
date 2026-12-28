@@ -130,7 +130,7 @@ func _ready() -> void:
 	axis_lock_angular_z = false
 
 	_ensure_rays_and_collider()
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 4
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	contact_monitor = true
@@ -780,6 +780,13 @@ func _get_surface_grip(surface: String) -> float:
 
 
 func _on_body_entered(body: Node) -> void:
+	if body.is_in_group("road_barrier"):
+		# T2: glancing touch along kerb road barrier slides gently; no crash, fault, or launch.
+		if is_inside_tree():
+			var v := linear_velocity
+			v.y = minf(v.y, 0.05)
+			linear_velocity = v
+		return
 	if body.is_in_group("traffic_vehicle") or body.is_in_group("gali_hazard") or body.is_in_group("world_obstacle"):
 		if speed_kmh > 4.5 and (_sim_time - _last_collision_time) > 0.6:
 			_last_collision_time = _sim_time

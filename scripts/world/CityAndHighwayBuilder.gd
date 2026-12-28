@@ -291,6 +291,55 @@ static func build_city(
 			_build_end_barrier(city_root, "CrossBarrierW_%d" % int(absf(iz)), Vector3(0.9, 1.3, 13.4), origin + Vector3(-31.2, 0.65, iz), Callable(), mats)
 			_build_end_barrier(city_root, "CrossBarrierE_%d" % int(absf(iz)), Vector3(0.9, 1.3, 13.4), origin + Vector3(31.2, 0.65, iz), Callable(), mats)
 
+	# T2: invisible layer-3 low-friction road barriers around drivable city deck + cross-streets
+	var c_pm := PhysicsMaterial.new()
+	c_pm.friction = 0.02
+	c_pm.bounce = 0.0
+	var c_sb := StaticBody3D.new()
+	c_sb.name = "CityRoadBarriers"
+	c_sb.collision_layer = 4
+	c_sb.collision_mask = 0
+	c_sb.physics_material_override = c_pm
+	c_sb.add_to_group("road_barrier")
+	var x_edge := 6.0
+	var cross_hw := cross_width * 0.5
+	var c_walls: Array = [
+		# West side edges split around Z=-90 and Z=-195 cross streets (width ~12m)
+		[Vector3(0.36, 1.5, 94.4), origin + Vector3(-x_edge, 0.75, -36.8)],
+		[Vector3(0.36, 1.5, 93.4), origin + Vector3(-x_edge, 0.75, -142.5)],
+		[Vector3(0.36, 1.5, 69.4), origin + Vector3(-x_edge, 0.75, -235.7)],
+	]
+	if is_standalone:
+		# East side edges split around Z=-90 and Z=-195
+		c_walls.append([Vector3(0.36, 1.5, 94.4), origin + Vector3(x_edge, 0.75, -36.8)])
+		c_walls.append([Vector3(0.36, 1.5, 93.4), origin + Vector3(x_edge, 0.75, -142.5)])
+		c_walls.append([Vector3(0.36, 1.5, 69.4), origin + Vector3(x_edge, 0.75, -235.7)])
+		c_walls.append([Vector3(12.6, 1.5, 0.36), origin + Vector3(0.0, 0.75, 9.2)])
+		c_walls.append([Vector3(12.6, 1.5, 0.36), origin + Vector3(0.0, 0.75, -269.2)])
+	else:
+		# Leave Z in [-136, -124] open on +X for FreeRoam Daldali mouth
+		c_walls.append([Vector3(0.36, 1.5, 94.4), origin + Vector3(x_edge, 0.75, -36.8)])
+		c_walls.append([Vector3(0.36, 1.5, 28.4), origin + Vector3(x_edge, 0.75, -110.0)])
+		c_walls.append([Vector3(0.36, 1.5, 53.4), origin + Vector3(x_edge, 0.75, -162.5)])
+		c_walls.append([Vector3(0.36, 1.5, 69.4), origin + Vector3(x_edge, 0.75, -235.7)])
+	for iz: float in [-90.0, -195.0]:
+		var arm_len := maxf(cross_hw - x_edge + 0.4, 2.0)
+		var arm_cx := (cross_hw + x_edge) * 0.5
+		c_walls.append([Vector3(arm_len, 1.5, 0.36), origin + Vector3(-arm_cx, 0.75, iz - 6.0)])
+		c_walls.append([Vector3(arm_len, 1.5, 0.36), origin + Vector3(-arm_cx, 0.75, iz + 6.0)])
+		c_walls.append([Vector3(arm_len, 1.5, 0.36), origin + Vector3(arm_cx, 0.75, iz - 6.0)])
+		c_walls.append([Vector3(arm_len, 1.5, 0.36), origin + Vector3(arm_cx, 0.75, iz + 6.0)])
+		c_walls.append([Vector3(0.36, 1.5, 12.8), origin + Vector3(-cross_hw, 0.75, iz)])
+		c_walls.append([Vector3(0.36, 1.5, 12.8), origin + Vector3(cross_hw, 0.75, iz)])
+	for w: Array in c_walls:
+		var col := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = w[0] as Vector3
+		col.shape = bx
+		col.position = w[1] as Vector3
+		c_sb.add_child(col)
+	city_root.add_child(c_sb)
+
 	var cps: Array[Vector3] = [
 		origin + Vector3(2.4, 0.4, -100.0),
 		origin + Vector3(2.4, 0.4, -172.0),
@@ -392,6 +441,32 @@ static func build_highway(
 	if is_standalone:
 		_build_end_barrier(hw_root, "HighwayBarrierStart", Vector3(25.2, 1.4, 1.0), origin + Vector3(0.0, 0.70, 9.2), load_model_cb, mats)
 	_build_end_barrier(hw_root, "HighwayBarrierEnd", Vector3(25.2, 1.4, 1.0), origin + Vector3(0.0, 0.70, -509.2), load_model_cb, mats)
+
+	# T2: invisible layer-3 low-friction road barriers around highway deck + gravel shoulders
+	var h_pm := PhysicsMaterial.new()
+	h_pm.friction = 0.02
+	h_pm.bounce = 0.0
+	var h_sb := StaticBody3D.new()
+	h_sb.name = "HighwayRoadBarriers"
+	h_sb.collision_layer = 4
+	h_sb.collision_mask = 0
+	h_sb.physics_material_override = h_pm
+	h_sb.add_to_group("road_barrier")
+	var h_walls: Array = [
+		[Vector3(0.36, 1.5, hw_len + 0.8), origin + Vector3(12.5, 0.75, hw_center_z)],
+		[Vector3(0.36, 1.5, hw_len + 0.8), origin + Vector3(-12.5, 0.75, hw_center_z)],
+		[Vector3(25.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, -509.2)],
+	]
+	if is_standalone:
+		h_walls.append([Vector3(25.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, 9.2)])
+	for w: Array in h_walls:
+		var col := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = w[0] as Vector3
+		col.shape = bx
+		col.position = w[1] as Vector3
+		h_sb.add_child(col)
+	hw_root.add_child(h_sb)
 
 	var cps: Array[Vector3] = [
 		origin + Vector3(5.0, 0.4, -160.0),
