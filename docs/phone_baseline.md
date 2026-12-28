@@ -105,7 +105,53 @@ Target check (`avg_phys_ms ≤ 8.0 ms`): Spawn is **8.10 ms** (almost there), Ex
 12-28 15:25:57.482 12494 12772 I godot   : PERF BENCH DONE (settings restored)
 ```
 
-### Raw `PERF BENCH` Logcat Lines — S3 Change 1 (`e7f66ec`)
+### S3 Change 2 — 10 Hz Staggered Decisions + Live `< 6 m` Checks (`41b3ab7`, Debug APK)
+
+Measured on `22101320I` (debug APK). Zero errors in logcat.
+
+### `PERF BENCH` (`baseline` phase, Before C1 `e7f66ec` → After C2 `41b3ab7`)
+
+| Spot | `avg_fps` C1 → C2 | `avg_phys_ms` C1 → C2 | `worst_ms` C1 → C2 | `avg_dc` / `avg_tris` (C2) |
+|---|---:|---:|---:|---:|
+| **Spawn** | 23.9 → **23.9** | 8.10 → **6.66 ms** (**−1.44 ms, ≤ 8 ms PASS!**) | 77.7 → **74.0 ms** | 721 / 847,518 |
+| **Exhibition Rd jn** | 18.8 → **20.6** (**+1.8 FPS**) | 14.52 → **14.46 ms** (**−0.06 ms**) | 90.2 → **86.6 ms** | 778 / 252,980 |
+
+All 5 phases (C2):
+- **Spawn** (NOW **GPU-bound**!): `baseline=23.9` (`phys=6.66`), `traffic_hazards_off=24.0` (`phys=3.15`), `mirrors_off=28.8` (`tris=544k`), `shadows_off=29.8` (`worst=47.2`), **`render_scale_0.7=30.0` (`worst=36.9 ms`!)**.
+- **Exhibition Rd**: `baseline=20.6` (`phys=14.46`), `traffic_hazards_off=35.8` (`phys=3.04`), `mirrors_off=20.4` (`phys=14.75`), `shadows_off=19.0` (`phys=14.88`), `render_scale_0.7=18.1` (`phys=15.33`).
+
+### `PERF SPLIT` (C1 `e7f66ec` → C2 `41b3ab7`)
+
+| Spot | Awake veh | `TrafficAgent` total | ↳ `aw` | ↳ `lat` | ↳ `sep` | ↳ `mv` |
+|---|---:|---:|---:|---:|---:|---:|
+| **Spawn** | 40 → **41** | 5.2 → **3.6 ms/t** (**−31%**) | 1.26 → **0.69** | 0.62 → **0.18** | 0.50 → **0.44** | 1.60 → **1.05** |
+| **Exhibition Rd jn** | 56 → **56** | 10.7 → **10.1 ms/t** (**−6%**) | 3.95 → **2.39** | 1.51 → **1.88** | 0.98 → **1.29** | 2.53 → **2.59** |
+
+Why Exhibition Rd dropped only 0.6 ms/t:
+- At Exhibition Rd (56 awake vehicles), many queuing/nearby vehicles stay within `< 6 m` of each other, triggering `has_close_peer = true` every tick — which re-runs `_clamp_safe_lateral_offset` (`lat` went `1.51 → 1.88 ms/t`) even for vehicles 100–350 m away!
+- Also `move_and_slide` (`2.59 ms/t`) + `sep` (`1.29 ms/t`) + other GDScript (`~2.0 ms/t`) still run on ALL 56 vehicles every tick.
+- **Next fix (`S3 Change 3`)**: plain-transform path following for far vehicles (`> 45 m` from player) — skips `move_and_slide`, `sep`, `aw`/`lat` grid queries, and wall checks while keeping all 56 vehicles visible on their keep-left lanes.
+
+### Raw `PERF BENCH` Logcat Lines — S3 Change 2 (`41b3ab7`)
+
+```text
+12-28 16:04:43.417 22858 22937 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 16:04:53.396 22858 22937 I godot   : PERF BENCH phase=baseline sec=10.03 frames=240 avg_fps=23.9 worst_ms=74.0 avg_phys_ms=6.66 avg_proc_ms=32.06 avg_dc=721 avg_tris=847518
+12-28 16:05:03.414 22858 22937 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.02 frames=240 avg_fps=24.0 worst_ms=50.0 avg_phys_ms=3.15 avg_proc_ms=38.37 avg_dc=701 avg_tris=839630
+12-28 16:05:13.419 22858 22937 I godot   : PERF BENCH phase=mirrors_off sec=10.01 frames=288 avg_fps=28.8 worst_ms=51.7 avg_phys_ms=6.16 avg_proc_ms=26.50 avg_dc=579 avg_tris=543775
+12-28 16:05:23.425 22858 22937 I godot   : PERF BENCH phase=shadows_off sec=10.01 frames=298 avg_fps=29.8 worst_ms=47.2 avg_phys_ms=6.48 avg_proc_ms=26.02 avg_dc=684 avg_tris=829781
+12-28 16:05:33.457 22858 22937 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.03 frames=301 avg_fps=30.0 worst_ms=36.9 avg_phys_ms=6.80 avg_proc_ms=24.04 avg_dc=720 avg_tris=848099
+12-28 16:05:33.458 22858 22937 I godot   : PERF BENCH DONE (settings restored)
+12-28 16:09:09.123 22858 22937 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 16:09:19.117 22858 22937 I godot   : PERF BENCH phase=baseline sec=10.03 frames=207 avg_fps=20.6 worst_ms=86.6 avg_phys_ms=14.46 avg_proc_ms=15.49 avg_dc=778 avg_tris=252980
+12-28 16:09:29.139 22858 22937 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.02 frames=359 avg_fps=35.8 worst_ms=57.2 avg_phys_ms=3.04 avg_proc_ms=28.81 avg_dc=620 avg_tris=245803
+12-28 16:09:39.155 22858 22937 I godot   : PERF BENCH phase=mirrors_off sec=10.02 frames=204 avg_fps=20.4 worst_ms=65.2 avg_phys_ms=14.75 avg_proc_ms=15.09 avg_dc=710 avg_tris=158494
+12-28 16:09:49.189 22858 22937 I godot   : PERF BENCH phase=shadows_off sec=10.03 frames=191 avg_fps=19.0 worst_ms=76.2 avg_phys_ms=14.88 avg_proc_ms=13.41 avg_dc=703 avg_tris=242990
+12-28 16:09:59.224 22858 22937 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.03 frames=182 avg_fps=18.1 worst_ms=68.6 avg_phys_ms=15.33 avg_proc_ms=14.17 avg_dc=779 avg_tris=254509
+12-28 16:09:59.225 22858 22937 I godot   : PERF BENCH DONE (settings restored)
+```
+
+## Raw `PERF BENCH` Logcat Lines — S3 Change 1 (`e7f66ec`)
 
 ```text
 12-28 15:50:09.653 16507 16566 I godot   : PERF BENCH START phases=5 phase_sec=10.0
