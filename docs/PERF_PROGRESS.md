@@ -9,7 +9,7 @@ Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike 
 | Step | Title | Status | Notes |
 |---|---|---|---|
 | **S0** | Setup: branch `perf`, merge `tasks-1227-t0-t4`, tests, build APK, install on phone, create this tracker + pointer in `AGENTS.md` | **DONE** | Clean merge (no conflicts). All 5 test commands PASS. Debug APK built: `build/bharat_moto_sim.apk` (61.98 MB). Installed & launched on `22101320I` (Adreno 642L, Vulkan 1.1.128 Forward Mobile). |
-| **S1** | Plan 0.1: fix blocked Exhibition Rd west entry + add `tests/test_connectivity.gd` (must fail before, pass after) | **DONE (phone install pending)** | `test_connectivity.gd` FAILED before fix (10 `PatnaObstacleProp` + 8 structural blockers: `PatnaEntryCurbN/S` & `PatnaKerbBarriers_-7_1`) and PASSED after fix (74 edges x 2 halves + west entry ±5.6m + 9,158-cell corridor flood-fill, 0 leaks). All 6 tests PASS. APK rebuilt (`61.98 MB`); phone disconnected (`adb devices` empty), so S1 phone install & riding check are **NOT VERIFIED**. |
+| **S1** | Plan 0.1: fix blocked Exhibition Rd west entry + add `tests/test_connectivity.gd` (must fail before, pass after) | **DONE (owner ride check pending)** | `test_connectivity.gd` FAILED before fix (10 `PatnaObstacleProp` + 8 structural blockers: `PatnaEntryCurbN/S` & `PatnaKerbBarriers_-7_1`) and PASSED after fix (74 edges x 2 halves + west entry ±5.6m + 9,158-cell corridor flood-fill, 0 leaks). All 6 tests PASS. APK rebuilt (`61.98 MB`), installed & launched on `22101320I` (`Success`, clean logcat). Owner riding check of west entry connector pending. |
 | **S2** | Plan 0.2: on-screen BENCH results table (baseline, traffic off, glow off, shadows off, mirrors off, render scale 0.7 + physics/process ms); usable in release build behind a setting; build debug & release with same keystore; write `docs/phone_baseline.md` from owner numbers | pending | |
 | **S3** | Phase 1.1: Traffic CPU (cap ~16 near vehicles, profile GDScript, grid neighbor checks, 10 Hz decisions, plain-transform far vehicles) | pending | |
 | **S4** | Phase 1.2: 3D render scale `0.75` default (HUD native) | pending | |
@@ -63,5 +63,5 @@ Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike 
   - `tests/test_keep_left.gd`: **PASS** (EXIT 0) — `DaldaliGali 0.30%`, `MarineDrive 1.57%`, `CityArterial 0.57%`.
   - `tests/test_containment.gd`: **PASS** (EXIT 0) — 0 leaks across all worlds.
 - **APK Build**: `build/bharat_moto_sim.apk` (64,991,422 bytes / 61.98 MB, signed OK).
-- **Phone install (S1)**: **NOT VERIFIED** — wireless adb disconnected (`List of devices attached` empty).
-- **Phone riding / visual check**: **NOT VERIFIED**.
+- **Phone install (S1)**: **PASS** — `adb install -r build\bharat_moto_sim.apk` (`Success`) & launched on `22101320I` (`Adreno 642L`, `Vulkan 1.1.128 Forward Mobile`), clean logcat, screenshot `build\shot_s1.png`.
+- **Phone riding / visual check**: **NOT VERIFIED** (owner ride check needed at CityArterial → bridge → Exhibition Rd).
