@@ -72,14 +72,36 @@ var _start_prev_wp_idx: int = 0
 var _peer_buf_aware: Array[TrafficAgent] = []
 var _peer_buf_helper: Array[TrafficAgent] = []
 
+# S3 Change 2: 10 Hz staggered decision cache (60 Hz / 6 = 10 Hz); bike & <6m peers still run every tick
+const DECISION_STRIDE: int = 6
+const CLOSE_PEER_RADIUS: float = 6.5
+const CLOSE_PEER_DIST_SQ: float = 36.0 # 6.0m live check every tick
+var _decision_slot: int = 0
+var _has_cached_decision: bool = false
+var _cached_leader_cap: float = 0.0
+var _cached_has_tailgater: bool = false
+var _cached_oncoming_avoid: float = 0.0
+var _cached_safe_lat: float = 0.0
+var _cached_desired_lat: float = 0.0
+
 const MAX_OTHER_HALF_LEN: float = 4.4 # indian_bus (8.8m * 0.5)
 const MAX_OTHER_HALF_WID: float = 1.2 # indian_bus (2.4m * 0.5)
+
+
+func _clear_decision_cache() -> void:
+	_has_cached_decision = false
+	_cached_leader_cap = cruise_speed_mps
+	_cached_has_tailgater = false
+	_cached_oncoming_avoid = 0.0
+	_cached_safe_lat = 0.0
+	_cached_desired_lat = 0.0
 
 
 func _ready() -> void:
 	add_to_group("traffic_vehicle")
 	collision_layer = 2
 	collision_mask = 1
+	_decision_slot = abs(int(get_instance_id())) % DECISION_STRIDE
 	_weave_phase = randf() * TAU
 	_weave_freq = randf_range(0.85, 1.30)
 	if not _has_start_state:
@@ -127,6 +149,7 @@ func reset_to_start() -> void:
 	is_flashing_headlight = false
 	current_blindspot_zone = ""
 	blindspot_dwell_sec = 0.0
+	_clear_decision_cache()
 
 
 func set_director(dir_node: Node) -> void:
@@ -139,6 +162,7 @@ func set_sleeping(sleep: bool) -> void:
 	is_sleeping = sleep
 	set_physics_process(not sleep)
 	set_process(not sleep)
+	_clear_decision_cache()
 	if sleep:
 		velocity = Vector3.ZERO
 		current_blindspot_zone = ""
@@ -161,6 +185,7 @@ func set_pooled_inactive() -> void:
 	is_flashing_headlight = false
 	current_blindspot_zone = ""
 	blindspot_dwell_sec = 0.0
+	_clear_decision_cache()
 
 
 func reconfigure_for_pool(p_waypoints: Array[Vector3], p_speed_mps: float, start_pos: Vector3, p_wrong_side: bool = false) -> void:
@@ -188,6 +213,7 @@ func reconfigure_for_pool(p_waypoints: Array[Vector3], p_speed_mps: float, start
 	reached_path_end = false
 	current_blindspot_zone = ""
 	blindspot_dwell_sec = 0.0
+	_clear_decision_cache()
 	if is_inside_tree():
 		global_position = start_pos
 		if waypoints.size() > 1:
@@ -533,13 +559,32 @@ func _physics_process(delta: float) -> void:
 	_update_heavy_vehicle_state(delta)
 	_update_wrong_side_headlight(seg_fwd)
 
+	var do_full_decision := (not _has_cached_decision) or (((Engine.get_physics_frames() + _decision_slot) % DECISION_STRIDE) == 0)
+	var has_tailgater: bool
+	var leader_cap: float
+	var oncoming_avoid: float
+	var has_close_peer := false
+
 	var _pa0 := Time.get_ticks_usec() if _prof else 0
-	var awareness := _evaluate_traffic_awareness(seg_fwd, seg_right)
+	if do_full_decision:
+		var awareness := _evaluate_traffic_awareness(seg_fwd, seg_right)
+		leader_cap = float(awareness["leader_cap"])
+		has_tailgater = bool(awareness["has_tailgater"])
+		oncoming_avoid = float(awareness["oncoming_avoid"])
+		_cached_leader_cap = leader_cap
+		_cached_has_tailgater = has_tailgater
+		_cached_oncoming_avoid = oncoming_avoid
+		_has_cached_decision = true
+	else:
+		# Live <6m peer check every tick so close vehicles never react late
+		var close_aw := _evaluate_close_peer_awareness(seg_fwd, seg_right)
+		has_close_peer = bool(close_aw["has_close_peer"])
+		leader_cap = minf(_cached_leader_cap, float(close_aw["leader_cap"]))
+		has_tailgater = _cached_has_tailgater or bool(close_aw["has_tailgater"])
+		var close_oncoming := float(close_aw["oncoming_avoid"])
+		oncoming_avoid = close_oncoming if absf(close_oncoming) > 0.05 else _cached_oncoming_avoid
 	if _prof:
 		TrafficDirector.prof_veh_aware_us += Time.get_ticks_usec() - _pa0
-	var has_tailgater: bool = bool(awareness["has_tailgater"])
-	var leader_cap: float = float(awareness["leader_cap"])
-	var oncoming_avoid: float = float(awareness["oncoming_avoid"])
 
 	# Auto-rickshaws & e-rickshaws occasionally pull over for passengers, never brake-checking tailgaters
 	if vehicle_type in ["auto_rickshaw", "e_rickshaw"] and not wrong_side:
@@ -577,8 +622,20 @@ func _physics_process(delta: float) -> void:
 	elif vehicle_type == "e_rickshaw":
 		desired_lat = sin(_weave_time * _weave_freq + _weave_phase) * _weave_amp
 
+	var bike_within_6m := false
+	if bike_ref != null:
+		var b_dx := bike_ref.global_position.x - global_position.x
+		var b_dz := bike_ref.global_position.z - global_position.z
+		bike_within_6m = (b_dx * b_dx + b_dz * b_dz) <= 42.25 # 6.5m
+
 	var _pl0 := Time.get_ticks_usec() if _prof else 0
-	var safe_lat := _clamp_safe_lateral_offset(desired_lat, seg_fwd, seg_right)
+	var safe_lat: float
+	if do_full_decision or has_close_peer or bike_within_6m or _blocked_side != 0 or absf(desired_lat - _cached_desired_lat) > 0.05:
+		safe_lat = _clamp_safe_lateral_offset(desired_lat, seg_fwd, seg_right)
+		_cached_safe_lat = safe_lat
+		_cached_desired_lat = desired_lat
+	else:
+		safe_lat = _cached_safe_lat
 	if _prof:
 		TrafficDirector.prof_veh_lat_us += Time.get_ticks_usec() - _pl0
 	if _avoid_timer > 0.0:
@@ -771,21 +828,40 @@ func _fill_nearby_peers(radius: float, out: Array[TrafficAgent]) -> void:
 
 
 func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictionary:
+	# Old loop rejects rel.length_squared() > 2025.0 (exact 45.0m radius)
+	_fill_nearby_peers(45.5, _peer_buf_aware)
+	return _evaluate_awareness_from_buf(_peer_buf_aware, seg_fwd, seg_right, 2025.0, true)
+
+
+func _evaluate_close_peer_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictionary:
+	_fill_nearby_peers(CLOSE_PEER_RADIUS, _peer_buf_aware)
+	return _evaluate_awareness_from_buf(_peer_buf_aware, seg_fwd, seg_right, CLOSE_PEER_DIST_SQ, false)
+
+
+func _evaluate_awareness_from_buf(
+	peers: Array[TrafficAgent],
+	seg_fwd: Vector3,
+	seg_right: Vector3,
+	max_dist_sq: float,
+	allow_overtake: bool
+) -> Dictionary:
 	var leader_cap := cruise_speed_mps
 	var has_tailgater := false
 	var oncoming_avoid := 0.0
+	var has_close_peer := false
 	var closest_leader_gap := 999.0
 	var closest_leader_speed := cruise_speed_mps
 
-	# Old loop rejects rel.length_squared() > 2025.0 (exact 45.0m radius)
-	_fill_nearby_peers(45.5, _peer_buf_aware)
 	var my_pos := global_position
-	for other: TrafficAgent in _peer_buf_aware:
+	for other: TrafficAgent in peers:
 		if other == self or not is_instance_valid(other):
 			continue
 		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
-		if rel.length_squared() > 2025.0:
+		var rsq := rel.length_squared()
+		if rsq > max_dist_sq:
 			continue
+		if rsq <= CLOSE_PEER_DIST_SQ:
+			has_close_peer = true
 
 		var long_d := rel.dot(seg_fwd)
 		var lat_d := rel.dot(seg_right)
@@ -841,7 +917,7 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 				leader_cap = 0.0
 
 	# Initiate smooth AI overtaking only when overtaking corridor is verified clear
-	if closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
+	if allow_overtake and closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
 		if cruise_speed_mps > closest_leader_speed + 1.8 and not is_heavy_vehicle() and vehicle_type != "e_rickshaw" and not wrong_side:
 			var max_right_off := maxf(0.0, lane_offset_from_center - 0.35)
 			var sides: Array[float] = [-1.0]
@@ -860,6 +936,7 @@ func _evaluate_traffic_awareness(seg_fwd: Vector3, seg_right: Vector3) -> Dictio
 		"leader_cap": leader_cap,
 		"has_tailgater": has_tailgater,
 		"oncoming_avoid": oncoming_avoid,
+		"has_close_peer": has_close_peer,
 	}
 
 

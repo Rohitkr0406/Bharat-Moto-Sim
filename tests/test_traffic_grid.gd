@@ -148,13 +148,47 @@ func _run() -> void:
 			print("[GRID TEST] FAIL separation mismatch full=", sep_full, " grid=", sep_grid)
 			mismatches += 1
 
+	# 6. Verify S3 Change 2 contract: <6m close peer detected live & decision cache cleared on sleep/wake/recycle/reset
+	var cache_ok := true
+	td.use_spatial_grid = true
+	hero._cached_leader_cap = 9.0
+	hero._has_cached_decision = true
+	var close_res := hero._evaluate_close_peer_awareness(hero.get_forward_dir(), hero.get_forward_dir().cross(Vector3.UP).normalized())
+	if not bool(close_res["has_close_peer"]):
+		print("[GRID TEST] FAIL close-peer <6m check missed adjacent vehicle!")
+		cache_ok = false
+	hero.set_sleeping(true)
+	if hero._has_cached_decision:
+		print("[GRID TEST] FAIL decision cache not cleared on sleep!")
+		cache_ok = false
+	hero._has_cached_decision = true
+	hero.set_sleeping(false)
+	if hero._has_cached_decision:
+		print("[GRID TEST] FAIL decision cache not cleared on wake!")
+		cache_ok = false
+	hero._has_cached_decision = true
+	hero.set_pooled_inactive()
+	if hero._has_cached_decision:
+		print("[GRID TEST] FAIL decision cache not cleared on pool deactivate!")
+		cache_ok = false
+	hero._has_cached_decision = true
+	hero.reconfigure_for_pool([hero.global_position, hero.global_position + Vector3(0, 0, -20)], 8.0, hero.global_position, false)
+	if hero._has_cached_decision:
+		print("[GRID TEST] FAIL decision cache not cleared on reconfigure_for_pool!")
+		cache_ok = false
+	hero._has_cached_decision = true
+	hero.reset_to_start()
+	if hero._has_cached_decision:
+		print("[GRID TEST] FAIL decision cache not cleared on reset_to_start!")
+		cache_ok = false
+
 	for ag: TrafficAgent in agents:
 		ag.queue_free()
 	td.queue_free()
 	await physics_frame
 
-	if mismatches > 0 or not superset_ok:
+	if mismatches > 0 or not superset_ok or not cache_ok:
 		all_ok = false
-	print("[GRID TEST] agents=", agents.size(), " aware=", checks_aware, " overtake=", checks_overtake, " lateral=", checks_lat, " sep=", checks_sep, " mismatches=", mismatches, " superset_ok=", superset_ok)
+	print("[GRID TEST] agents=", agents.size(), " aware=", checks_aware, " overtake=", checks_overtake, " lateral=", checks_lat, " sep=", checks_sep, " mismatches=", mismatches, " superset_ok=", superset_ok, " cache_ok=", cache_ok)
 	print("[TEST TRAFFIC GRID] ", "PASS" if all_ok else "FAIL")
 	quit(0 if all_ok else 1)

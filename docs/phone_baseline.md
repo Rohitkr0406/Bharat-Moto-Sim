@@ -104,3 +104,22 @@ Target check (`avg_phys_ms ≤ 8.0 ms`): Spawn is **8.10 ms** (almost there), Ex
 12-28 15:25:57.481 12494 12772 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.13 frames=66 avg_fps=6.5 worst_ms=161.8 avg_phys_ms=37.76 avg_proc_ms=13.65 avg_dc=687 avg_tris=278198
 12-28 15:25:57.482 12494 12772 I godot   : PERF BENCH DONE (settings restored)
 ```
+
+### Raw `PERF BENCH` Logcat Lines — S3 Change 1 (`e7f66ec`)
+
+```text
+12-28 15:50:09.653 16507 16566 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 15:50:19.618 16507 16566 I godot   : PERF BENCH phase=baseline sec=10.02 frames=239 avg_fps=23.9 worst_ms=77.7 avg_phys_ms=8.10 avg_proc_ms=29.77 avg_dc=746 avg_tris=950100
+12-28 15:50:29.640 16507 16566 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.02 frames=240 avg_fps=23.9 worst_ms=50.4 avg_phys_ms=2.33 avg_proc_ms=39.81 avg_dc=719 avg_tris=939071
+12-28 15:50:39.684 16507 16566 I godot   : PERF BENCH phase=mirrors_off sec=10.04 frames=240 avg_fps=23.9 worst_ms=62.1 avg_phys_ms=7.82 avg_proc_ms=29.59 avg_dc=585 avg_tris=657678
+12-28 15:50:49.725 16507 16566 I godot   : PERF BENCH phase=shadows_off sec=10.04 frames=240 avg_fps=23.9 worst_ms=53.8 avg_phys_ms=8.58 avg_proc_ms=27.65 avg_dc=700 avg_tris=932748
+12-28 15:50:59.742 16507 16566 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.02 frames=240 avg_fps=24.0 worst_ms=53.6 avg_phys_ms=9.58 avg_proc_ms=27.06 avg_dc=738 avg_tris=947051
+12-28 15:50:59.743 16507 16566 I godot   : PERF BENCH DONE (settings restored)
+12-28 15:52:53.724 16507 16566 I godot   : PERF BENCH START phases=5 phase_sec=10.0
+12-28 15:53:03.729 16507 16566 I godot   : PERF BENCH phase=baseline sec=10.04 frames=189 avg_fps=18.8 worst_ms=90.2 avg_phys_ms=14.52 avg_proc_ms=13.65 avg_dc=814 avg_tris=270311
+12-28 15:53:13.740 16507 16566 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.01 frames=414 avg_fps=41.4 worst_ms=59.8 avg_phys_ms=3.04 avg_proc_ms=23.08 avg_dc=628 avg_tris=261210
+12-28 15:53:23.768 16507 16566 I godot   : PERF BENCH phase=mirrors_off sec=10.03 frames=158 avg_fps=15.8 worst_ms=78.2 avg_phys_ms=14.89 avg_proc_ms=15.45 avg_dc=748 avg_tris=157579
+12-28 15:53:33.777 16507 16566 I godot   : PERF BENCH phase=shadows_off sec=10.01 frames=185 avg_fps=18.5 worst_ms=74.9 avg_phys_ms=15.36 avg_proc_ms=14.02 avg_dc=715 avg_tris=260673
+12-28 15:53:43.809 16507 16566 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.03 frames=194 avg_fps=19.3 worst_ms=68.3 avg_phys_ms=14.55 avg_proc_ms=14.21 avg_dc=818 avg_tris=271230
+12-28 15:53:43.810 16507 16566 I godot   : PERF BENCH DONE (settings restored)
+```
