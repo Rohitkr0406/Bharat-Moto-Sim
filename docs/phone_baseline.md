@@ -46,6 +46,22 @@ Physics time (`avg_phys_ms`):
 - Once `traffic_hazards_off` removes the CPU stall, the same debug APK jumps immediately to **32.1 FPS (spawn)** and **40.9 FPS (Exhibition Rd)** — already above Gate 1 (25 FPS) and Gate 2 (30 FPS) before any GPU optimization!
 - **Recommended Phase 1 order**: **S3 (Traffic CPU) MUST come FIRST.** S4 (render scale 0.75) gives zero benefit right now and should only come after S3 exposes the real GPU frame cost (note `avg_proc_ms` rises to ~24.7–29.4 ms when traffic is off, so GPU/render optimizations like S4/S5/S7 will matter after S3).
 
+## S3 Step 1 — Phone CPU Split Profile (Debug APK, before any optimization)
+
+Measured on `22101320I` using debug-only `Time.get_ticks_usec()` accumulators (`PERF SPLIT` every 2 s):
+
+| Spot | Awake veh | Awake haz | Total `physics_ms` | `TrafficAgent` total | ↳ `awareness` | ↳ `lat_clamp` | ↳ `sep_peers` | ↳ `move_and_slide` | ↳ other GDScript | `GaliHazardAI` | `TrafficDirector` | `CityLifeDirector` | Non-AI physics |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Spawn** (`15:37:14–22`) | 41 | 9 | **~20.0 ms/t** | **15.3–15.6 ms/t** | 4.1–4.3 | 5.4 | 3.2 | 0.9–1.0 | ~1.7 | **0.06 ms/t** | 0.16 ms/f | 0.75 ms/f (`walk=0.61`, `rec=0.14`) | ~4.4 ms/t |
+| **Exhibition Rd jn** (`15:40:13–42`) | 55 | 6 | **~29.2–30.7 ms/t** | **24.5–26.1 ms/t** | 8.5–9.4 | 7.1–8.3 | 4.7 | 2.1–2.3 | ~1.6 | **0.05 ms/t** | 0.19 ms/f | 0.52 ms/f (`walk=0.51`, `rec=0.01`) | ~4.4 ms/t |
+
+Key takeaways:
+- **99.6%+ of AI CPU time is inside `TrafficAgent`**.
+- `GaliHazardAI` (0.05–0.06 ms/t), `TrafficDirector` (0.16–0.19 ms/f), and `CityLifeDirector` walkers/recycle (0.52–0.75 ms/f) are negligible.
+- Inside `TrafficAgent`, **83–84% of the cost** is the three O(N²) neighbor-scan functions: `awareness` + `lat_clamp` + `sep_peers` (calling allocating `get_active_agents()` 4–6× per tick on every awake vehicle up to 400 m away).
+- O(N²) confirmed: going from **41 → 55 awake vehicles (1.34×)** made `awareness` jump **4.2 → 9.0 ms/t (2.14×)**.
+- **Fix budget to reach `avg_phys_ms ≤ 8.0 ms`**: non-AI floor is ~4.4 ms/t, so `TrafficAgent` total must drop from **15.4 / 25.3 ms/t** to **≤ 3.5 ms/t**.
+
 ## Raw `PERF BENCH` Logcat Lines
 
 ```text

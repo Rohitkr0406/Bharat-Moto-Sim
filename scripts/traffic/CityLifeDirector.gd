@@ -159,14 +159,23 @@ func _process(delta: float) -> void:
 		return
 	if not _is_district_within_range(TrafficDirector.SLEEP_DIST_M):
 		return
+	var _prof := OS.is_debug_build()
+	var _pt0 := Time.get_ticks_usec() if _prof else 0
 	# Animate sidewalk walkers smoothly every frame (zero physics cost!)
 	_step_walkers(delta)
+	var _pw1 := Time.get_ticks_usec() if _prof else 0
 
 	# Recycle/stream distant vehicles via object pool at 2 Hz (zero allocs)
 	_update_timer += delta
 	if _update_timer >= 0.5:
 		_update_timer = 0.0
 		_recycle_far_vehicles()
+	if _prof:
+		var _pt1 := Time.get_ticks_usec()
+		TrafficDirector.prof_walkers_us += _pw1 - _pt0
+		TrafficDirector.prof_recycle_us += _pt1 - _pw1
+		TrafficDirector.prof_cld_us += _pt1 - _pt0
+		TrafficDirector.prof_cld_frames += 1
 
 
 func _load_scene(rel_path: String) -> PackedScene:

@@ -39,6 +39,7 @@ var _log_frames: int = 0
 var _log_worst_ms: float = 0.0
 var _log_phys_sum_ms: float = 0.0
 var _log_proc_sum_ms: float = 0.0
+var _log_start_phys_frames: int = 0
 var _prev_frame_usec: int = 0
 
 # BENCH state machine
@@ -271,12 +272,30 @@ func _process(delta: float) -> void:
 	_log_phys_sum_ms += phys_ms
 	_log_proc_sum_ms += proc_ms
 	if _log_elapsed_s >= 2.0:
+		var phys_frames := maxi(Engine.get_physics_frames() - _log_start_phys_frames, 1)
+		var inv_pf := 1.0 / (float(phys_frames) * 1000.0)
+		var inv_fr := 1.0 / (float(maxi(_log_frames, 1)) * 1000.0)
 		var avg_fps := float(_log_frames) / maxf(_log_elapsed_s, 0.001)
 		var avg_phys := _log_phys_sum_ms / float(maxi(_log_frames, 1))
 		var avg_proc := _log_proc_sum_ms / float(maxi(_log_frames, 1))
 		print("PERF tick fps=%.1f worst_ms=%.1f physics_ms=%.2f process_ms=%.2f draw_calls=%d tris=%d" % [
 			avg_fps, _log_worst_ms, avg_phys, avg_proc, draw_calls, tris
 		])
+		print("PERF SPLIT pf=%d fr=%d | veh=%.2fms/t (t=%d aw=%.2f lat=%.2f mv=%.2f sep=%.2f) haz=%.2fms/t (t=%d) td=%.2fms/f cld=%.2fms/f (walk=%.2f rec=%.2f)" % [
+			phys_frames, _log_frames,
+			float(TrafficDirector.prof_veh_us) * inv_pf, TrafficDirector.prof_veh_ticks,
+			float(TrafficDirector.prof_veh_aware_us) * inv_pf,
+			float(TrafficDirector.prof_veh_lat_us) * inv_pf,
+			float(TrafficDirector.prof_veh_move_us) * inv_pf,
+			float(TrafficDirector.prof_veh_sep_us) * inv_pf,
+			float(TrafficDirector.prof_haz_us) * inv_pf, TrafficDirector.prof_haz_ticks,
+			float(TrafficDirector.prof_td_us) * inv_fr,
+			float(TrafficDirector.prof_cld_us) * inv_fr,
+			float(TrafficDirector.prof_walkers_us) * inv_fr,
+			float(TrafficDirector.prof_recycle_us) * inv_fr,
+		])
+		TrafficDirector.reset_prof_counters()
+		_log_start_phys_frames = Engine.get_physics_frames()
 		_log_elapsed_s = 0.0
 		_log_frames = 0
 		_log_worst_ms = 0.0

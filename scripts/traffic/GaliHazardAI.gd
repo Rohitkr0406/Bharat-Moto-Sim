@@ -243,6 +243,15 @@ func _physics_process(delta: float) -> void:
 		if _hint_ring != null:
 			_hint_ring.visible = false
 		return
+	var _prof := OS.is_debug_build()
+	var _pt0 := Time.get_ticks_usec() if _prof else 0
+	_physics_process_impl(delta)
+	if _prof:
+		TrafficDirector.prof_haz_us += Time.get_ticks_usec() - _pt0
+		TrafficDirector.prof_haz_ticks += 1
+
+
+func _physics_process_impl(delta: float) -> void:
 
 	# Check horn actively
 	if bike_ref.horn_pressed:

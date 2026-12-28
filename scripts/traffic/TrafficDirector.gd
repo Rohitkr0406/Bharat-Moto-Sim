@@ -32,6 +32,39 @@ var _sleep_check_timer: float = 0.0
 var _overtake_candidate: TrafficAgent = null
 var _overtake_signaled: bool = false
 
+# Debug-only CPU profiler accumulators (reset every 2 s by DebugStatsOverlay)
+static var prof_veh_us: int = 0
+static var prof_veh_ticks: int = 0
+static var prof_veh_aware_us: int = 0
+static var prof_veh_lat_us: int = 0
+static var prof_veh_move_us: int = 0
+static var prof_veh_sep_us: int = 0
+static var prof_haz_us: int = 0
+static var prof_haz_ticks: int = 0
+static var prof_td_us: int = 0
+static var prof_td_frames: int = 0
+static var prof_cld_us: int = 0
+static var prof_cld_frames: int = 0
+static var prof_walkers_us: int = 0
+static var prof_recycle_us: int = 0
+
+
+static func reset_prof_counters() -> void:
+	prof_veh_us = 0
+	prof_veh_ticks = 0
+	prof_veh_aware_us = 0
+	prof_veh_lat_us = 0
+	prof_veh_move_us = 0
+	prof_veh_sep_us = 0
+	prof_haz_us = 0
+	prof_haz_ticks = 0
+	prof_td_us = 0
+	prof_td_frames = 0
+	prof_cld_us = 0
+	prof_cld_frames = 0
+	prof_walkers_us = 0
+	prof_recycle_us = 0
+
 
 func register_agent(a: TrafficAgent) -> void:
 	if a == null:
@@ -234,6 +267,7 @@ func check_overtaking_clearance(from_pos: Vector3, forward_dir: Vector3, overtak
 func _process(delta: float) -> void:
 	if bike_body == null:
 		return
+	var _pt0 := Time.get_ticks_usec() if OS.is_debug_build() else 0
 
 	_horn_cooldown = maxf(0.0, _horn_cooldown - delta)
 	_beam_cooldown = maxf(0.0, _beam_cooldown - delta)
@@ -276,6 +310,9 @@ func _process(delta: float) -> void:
 				a.notify_player_signal(bike_pos, bike_fwd, false, true)
 
 	_monitor_traffic_safety(bike_pos, bike_fwd, bike_right, now)
+	if OS.is_debug_build():
+		prof_td_us += Time.get_ticks_usec() - _pt0
+		prof_td_frames += 1
 
 
 func _monitor_traffic_safety(bike_pos: Vector3, bike_fwd: Vector3, bike_right: Vector3, now: float) -> void:

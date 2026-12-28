@@ -486,6 +486,8 @@ func get_blindspot_zone_for(world_pos: Vector3) -> String:
 func _physics_process(delta: float) -> void:
 	if is_sleeping or waypoints.size() < 2 or vehicle_type == "parked_scooter":
 		return
+	var _prof := OS.is_debug_build()
+	var _pt0 := Time.get_ticks_usec() if _prof else 0
 
 	_weave_time += delta
 	_flash_time += delta
@@ -501,8 +503,16 @@ func _physics_process(delta: float) -> void:
 	var seg := _resolve_path_segment()
 	if not bool(seg["valid"]):
 		velocity = velocity.move_toward(Vector3.ZERO, 8.0 * delta)
+		var _pm0 := Time.get_ticks_usec() if _prof else 0
 		move_and_slide()
+		var _pm1 := Time.get_ticks_usec() if _prof else 0
 		_separate_from_peers()
+		if _prof:
+			var _pt1 := Time.get_ticks_usec()
+			TrafficDirector.prof_veh_move_us += _pm1 - _pm0
+			TrafficDirector.prof_veh_sep_us += _pt1 - _pm1
+			TrafficDirector.prof_veh_us += _pt1 - _pt0
+			TrafficDirector.prof_veh_ticks += 1
 		return
 
 	var seg_fwd: Vector3 = seg["fwd"]
@@ -516,7 +526,10 @@ func _physics_process(delta: float) -> void:
 	_update_heavy_vehicle_state(delta)
 	_update_wrong_side_headlight(seg_fwd)
 
+	var _pa0 := Time.get_ticks_usec() if _prof else 0
 	var awareness := _evaluate_traffic_awareness(seg_fwd, seg_right)
+	if _prof:
+		TrafficDirector.prof_veh_aware_us += Time.get_ticks_usec() - _pa0
 	var has_tailgater: bool = bool(awareness["has_tailgater"])
 	var leader_cap: float = float(awareness["leader_cap"])
 	var oncoming_avoid: float = float(awareness["oncoming_avoid"])
@@ -535,8 +548,16 @@ func _physics_process(delta: float) -> void:
 		_sudden_stop_timer -= delta
 		lateral_offset = lerpf(lateral_offset, _yield_target_offset, 3.0 * delta)
 		velocity = velocity.move_toward(Vector3.ZERO, 11.0 * delta)
+		var _pm0 := Time.get_ticks_usec() if _prof else 0
 		move_and_slide()
+		var _pm1 := Time.get_ticks_usec() if _prof else 0
 		_separate_from_peers()
+		if _prof:
+			var _pt1 := Time.get_ticks_usec()
+			TrafficDirector.prof_veh_move_us += _pm1 - _pm0
+			TrafficDirector.prof_veh_sep_us += _pt1 - _pm1
+			TrafficDirector.prof_veh_us += _pt1 - _pt0
+			TrafficDirector.prof_veh_ticks += 1
 		return
 
 	var desired_lat := 0.0
@@ -549,7 +570,10 @@ func _physics_process(delta: float) -> void:
 	elif vehicle_type == "e_rickshaw":
 		desired_lat = sin(_weave_time * _weave_freq + _weave_phase) * _weave_amp
 
+	var _pl0 := Time.get_ticks_usec() if _prof else 0
 	var safe_lat := _clamp_safe_lateral_offset(desired_lat, seg_fwd, seg_right)
+	if _prof:
+		TrafficDirector.prof_veh_lat_us += Time.get_ticks_usec() - _pl0
 	if _avoid_timer > 0.0:
 		_avoid_timer -= delta
 		if _is_lateral_position_clear(_avoid_offset, seg_fwd, seg_right):
@@ -613,8 +637,11 @@ func _physics_process(delta: float) -> void:
 		var look_target := global_position + desired_dir
 		look_at(Vector3(look_target.x, global_position.y, look_target.z), Vector3.UP)
 
+	var _pm0 := Time.get_ticks_usec() if _prof else 0
 	move_and_slide()
+	var _pm1 := Time.get_ticks_usec() if _prof else 0
 	_separate_from_peers()
+	var _ps1 := Time.get_ticks_usec() if _prof else 0
 	_ignore_road_surface_colliders()
 	_check_lateral_wall_collisions(seg_right)
 	_steer_around_static_obstacles(seg_fwd, seg_right)
@@ -628,6 +655,11 @@ func _physics_process(delta: float) -> void:
 	var is_braking := (target_speed < current_horiz_speed - 0.8) or (target_speed < 0.25)
 	for tm: StandardMaterial3D in _tail_mats:
 		tm.emission_energy_multiplier = 4.2 if is_braking else 1.1
+	if _prof:
+		TrafficDirector.prof_veh_move_us += _pm1 - _pm0
+		TrafficDirector.prof_veh_sep_us += _ps1 - _pm1
+		TrafficDirector.prof_veh_us += Time.get_ticks_usec() - _pt0
+		TrafficDirector.prof_veh_ticks += 1
 
 
 func _resolve_path_segment() -> Dictionary:
