@@ -1,32 +1,15 @@
 <!doctype html>
-<meta charset="utf-8">
-<title>Bharat Moto Sim · 2400×1080 design study</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bharat Moto Sim / Game UI</title>
 <style>
-body{margin:0;background:#070a0e;color:white;font:600 38px "Segoe UI",sans-serif}
-section{width:2400px;height:1080px;position:relative;box-sizing:border-box;padding:80px;background:radial-gradient(ellipse at 70% 50%,#28394a,#10161f 70%);margin-bottom:40px}
-strong{font-size:34px;color:#ffb32f;letter-spacing:4px}
-h1{font-size:88px;margin:28px 0 60px}
-aside{width:520px}b{display:block;background:#273442;border-radius:20px;margin-bottom:16px;padding:27px 36px}
-aside b:first-child,em{background:#ffb32f;color:#10161f}
-article{position:absolute;top:300px;left:710px;width:1500px}
-em{font-style:normal;position:absolute;right:90px;bottom:80px;border-radius:20px;padding:40px 120px}
-.bike{font-size:180px;text-align:center;letter-spacing:-14px;color:#87929d;padding-top:130px}
-.road{position:absolute;inset:35% 0 0;background:#49525b;clip-path:polygon(45% 0,55% 0,92% 100%,8% 100%)}
-.ride b{position:absolute;background:#111922e8;border:2px solid #586573;text-align:center}
-.ride .speed{bottom:140px;left:1000px;width:330px;font-size:54px;color:#ffb32f}
-footer{position:absolute;display:flex;gap:16px;bottom:10px;left:810px}footer span{background:#151d25;padding:30px 45px;border-radius:20px}
+@font-face{font-family:Race;src:url("../assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf")}
+body{background:#070c1b;color:white;max-width:2400px;margin:auto;font:clamp(18px,2.4vw,44px) Race,sans-serif}
+img{display:block;width:100%;height:auto}
+header{padding:0.8em 1.2em;display:flex;justify-content:space-between}span{color:#45f5d2}
 </style>
-<style>
-body{max-width:2400px;margin:auto}
-img{display:block;width:100%;height:auto;margin:0 auto 24px}
-nav{font-size:clamp(15px,1.6vw,36px);padding:1em;color:#ffb32f}
-section{zoom:min(1,calc(100vw / 2400px))}
-</style>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<nav>In-game preview / Daldali Gali</nav>
-<img src="riding.jpg" alt="Riding HUD with separate ignition icons">
-<img src="paused.jpg" alt="Pause with the game visible">
-<img src="controls.jpg" alt="Controls with independent tilt steering and Customize layout">
-<nav>Menu concepts</nav>
-<section><strong>BHARAT MOTO SIM</strong><h1>Free roam</h1><aside><b>Patna Daldali Gali</b><b>City Arterial</b><b>Marine Drive</b><b>Training Yard</b><b>RTO track</b></aside><article class="bike">◯ ╱━━╲ ◯</article><em>Ride now</em></section>
-<section><strong>GARAGE　 /　 01</strong><h1>Commuter 150</h1><aside><b>Street</b><b>Handbook</b><b>Controls</b></aside><article class="bike">◯ ╱━━╲ ◯</article><em>Back</em></section>
+<header><span>01 / RIDE</span> BHARAT MOTO SIM</header><img alt="RIDE" src="riding.jpg">
+<header><span>02 / PAUSE</span> BHARAT MOTO SIM</header><img alt="PAUSE" src="paused.jpg">
+<header><span>03 / SETTINGS</span> BHARAT MOTO SIM</header><img alt="SETTINGS" src="controls.jpg">
+<header><span>04 / CUSTOM LAYOUT</span> BHARAT MOTO SIM</header><img alt="CUSTOM LAYOUT" src="editor.jpg">
+<header><span>05 / GARAGE</span> BHARAT MOTO SIM</header><img alt="GARAGE" src="garage.jpg">
+</html>

@@ -272,10 +272,14 @@ static func run(tree: SceneTree) -> void:
 	hc.grid_snap_enabled = false
 	hc.set_widget_transform(InputController.ControlMode.CLAW_4F, "ClutchSlider", 0.12, 0.33, 1.55, 0.75)
 	var tmp_path := "user://test_hud_claw.json"
+	hc.get_mode_layout(InputController.ControlMode.CLAW_4F)["Map"]["hidden"] = true
+	hc.set_widget_transform(InputController.ControlMode.CLAW_4F, "Map",0.71,0.26,1.3,0.8)
 	assert_true(hc.save_mode(InputController.ControlMode.CLAW_4F, tmp_path), "HUD layout must save cleanly")
 
 	var hc2 := HUDCustomizer.new()
 	assert_true(hc2.load_mode(InputController.ControlMode.CLAW_4F, tmp_path), "HUD layout must reload cleanly")
+	var map_cfg: Dictionary = hc2.get_mode_layout(InputController.ControlMode.CLAW_4F)["Map"]
+	assert_true(map_cfg.hidden and is_equal_approx(map_cfg.scale,1.3) and is_equal_approx(map_cfg.nx,0.71), "Map visibility and transform persist")
 	var reloaded: Dictionary = hc2.get_mode_layout(InputController.ControlMode.CLAW_4F)["ClutchSlider"]
 	assert_true(absf(float(reloaded["scale"]) - 1.55) < 0.01 and absf(float(reloaded["nx"]) - 0.12) < 0.01,
 		"Reloaded widget position & scale must match saved custom layout")

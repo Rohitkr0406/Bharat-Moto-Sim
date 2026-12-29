@@ -9,7 +9,7 @@ extends CanvasLayer
 ##   marker & live needle), Throttle, and Front Brake (zero clunky white VSlider balls)
 ## - Collapsible Pre-Ride Pill (Stand/Key/Run/Start) that tucks cleanly while riding
 ## - Free Roam district badge + quick Zone Warp drawer
-## - ChakraPetch typography (>= 12-13px micro-labels, 15px+ banners/pills).
+## - Barlow typography (>= 12-13px micro-labels, 15px+ banners/pills).
 
 signal open_settings_requested()
 signal exit_to_menu_requested()
@@ -19,21 +19,21 @@ signal mode_changed(new_mode: int)
 signal zone_warp_requested(zone_id: String)
 
 const ICON_BASE_DIR := "res://assets/textures/icons/"
-const FONT_BOLD: Font = preload("res://assets/fonts/ChakraPetch-Bold.ttf")
-const FONT_SEMI: Font = preload("res://assets/fonts/ChakraPetch-SemiBold.ttf")
-const FONT_MED: Font = preload("res://assets/fonts/ChakraPetch-Medium.ttf")
+const FONT_BOLD: Font = preload("res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf")
+const FONT_SEMI: Font = preload("res://assets/fonts/race-Barlow-SemiBold.ttf")
+const FONT_MED: Font = preload("res://assets/fonts/race-Barlow-Medium.ttf")
 
-const COL_RIBBON_BG := Color(0.055, 0.063, 0.078, 0.72)  # rgba(14,16,20,0.72)
-const COL_MATTE_BG := Color(0.075, 0.082, 0.102, 0.90)   # #13151A 90%
-const COL_PAD_BG := Color(0.059, 0.067, 0.082, 0.58)     # rgba(15,17,21,0.58)
+const COL_RIBBON_BG := Color("#081127cf")
+const COL_MATTE_BG := Color("#0b142ae8")
+const COL_PAD_BG := Color("#08162bb0")
 const COL_PAD_RIM := Color(1.0, 1.0, 1.0, 0.22)          # #FFFFFF38
-const COL_HAIRLINE := Color(0.173, 0.196, 0.231, 0.90)   # #2C323B
-const COL_SAFFRON := Color(0.961, 0.620, 0.043, 1.0)     # #F59E0B
+const COL_HAIRLINE := Color("#34486b")
+const COL_SAFFRON := Color("#45f5d2")
 const COL_TEXT := Color(0.973, 0.980, 0.988, 1.0)        # #F8FAFC
-const COL_MUTED := Color(0.620, 0.667, 0.737, 1.0)
-const COL_GREEN := Color(0.133, 0.773, 0.369, 1.0)       # #22C55E
-const COL_RED := Color(0.937, 0.267, 0.267, 1.0)         # #EF4444
-const COL_BLUE := Color(0.231, 0.510, 0.965, 1.0)        # #3B82F6
+const COL_MUTED := Color("#acbcda")
+const COL_GREEN := Color("#57f3a7")
+const COL_RED := Color("#ff526b")
+const COL_BLUE := Color("#4bbdff")
 
 @export var bike_body: MotorcycleBody
 @export var input_ctrl: InputController
@@ -41,6 +41,11 @@ const COL_BLUE := Color(0.231, 0.510, 0.965, 1.0)        # #3B82F6
 var customizer: HUDCustomizer = HUDCustomizer.new()
 var widgets: Dictionary = {} # widget_id -> Control
 var edit_mode: bool = false
+const EXTRAS := {"Route": Vector2(246,72),"Map":Vector2(168,126),"Warp":Vector2(104,44),"Bench":Vector2(82,40)}
+var bench_control: Button
+var _hide_button: Button
+var _editor_top := false
+var _route_active := false
 var selected_widget_id: String = ""
 var _dragging_widget_id: String = ""
 var _drag_offset: Vector2 = Vector2.ZERO
@@ -127,9 +132,6 @@ var _last_drawn_clutch_bite: bool = false
 var _last_drawn_throttle: float = -1.0
 var _last_drawn_fbrake: float = -1.0
 
-var _sc_l_btn: Button
-var _cam_btn: Button
-var _sc_r_btn: Button
 var _cfg_btn: Button
 
 var _kick_panel: PanelContainer
@@ -420,7 +422,8 @@ func set_lesson_status(title: String, objective: String) -> void:
 	set_free_roam_mode(is_fr, _free_roam_zone_id)
 	if _lesson_banner == null:
 		return
-	_lesson_banner.visible = not title.is_empty()
+	_route_active = not title.is_empty()
+	_lesson_banner.visible = _route_active
 	if is_fr:
 		_lesson_tag_lbl.text = "FREE ROAM"
 		_lesson_tag_lbl.add_theme_color_override("font_color", COL_SAFFRON)
@@ -501,7 +504,8 @@ func _build_top_cluster_and_coach() -> void:
 	_zone_warp_btn = _create_pill_icon_button("free_roam.png", "WARP ▾", Vector2(96, 26), 13)
 	_zone_warp_btn.visible = false
 	_zone_warp_btn.pressed.connect(_toggle_zone_warp_drawer)
-	l_hdr.add_child(_zone_warp_btn)
+	_root.add_child(_zone_warp_btn)
+	_zone_warp_btn.custom_minimum_size = EXTRAS.Warp
 
 	_lesson_title_lbl = Label.new()
 	_apply_lbl_font(_lesson_title_lbl, 15, COL_TEXT, true)
@@ -1143,29 +1147,19 @@ func _build_widgets() -> void:
 	_kick_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_kick_track.add_child(_kick_hint)
 
-	# 11. View / Shoulder Check / Camera / Settings Tactile Bar
-	var view_box := _make_widget_box("ViewCluster", Vector2(216, 56), 28)
-	var vw_h := HBoxContainer.new()
-	vw_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	vw_h.add_theme_constant_override("separation", 6)
-	vw_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	view_box.add_child(vw_h)
-
-	_sc_l_btn = _create_icon_button("look_left.png", "", Vector2(46, 44), true, 28.0)
-	_sc_l_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vw_h.add_child(_sc_l_btn)
-
-	_cam_btn = _create_icon_button("camera.png", "", Vector2(46, 44), true, 28.0)
-	_cam_btn.pressed.connect(func(): if not edit_mode: camera_toggle_requested.emit())
-	vw_h.add_child(_cam_btn)
-
-	_sc_r_btn = _create_icon_button("look_right.png", "", Vector2(46, 44), true, 28.0)
-	_sc_r_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vw_h.add_child(_sc_r_btn)
-
+	# Editor proxies keep externally owned controls in their original CanvasLayers.
+	for id: String in EXTRAS:
+		var proxy := _make_widget_box(id, EXTRAS[id])
+		var title := Label.new()
+		title.text = id.to_upper()
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_apply_lbl_font(title,16,COL_TEXT,true)
+		proxy.add_child(title)
+	var view_box := _make_widget_box("ViewCluster", Vector2(64, 54), 24)
 	_cfg_btn = _create_icon_button("settings.png", "", Vector2(46, 44), true, 28.0)
 	_cfg_btn.pressed.connect(func(): open_settings_requested.emit())
-	vw_h.add_child(_cfg_btn)
+	view_box.add_child(_cfg_btn)
 
 	# 12. Recenter Tilt Top-Right Chip (Tilt / Gyro Mode only, clear of 3D speedo)
 	var recenter_box := _make_widget_box("RecenterTiltBtn", Vector2(68, 50), 6)
@@ -1243,7 +1237,7 @@ func _build_editor_bar() -> void:
 	btns.add_theme_constant_override("separation", 12)
 	v.add_child(btns)
 
-	_editor_snap_btn = CheckButton.new()
+	_editor_snap_btn = preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	_editor_snap_btn.text = "Snap Grid"
 	_editor_snap_btn.add_theme_font_override("font", FONT_SEMI)
 	_editor_snap_btn.add_theme_font_size_override("font_size", 14)
@@ -1253,6 +1247,29 @@ func _build_editor_bar() -> void:
 		_editor_grid_overlay.queue_redraw()
 	)
 	btns.add_child(_editor_snap_btn)
+	_hide_button = Button.new()
+	_hide_button.text = "HIDE"
+	_hide_button.custom_minimum_size = Vector2(88,42)
+	_style_tactical_button(_hide_button,false,6)
+	_hide_button.disabled = true
+	_hide_button.pressed.connect(func():
+		if selected_widget_id.is_empty():
+			return
+		var cfg: Dictionary = customizer.get_mode_layout(_current_mode())[selected_widget_id]
+		cfg.hidden = not cfg.get("hidden",false)
+		_hide_button.text = "SHOW" if cfg.hidden else "HIDE"
+		_apply_current_layout()
+	)
+	btns.add_child(_hide_button)
+	var dock := Button.new()
+	dock.text = "MOVE BAR"
+	dock.custom_minimum_size = Vector2(94,42)
+	_style_tactical_button(dock,false,6)
+	dock.pressed.connect(func():
+		_editor_top = not _editor_top
+		_apply_current_layout()
+	)
+	btns.add_child(dock)
 
 	var reset_btn := Button.new()
 	reset_btn.text = "RESET"
@@ -1318,7 +1335,7 @@ func _set_widget_children_interactive(ctrl: Node, interactive: bool) -> void:
 	for ch: Node in ctrl.get_children():
 		if ch is Control:
 			var c := ch as Control
-			if c in [_clutch_slider, _clutch_pull_btn, _g_up_btn, _g_dn_btn, _btn_steer_l, _btn_steer_r, _throttle_slider, _fbrake_slider, _rbrk_btn, _horn_btn, _rev_walk_btn, _start_btn, _kick_track, _sc_l_btn, _sc_r_btn, _recenter_btn]:
+			if c in [_clutch_slider, _clutch_pull_btn, _g_up_btn, _g_dn_btn, _btn_steer_l, _btn_steer_r, _throttle_slider, _fbrake_slider, _rbrk_btn, _horn_btn, _rev_walk_btn, _start_btn, _kick_track, _recenter_btn]:
 				c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			elif c is BaseButton or c is Slider:
 				c.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
@@ -1378,6 +1395,8 @@ func set_edit_mode(enabled: bool) -> void:
 		var ctrl := widgets[wid] as Control
 		ctrl.visible = _is_widget_visible(wid)
 		_set_widget_children_interactive(ctrl, not enabled)
+	_apply_current_layout()
+	_sync_extras()
 	_update_widget_edit_styles(1.0)
 
 
@@ -1393,7 +1412,10 @@ func _tilt_active() -> bool:
 	return input_ctrl == null or input_ctrl.uses_tilt()
 
 func _is_widget_visible(wid: String) -> bool:
-	var mode := _current_mode()
+	if wid in EXTRAS:
+		return edit_mode
+	if not edit_mode and customizer.get_mode_layout(_current_mode())[wid].get("hidden",false):
+		return false
 	if wid == "RecenterTiltBtn" and not _tilt_active():
 		return false
 	if edit_mode:
@@ -1460,7 +1482,7 @@ func _layout_top_chrome(vp_size: Vector2) -> void:
 			var max_ew := minf(540.0, (vp_size.x - margin * 2.0) / ui_scale)
 			_editor_bar.custom_minimum_size.x = max_ew
 			var ed_w := maxf(_editor_bar.size.x, max_ew) * ui_scale
-			_editor_bar.position = Vector2((vp_size.x - ed_w) * 0.5, margin)
+			_editor_bar.position = Vector2((vp_size.x - ed_w) * 0.5, margin if _editor_top else vp_size.y * 0.31)
 
 
 func _apply_current_layout() -> void:
@@ -1490,6 +1512,8 @@ func _apply_current_layout() -> void:
 
 	for wid: String in widgets.keys():
 		widgets[wid].visible = _is_widget_visible(wid)
+		if edit_mode and customizer.get_mode_layout(mode)[wid].get("hidden",false):
+			widgets[wid].modulate.a = 0.35
 	if _editor_grid_overlay != null and edit_mode:
 		_editor_grid_overlay.queue_redraw()
 
@@ -1521,9 +1545,24 @@ func _on_widget_gui_input(event: InputEvent, wid: String) -> void:
 	if not edit_mode:
 		return
 	var ctrl := widgets[wid] as Control
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		var proxy: InputEventMouse
+		if event is InputEventScreenTouch:
+			var touch := InputEventMouseButton.new()
+			touch.button_index = MOUSE_BUTTON_LEFT
+			touch.pressed = event.pressed and not event.canceled
+			proxy = touch
+		else:
+			proxy = InputEventMouseMotion.new()
+		proxy.global_position = ctrl.get_global_transform_with_canvas() * event.position
+		_on_widget_gui_input(proxy,wid)
+		ctrl.accept_event()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			selected_widget_id = wid
+			_hide_button.disabled = false
+			_hide_button.text = "SHOW" if customizer.get_mode_layout(_current_mode())[wid].get("hidden",false) else "HIDE"
 			_dragging_widget_id = wid
 			_drag_offset = ctrl.position - event.global_position
 			var cfg: Dictionary = customizer.get_mode_layout(_current_mode())[wid]
@@ -1686,8 +1725,6 @@ func _handle_touch_press(touch_idx: int, pos: Vector2) -> bool:
 		["horn", _horn_btn],
 		["reverse_walk", _rev_walk_btn],
 		["self_start", _start_btn],
-		["look_left", _sc_l_btn],
-		["look_right", _sc_r_btn],
 	]:
 		var action_id: String = str(pair[0])
 		var btn: Button = pair[1] as Button
@@ -1802,8 +1839,6 @@ func _sync_hold_inputs() -> void:
 	_set_btn_active(_horn_btn, horn, COL_SAFFRON)
 	_set_btn_active(_rev_walk_btn, rev_walk, COL_SAFFRON)
 	_set_btn_active(_start_btn, start, COL_GREEN)
-	_set_btn_active(_sc_l_btn, look_l, COL_SAFFRON)
-	_set_btn_active(_sc_r_btn, look_r, COL_SAFFRON)
 
 
 func reset_for_restart() -> void:
@@ -1929,8 +1964,43 @@ func _update_clutch_needle_and_fills(dt: Drivetrain) -> void:
 		_fbrake_bar_canvas.queue_redraw()
 
 
+func _sync_extras() -> void:
+	var cfg := customizer.get_mode_layout(_current_mode())
+	for id: String in EXTRAS:
+		var proxy := widgets.get(id) as Control
+		if not is_instance_valid(proxy):
+			continue
+		var actual: Control
+		var active := false
+		match id:
+			"Route":
+				actual = _lesson_banner
+				active = _route_active
+			"Warp":
+				actual = _zone_warp_btn
+				active = _free_roam_active
+			"Map":
+				actual = _minimap
+				active = _minimap.map_active
+			"Bench":
+				actual = bench_control
+				if is_instance_valid(actual):
+					var overlay := actual.get_parent() as DebugStatsOverlay
+					active = overlay.session_active and overlay._tools_visible()
+		if not is_instance_valid(actual):
+			continue
+		actual.visible = active and not edit_mode and not cfg[id].get("hidden",false)
+		actual.position = proxy.position
+		actual.scale = proxy.scale
+		actual.modulate.a = proxy.modulate.a
+	if _zone_warp_drawer != null:
+		var vp := get_viewport().get_visible_rect().size
+		var bounds := _zone_warp_drawer.size * _zone_warp_drawer.scale
+		_zone_warp_drawer.position = (_zone_warp_btn.position + Vector2(0,50)).clamp(Vector2.ZERO,(vp-bounds).max(Vector2.ZERO))
+
 func _process(delta: float) -> void:
 	_ensure_input_signals()
+	_sync_extras()
 
 	var chase_active := _is_chase_camera_active()
 	if chase_active != _last_chase_cam_active:

@@ -61,6 +61,7 @@ func set_widget_transform(mode: int, widget_id: String, nx: float, ny: float, sc
 	var target_nx := snap_norm(nx) if grid_snap_enabled else nx
 	var target_ny := snap_norm(ny) if grid_snap_enabled else ny
 	m[widget_id] = {
+		"hidden": m.get(widget_id,{}).get("hidden",false),
 		"nx": clampf(target_nx, 0.04, 0.96),
 		"ny": clampf(target_ny, 0.06, 0.94),
 		"scale": clampf(scale, MIN_SCALE, MAX_SCALE),
@@ -125,6 +126,7 @@ func load_mode(mode: int, custom_path: String = "") -> bool:
 		if parsed.has(wid) and typeof(parsed[wid]) == TYPE_DICTIONARY:
 			var raw: Dictionary = parsed[wid]
 			clean[wid] = {
+				"hidden": bool(raw.get("hidden",false)),
 				"nx": clampf(float(raw.get("nx", defaults[wid]["nx"])), 0.04, 0.96),
 				"ny": clampf(float(raw.get("ny", defaults[wid]["ny"])), 0.06, 0.94),
 				"scale": clampf(float(raw.get("scale", 1.0)), MIN_SCALE, MAX_SCALE),
@@ -142,16 +144,20 @@ func _entry(nx: float, ny: float, scale: float = 1.0, opacity: float = 0.92) -> 
 
 func _build_base_common() -> Dictionary:
 	return {
+		"Route": _entry(0.086,0.066),
+		"Warp": _entry(0.255,0.046),
+		"Map": _entry(0.069,0.222),
+		"Bench": _entry(0.251,0.119),
 		"Stand": _entry(0.405, 0.93, 0.90, 0.94),
 		"Key": _entry(0.468, 0.93, 0.90, 0.94),
 		"Kill": _entry(0.532, 0.93, 0.90, 0.94),
 		"SelfStart": _entry(0.595, 0.93, 0.90, 0.94),
 		"SwitchCluster": _entry(0.22, 0.92, 0.90, 0.94),
-		"HornBtn": _entry(0.16, 0.76, 1.00, 0.95),
+		"HornBtn": _entry(0.24, 0.74, 1.00, 0.95),
 		"KickStartWidget": _entry(0.74, 0.90, 0.90, 0.94),
 		"ReverseWalkBtn": _entry(0.74, 0.74, 0.94, 0.94),
-		"ViewCluster": _entry(0.91, 0.11, 0.90, 0.90),
-		"RecenterTiltBtn": _entry(0.89, 0.22, 0.92, 0.94),
+		"ViewCluster": _entry(0.957, 0.146, 0.90, 0.90),
+		"RecenterTiltBtn": _entry(0.89, 0.146, 0.92, 0.94),
 	}
 
 

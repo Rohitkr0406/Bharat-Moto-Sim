@@ -3,30 +3,30 @@ extends Node
 
 ## Top-level game coordinator:
 ## - Live 3D Concrete & Steel Motorsport Workshop Bay (GarageShowroom) behind Main Menu
-## - Console/Mobile Motorsport Main Menu (ChakraPetch typography, matte #13151A carbon,
+## - Console/Mobile Motorsport Main Menu (Barlow typography, matte #13151A carbon,
 ##   sharp 3px chamfered corners, #F59E0B saffron accent, zero neon/glow halos)
 ## - Left vertical mode rail (FREE ROAM, ACADEMY, RTO EXAM) + compact bottom carousel
 ##   with illustrated 512x256 card art + bold saffron RIDE NOW CTA
 ## - Persistent career stars & RTO badges saved to user://career_progress.json
-## - Illustrated Beginner Rider Handbook, Matte Settings/Pause/Debrief modals
+## - Illustrated Rider handbook, Matte Settings/Pause/Debrief modals
 
 const PROGRESS_PATH := "user://career_progress.json"
 const ICON_DIR := "res://assets/textures/icons/"
 const CARD_DIR := "res://assets/textures/cards/"
 
-const FONT_BOLD_PATH := "res://assets/fonts/ChakraPetch-Bold.ttf"
-const FONT_SEMIBOLD_PATH := "res://assets/fonts/ChakraPetch-SemiBold.ttf"
-const FONT_MEDIUM_PATH := "res://assets/fonts/ChakraPetch-Medium.ttf"
+const FONT_BOLD_PATH := "res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf"
+const FONT_SEMIBOLD_PATH := "res://assets/fonts/race-Barlow-SemiBold.ttf"
+const FONT_MEDIUM_PATH := "res://assets/fonts/race-Barlow-Medium.ttf"
 
-const COL_CARBON := Color(0.075, 0.082, 0.102, 0.92) # #13151A
-const COL_MODAL := Color(0.071, 0.078, 0.094, 0.97) # #121418
-const COL_SURFACE := Color(0.110, 0.122, 0.149, 0.95) # #1C1F26
-const COL_HAIRLINE := Color(0.173, 0.196, 0.231, 1.0) # #2C323B
-const COL_SAFFRON := Color(0.961, 0.620, 0.043, 1.0) # #F59E0B
+const COL_CARBON := Color("#101b34ef")
+const COL_MODAL := Color("#0a1126f5")
+const COL_SURFACE := Color("#1b2a48")
+const COL_HAIRLINE := Color("#34486b")
+const COL_SAFFRON := Color("#45f5d2")
 const COL_WHITE := Color(0.973, 0.980, 0.988, 1.0) # #F8FAFC
-const COL_MUTED := Color(0.580, 0.639, 0.722, 1.0) # #94A3B8
-const COL_GREEN := Color(0.133, 0.773, 0.369, 1.0) # #22C55E
-const COL_RED := Color(0.937, 0.267, 0.267, 1.0) # #EF4444
+const COL_MUTED := Color("#acbcda")
+const COL_GREEN := Color("#57f3a7")
+const COL_RED := Color("#ff526b")
 
 const ZONE_CARDS := {
 	"DaldaliGali": "card_daldali.png",
@@ -351,7 +351,7 @@ func _load_font(path: String) -> Font:
 
 
 func _apply_font(ctrl: Control, font_res: Font, sz: int, col: Color = Color(-1, -1, -1)) -> void:
-	var final_sz := maxi(sz, 14)
+	var final_sz := maxi(sz + 1, 16)
 	if font_res != null:
 		ctrl.add_theme_font_override("font", font_res)
 	ctrl.add_theme_font_size_override("font_size", final_sz)
@@ -410,6 +410,7 @@ func _make_panel_style(bg: Color, border: Color, radius: int = 3, border_w: int 
 
 
 func _apply_button_style(btn: Button, bg: Color, border: Color, radius: int = 3, border_w: int = 1, text_col: Color = COL_WHITE) -> void:
+	radius = maxi(radius, 8)
 	var normal := _make_panel_style(bg, border, radius, border_w)
 	normal.content_margin_left = 12
 	normal.content_margin_right = 12
@@ -1270,8 +1271,8 @@ func _build_pause_panel() -> void:
 	v.add_child(hdr_row)
 	hdr_row.add_child(_make_icon_rect("pause.png", Vector2(24, 24), COL_SAFFRON))
 	var hdr := Label.new()
-	hdr.text = "RIDE PAUSED"
-	_apply_font(hdr, _font_bold, 26, COL_WHITE)
+	hdr.text = "PAUSED"
+	_apply_font(hdr, _font_bold, 38, COL_WHITE)
 	hdr_row.add_child(hdr)
 
 	_pause_lesson_lbl = Label.new()
@@ -1287,6 +1288,19 @@ func _build_pause_panel() -> void:
 	_apply_button_style(resume_btn, COL_SAFFRON, COL_SAFFRON, 3, 1, Color(0.07, 0.08, 0.10))
 	resume_btn.pressed.connect(func(): _set_paused(false))
 	v.add_child(resume_btn)
+	var camera := Button.new()
+	camera.text = "Switch camera"
+	camera.icon = _load_icon("camera.png")
+	camera.expand_icon = true
+	camera.custom_minimum_size.y = 48
+	_apply_font(camera, _font_semibold, 18)
+	_apply_button_style(camera,COL_SURFACE,COL_HAIRLINE,8)
+	camera.pressed.connect(func():
+		if is_instance_valid(_cockpit):
+			_cockpit.toggle_camera()
+		_set_paused(false)
+	)
+	v.add_child(camera)
 
 	var restart_btn := Button.new()
 	restart_btn.text = "Restart Session"
@@ -1302,7 +1316,7 @@ func _build_pause_panel() -> void:
 	v.add_child(restart_btn)
 
 	var handbook_btn := Button.new()
-	handbook_btn.text = "Beginner Rider Handbook"
+	handbook_btn.text = "Rider handbook"
 	handbook_btn.icon = _load_icon("handbook.png")
 	handbook_btn.expand_icon = true
 	handbook_btn.custom_minimum_size = Vector2(300, 44)
@@ -1312,7 +1326,7 @@ func _build_pause_panel() -> void:
 	v.add_child(handbook_btn)
 
 	var settings_btn := Button.new()
-	settings_btn.text = "Simulator & Control Settings"
+	settings_btn.text = "Settings"
 	settings_btn.icon = _load_icon("settings.png")
 	settings_btn.expand_icon = true
 	settings_btn.custom_minimum_size = Vector2(300, 44)
@@ -1331,6 +1345,14 @@ func _build_pause_panel() -> void:
 
 
 func _set_paused(paused: bool) -> void:
+	if is_instance_valid(_hud):
+		if paused:
+			_hud._reset_all_touch_inputs()
+		_hud.visible = not paused
+	if is_instance_valid(_ride_bar_layer):
+		_ride_bar_layer.visible = _session_active and not paused
+	if is_instance_valid(_debug_stats):
+		_debug_stats.visible = not paused
 	if is_inside_tree():
 		get_tree().paused = paused
 	if _pause_layer != null:
@@ -1359,7 +1381,7 @@ func _build_settings_panel() -> void:
 	var modal := _create_modal_layer(34, 0.74)
 	_settings_layer = modal["layer"]
 
-	var inner := _make_modal_panel(_settings_layer, 0.17, 0.08, 0.83, 0.92)
+	var inner := _make_modal_panel(_settings_layer, 0.09, 0.055, 0.91, 0.945)
 	_settings_panel = inner.get_parent().get_parent().get_parent() as PanelContainer
 
 	var settings_scroll := ScrollContainer.new()
@@ -1378,15 +1400,41 @@ func _build_settings_panel() -> void:
 	v.add_child(hdr_row)
 	hdr_row.add_child(_make_icon_rect("settings.png", Vector2(24, 24), COL_SAFFRON))
 	var hdr := Label.new()
-	hdr.text = "SIMULATOR & CONTROL SETTINGS"
-	_apply_font(hdr, _font_bold, 26, COL_WHITE)
+	hdr.text = "SETTINGS"
+	hdr.add_theme_font_size_override("font_size", 36)
+	_apply_font(hdr, _font_bold, 38, COL_WHITE)
 	hdr_row.add_child(hdr)
 
 	var tabs := preload("res://scenes/ui/SettingsTabs.tscn").instantiate() as TabContainer
-	v.add_child(tabs)
+	var split := HBoxContainer.new()
+	split.add_theme_constant_override("separation",24)
+	v.add_child(split)
+	var rail := VBoxContainer.new()
+	rail.custom_minimum_size.x = 196
+	split.add_child(rail)
+	tabs.tabs_visible = false
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	split.add_child(tabs)
+	var options: Array[Button] = []
+	for idx in tabs.get_tab_count():
+		var item := Button.new()
+		item.text = "  %02d    %s" % [idx+1,tabs.get_tab_title(idx).to_upper()]
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item.custom_minimum_size.y = 54
+		item.pressed.connect(func(): tabs.current_tab = idx)
+		rail.add_child(item)
+		options.append(item)
+	var highlight := func(index: int):
+		for j in options.size():
+			var active := j == index
+			_apply_font(options[j],_font_semibold,18)
+			_apply_button_style(options[j],COL_SAFFRON if active else COL_SURFACE,COL_SAFFRON if active else COL_SURFACE,7,1,COL_MODAL if active else COL_WHITE)
+	tabs.tab_changed.connect(highlight)
+	highlight.call(0)
 	var mode_card := PanelContainer.new()
 	mode_card.add_theme_stylebox_override("panel", _make_panel_style(COL_SURFACE, COL_HAIRLINE, 3, 1))
-	tabs.get_tab_bar().custom_minimum_size.y = 54
+	tabs.custom_minimum_size.y = 364
 	tabs.get_node("Controls").add_child(mode_card)
 	var mode_v := VBoxContainer.new()
 	mode_v.add_theme_constant_override("separation", 8)
@@ -1430,7 +1478,7 @@ func _build_settings_panel() -> void:
 		mode_row.add_child(b)
 		_mode_buttons[mode_val] = b
 
-	var tilt := CheckButton.new()
+	var tilt := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	tilt.text = "Tilt / Gyro steering"
 	tilt.button_pressed = _tilt_enabled
 	tilt.toggled.connect(func(on: bool):
@@ -1451,7 +1499,7 @@ func _build_settings_panel() -> void:
 	_apply_button_style(layout, COL_SAFFRON, COL_SAFFRON, 6, 1, Color(0.07,0.08,0.10))
 	layout.pressed.connect(func(): _edit_hud_btn.pressed.emit())
 	tabs.get_node("Controls").add_child(layout)
-	_kick_chk = CheckButton.new()
+	_kick_chk = preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	_kick_chk.text = "Classic Kick-Start Only Mode (Disables Electric Start)"
 	_apply_font(_kick_chk, _font_medium, 15, COL_WHITE)
 	_kick_chk.toggled.connect(func(on: bool):
@@ -1461,7 +1509,7 @@ func _build_settings_panel() -> void:
 	)
 	tabs.get_node("Controls").add_child(_kick_chk)
 
-	_mir_chk = CheckButton.new()
+	_mir_chk = preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	_mir_chk.text = "Working Side Mirrors (SubViewport)"
 	_mir_chk.button_pressed = true
 	_apply_font(_mir_chk, _font_medium, 15, COL_WHITE)
@@ -1471,7 +1519,7 @@ func _build_settings_panel() -> void:
 			_cockpit.mirrors_enabled = on
 	)
 	tabs.get_node("Graphics").add_child(_mir_chk)
-	var center := CheckButton.new()
+	var center := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	center.text = "Return view after 2 seconds while moving"
 	center.button_pressed = CockpitAnimator.auto_center
 	center.toggled.connect(func(on: bool): CockpitAnimator.auto_center = on)
@@ -1487,7 +1535,7 @@ func _build_settings_panel() -> void:
 	tabs.get_node("Camera").add_child(caption)
 	tabs.get_node("Camera").add_child(gain)
 
-	_coach_chk = CheckButton.new()
+	_coach_chk = preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	_coach_chk.text = "Live Riding Coach Feedback"
 	_coach_chk.button_pressed = true
 	_apply_font(_coach_chk, _font_medium, 15, COL_WHITE)
@@ -1500,7 +1548,7 @@ func _build_settings_panel() -> void:
 	)
 	tabs.get_node("Gameplay").add_child(_coach_chk)
 
-	_fps_chk = CheckButton.new()
+	_fps_chk = preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	_fps_chk.text = "Show Live FPS Overlay"
 	_fps_chk.button_pressed = _fps_overlay_enabled
 	_apply_font(_fps_chk, _font_medium, 15, COL_WHITE)
@@ -1511,7 +1559,7 @@ func _build_settings_panel() -> void:
 	)
 	tabs.get_node("Gameplay").add_child(_fps_chk)
 
-	var dbg_chk := CheckButton.new()
+	var dbg_chk := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	dbg_chk.text = "Show Debug Perf Stats & BENCH (FPS / DC / Tris)"
 	dbg_chk.button_pressed = false
 	_apply_font(dbg_chk, _font_medium, 15, COL_WHITE)
@@ -1538,7 +1586,7 @@ func _build_settings_panel() -> void:
 	)
 	tabs.get_node("Gameplay").add_child(bench_btn)
 
-	var amb_chk := CheckButton.new()
+	var amb_chk := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	amb_chk.text = "Ambient City Soundscape (Horns / Market / River)"
 	amb_chk.button_pressed = _city_ambience_enabled
 	_apply_font(amb_chk, _font_medium, 15, COL_WHITE)
@@ -1806,7 +1854,7 @@ func _build_quit_confirm_panel() -> void:
 	var hdr := Label.new()
 	hdr.text = "EXIT BHARAT MOTO SIM?"
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_apply_font(hdr, _font_bold, 26, COL_WHITE)
+	_apply_font(hdr, _font_bold, 38, COL_WHITE)
 	inner.add_child(hdr)
 
 	var body := Label.new()
@@ -1842,7 +1890,7 @@ func _build_quit_confirm_panel() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Illustrated Beginner Rider Handbook Modal (Control._draw() + Pro-Tip Chips)
+# Illustrated Rider handbook Modal (Control._draw() + Pro-Tip Chips)
 # ---------------------------------------------------------------------------
 
 func _build_handbook_panel() -> void:
@@ -1861,7 +1909,7 @@ func _build_handbook_panel() -> void:
 	var hdr := Label.new()
 	hdr.text = "BEGINNER RIDER HANDBOOK"
 	hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_font(hdr, _font_bold, 26, COL_WHITE)
+	_apply_font(hdr, _font_bold, 38, COL_WHITE)
 	top_bar.add_child(hdr)
 
 	var close_btn := Button.new()
@@ -2288,6 +2336,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	add_child(_input)
 
 	_hud = CockpitHUD.new()
+	_hud.bench_control = _debug_stats._bench_btn
 	_hud.bike_body = _bike
 	_hud.view_rig = _cockpit
 	_hud.input_ctrl = _input
@@ -2656,7 +2705,7 @@ func _on_lesson_completed(summary: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Inner Control._draw() Visual Diagram Renderer for Beginner Rider Handbook
+# Inner Control._draw() Visual Diagram Renderer for Rider handbook
 # ---------------------------------------------------------------------------
 
 class HandbookDiagram extends Control:

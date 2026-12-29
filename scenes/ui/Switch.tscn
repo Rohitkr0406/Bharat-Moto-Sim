@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="Texture2D" path="res://scenes/ui/on.svg" id="1"]
+[ext_resource type="Texture2D" path="res://scenes/ui/off.svg" id="2"]
+[node name="Toggle" type="CheckButton"]
+custom_minimum_size = Vector2(0,48)
+theme_override_icons/checked = ExtResource("1")
+theme_override_icons/unchecked = ExtResource("2")
+theme_override_icons/checked_disabled = ExtResource("1")
+theme_override_icons/unchecked_disabled = ExtResource("2")

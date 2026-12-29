@@ -9,10 +9,10 @@ extends PanelContainer
 signal landmark_warp_requested(node_id: String, world_pos: Vector3)
 
 const COL_BG := Color(0.055, 0.063, 0.078, 0.86)
-const COL_HAIRLINE := Color(0.173, 0.196, 0.231, 1.0)
-const COL_SAFFRON := Color(0.961, 0.620, 0.043, 1.0)
+const COL_HAIRLINE := Color("#34486b")
+const COL_SAFFRON := Color("#45f5d2")
 const COL_WHITE := Color(0.973, 0.980, 0.988, 1.0)
-const COL_MUTED := Color(0.580, 0.639, 0.722, 1.0)
+const COL_MUTED := Color("#acbcda")
 const COL_PARK := Color(0.17, 0.44, 0.20, 0.85)
 const COL_ARTERIAL := Color(0.76, 0.78, 0.82, 0.95)
 const COL_MARKET := Color(0.62, 0.65, 0.70, 0.92)
@@ -37,8 +37,8 @@ var _last_street: String = "Daldali Rd"
 
 
 func _ready() -> void:
-	_font_bold = load("res://assets/fonts/ChakraPetch-Bold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/ChakraPetch-Bold.ttf") else ThemeDB.fallback_font
-	_font_semi = load("res://assets/fonts/ChakraPetch-SemiBold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/ChakraPetch-SemiBold.ttf") else _font_bold
+	_font_bold = load("res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf") as Font if ResourceLoader.exists("res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf") else ThemeDB.fallback_font
+	_font_semi = load("res://assets/fonts/race-Barlow-SemiBold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/race-Barlow-SemiBold.ttf") else _font_bold
 
 	custom_minimum_size = Vector2(168, 126)
 	var sb := StyleBoxFlat.new()
