@@ -280,6 +280,61 @@ Also observed during the preceding 6-minute ride on S5 Medium (`19:42:45–19:49
 12-28 19:56:07.460  8289  8363 I godot   : PERF BENCH phase=shadows_off sec=10.03 frames=400 avg_fps=39.9 worst_ms=30.4 avg_phys_ms=4.21 avg_proc_ms=23.05 avg_dc=444 avg_tris=135371
 ```
 
+## S2 Part 2 — Release APK (`4694b6e`, `MEDIUM 0.75`, Mirrors ON) After 10-Min Ride
+
+Measured on `22101320I` (`PID 27188`, phone temp `~38.9–39.7°C`, zero errors in logcat). Installed cleanly over debug app (`adb install -r`, same `build/debug.keystore`, no uninstall).
+*(Note on spots: owner ran **Bari Path** instead of Spawn, plus **JP Golambar** and **Exhibition Rd junction**.)*
+
+### Release APK — All 6 Phases (10 s each)
+
+| Spot | `baseline` | `traffic_off` | `glow_off` | `shadows_off` | `mirrors_off` | `scale_0.7` | `baseline worst_ms` | `baseline phys` | `dc / tris` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Bari Path** *(diff spot vs Spawn)* | **37.3 FPS** | 39.9 | 39.9 | 39.9 | 39.9 | 39.7 | 63.9 ms | 6.87 ms | 625 / 385k |
+| **JP Golambar** | **59.7 FPS** | 59.8 | 59.8 | 59.8 | 59.9 | 59.9 | 53.6 ms | 2.89 ms | 436 / 176k |
+| **Exhibition Rd jn** | **39.8 FPS** | 58.0 | 58.9 | 59.7 | 59.2 | 48.0 | 62.8 ms | 5.01 ms | 732 / 187k |
+
+### Debug (`c01464c` S5) vs Release (`4694b6e` S2 part 2) — Same Spots
+
+| Spot | Debug `baseline` | **Release `baseline`** | Δ | Debug → **Release `phys`** | Debug → **Release `traffic_off`** | Debug → **Release `mirrors_off`** | Debug → **Release `worst_ms`** |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **JP Golambar** | 39.8 FPS | **59.7 FPS** | **+19.9 (+50%)** | 4.07 → **2.89 ms** (−29%) | 56.9 → **59.8 FPS** | 43.0 → **59.9 FPS** | 55.2 → **53.6 ms** |
+| **Exhibition Rd jn** | 39.8 FPS | **39.8 FPS** *(phases 2–5: **58–60 FPS**)* | 0.0 *(vsync edge)* | 5.14 → **5.01 ms** (−3%) | 39.9 → **58.0 FPS (+18.1)** | 39.9 → **59.2 FPS (+19.3)** | 47.5 → **62.8 ms** |
+| **Spawn / Bari Path** | Spawn: 39.0 | Bari Path: **37.3** | *(diff spot)* | 3.43 / 6.87 ms | 39.8 / 39.9 | 39.5 / 39.9 | 55.3 / 63.9 ms |
+
+Notes:
+- Release build adds huge headroom: **JP Golambar locked at 59.7–59.9 FPS** across all 6 phases; **Exhibition Rd hit 58.0–59.7 FPS** on `traffic_off`/`glow_off`/`shadows_off`/`mirrors_off` (in Medium, glow is already OFF, showing `baseline` sat right on the 40↔60 Hz vsync boundary).
+- `worst_ms` spikes (`53.6–63.9 ms`) appear consistently on phase 1 (`baseline`) across all 3 runs — likely from tapping `BENCH` and running `_bench_take_snapshot()` scene-tree scans (`find_children`). In phases 2–6, Golambar & Exhibition Rd stayed at `18.6–33.2 ms` (Bari Path `scale_0.7` hit `73.9 ms`).
+- **Remaining bottlenecks** before Phase 2 Gate: draw calls still **436–732** (budget `250`) and Bari Path/dense zones still sit at **37–40 FPS** (60 FPS headroom needs **S6 district loading**, **S7 occluders**, and Phase 2 chunk baking).
+
+### Raw `PERF BENCH` Logcat Lines — S2 Part 2 Release APK (`4694b6e`)
+
+```text
+12-29 13:56:59.650 27188 27243 I godot   : PERF BENCH START build=RELEASE phases=6 phase_sec=10.0 MEDIUM 0.75
+12-29 13:57:09.594 27188 27243 I godot   : PERF BENCH phase=baseline sec=10.00 frames=373 avg_fps=37.3 worst_ms=63.9 avg_phys_ms=6.87 avg_proc_ms=23.86 avg_dc=625 avg_tris=384689
+12-29 13:57:19.617 27188 27243 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.02 frames=400 avg_fps=39.9 worst_ms=38.3 avg_phys_ms=2.98 avg_proc_ms=24.28 avg_dc=581 avg_tris=366790
+12-29 13:57:29.622 27188 27243 I godot   : PERF BENCH phase=glow_off sec=10.01 frames=399 avg_fps=39.9 worst_ms=50.0 avg_phys_ms=5.05 avg_proc_ms=21.81 avg_dc=623 avg_tris=381862
+12-29 13:57:39.645 27188 27243 I godot   : PERF BENCH phase=shadows_off sec=10.02 frames=400 avg_fps=39.9 worst_ms=33.3 avg_phys_ms=5.40 avg_proc_ms=21.43 avg_dc=552 avg_tris=373890
+12-29 13:57:49.670 27188 27243 I godot   : PERF BENCH phase=mirrors_off sec=10.02 frames=400 avg_fps=39.9 worst_ms=41.7 avg_phys_ms=5.34 avg_proc_ms=21.46 avg_dc=577 avg_tris=331524
+12-29 13:57:59.694 27188 27243 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.02 frames=398 avg_fps=39.7 worst_ms=73.9 avg_phys_ms=6.79 avg_proc_ms=25.13 avg_dc=621 avg_tris=368745
+12-29 13:57:59.712 27188 27243 I godot   : PERF BENCH DONE (settings restored)
+12-29 13:59:34.930 27188 27243 I godot   : PERF BENCH START build=RELEASE phases=6 phase_sec=10.0 MEDIUM 0.75
+12-29 13:59:44.890 27188 27243 I godot   : PERF BENCH phase=baseline sec=10.01 frames=597 avg_fps=59.7 worst_ms=53.6 avg_phys_ms=2.89 avg_proc_ms=14.91 avg_dc=436 avg_tris=176145
+12-29 13:59:54.905 27188 27243 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.02 frames=599 avg_fps=59.8 worst_ms=22.8 avg_phys_ms=2.36 avg_proc_ms=15.69 avg_dc=429 avg_tris=175772
+12-29 14:00:04.905 27188 27243 I godot   : PERF BENCH phase=glow_off sec=10.00 frames=598 avg_fps=59.8 worst_ms=28.6 avg_phys_ms=3.19 avg_proc_ms=15.24 avg_dc=436 avg_tris=176436
+12-29 14:00:14.921 27188 27243 I godot   : PERF BENCH phase=shadows_off sec=10.02 frames=599 avg_fps=59.8 worst_ms=29.3 avg_phys_ms=3.21 avg_proc_ms=15.34 avg_dc=355 avg_tris=165674
+12-29 14:00:24.928 27188 27243 I godot   : PERF BENCH phase=mirrors_off sec=10.01 frames=599 avg_fps=59.9 worst_ms=18.6 avg_phys_ms=3.32 avg_proc_ms=14.19 avg_dc=390 avg_tris=117312
+12-29 14:00:34.936 27188 27243 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.01 frames=599 avg_fps=59.9 worst_ms=25.4 avg_phys_ms=3.13 avg_proc_ms=15.00 avg_dc=432 avg_tris=175762
+12-29 14:00:34.949 27188 27243 I godot   : PERF BENCH DONE (settings restored)
+12-29 14:02:39.627 27188 27243 I godot   : PERF BENCH START build=RELEASE phases=6 phase_sec=10.0 MEDIUM 0.75
+12-29 14:02:49.596 27188 27243 I godot   : PERF BENCH phase=baseline sec=10.02 frames=399 avg_fps=39.8 worst_ms=62.8 avg_phys_ms=5.01 avg_proc_ms=22.15 avg_dc=732 avg_tris=187387
+12-29 14:02:59.607 27188 27243 I godot   : PERF BENCH phase=traffic_hazards_off sec=10.01 frames=581 avg_fps=58.0 worst_ms=26.5 avg_phys_ms=2.35 avg_proc_ms=18.41 avg_dc=627 avg_tris=184753
+12-29 14:03:09.612 27188 27243 I godot   : PERF BENCH phase=glow_off sec=10.01 frames=589 avg_fps=58.9 worst_ms=33.2 avg_phys_ms=4.23 avg_proc_ms=15.90 avg_dc=731 avg_tris=187195
+12-29 14:03:19.623 27188 27243 I godot   : PERF BENCH phase=shadows_off sec=10.01 frames=598 avg_fps=59.7 worst_ms=31.8 avg_phys_ms=4.20 avg_proc_ms=15.44 avg_dc=644 avg_tris=182427
+12-29 14:03:29.629 27188 27243 I godot   : PERF BENCH phase=mirrors_off sec=10.01 frames=592 avg_fps=59.2 worst_ms=27.4 avg_phys_ms=4.07 avg_proc_ms=15.13 avg_dc=682 avg_tris=139423
+12-29 14:03:39.638 27188 27243 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.01 frames=480 avg_fps=48.0 worst_ms=32.5 avg_phys_ms=4.77 avg_proc_ms=17.81 avg_dc=732 avg_tris=187970
+12-29 14:03:39.653 27188 27243 I godot   : PERF BENCH DONE (settings restored)
+```
+
 ## Raw `PERF BENCH` Logcat Lines — S3 Change 1 (`e7f66ec`)
 
 ```text
