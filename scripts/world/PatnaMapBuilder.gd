@@ -136,6 +136,7 @@ static func build(
 	life_dir.name = "PatnaCityLifeDirector"
 	root.add_child(life_dir)
 	life_dir.setup(root, "patna", origin, bike, traffic_dir, load_model_cb, WorldBuilder.get_density_scale())
+	graph_traffic["agents"] = life_dir._all_vehicles
 	if WorldBuilder.time_of_day == "dusk":
 		life_dir.set_dusk_mode(true)
 
@@ -1464,91 +1465,8 @@ static func _populate_graph_traffic_and_hazards(
 	bike: MotorcycleBody,
 	traffic_dir: TrafficDirector
 ) -> Dictionary:
-	# Loop routes circulating cleanly across real Patna loops (zero straight-line boring traps!)
-	var loops: Array[Dictionary] = [
-		{
-			"model": "vehicles/e_rickshaw.glb",
-			"type": "e_rickshaw",
-			"speed": 4.8,
-			"offset": -0.9,
-			"nodes": ["daldali_park", "daldali_kabiraj", "daldali_janak", "janak_mid", "rajendra_janak", "thakurbari_kabiraj", "thakurbari_park", "park_mid"],
-		},
-		{
-			"model": "vehicles/auto_rickshaw.glb",
-			"type": "auto_rickshaw",
-			"speed": 6.4,
-			"offset": 0.9,
-			"nodes": ["daldali_janak", "daldali_loha", "daldali_pahli", "pirmohani_chowk", "rajendra_s", "kadamkuan_chauraha", "rajendra_janak", "janak_mid"],
-		},
-		{
-			"model": "vehicles/e_rickshaw.glb",
-			"type": "e_rickshaw",
-			"speed": 4.6,
-			"offset": 0.8,
-			"nodes": ["daldali_pahli", "lane2_s", "gali1_s", "gali3_mid", "lane2_n", "daldali_janak", "daldali_loha"],
-		},
-		{
-			"model": "vehicles/indian_car.glb",
-			"type": "indian_car",
-			"speed": 9.2,
-			"offset": 2.4,
-			"nodes": ["ex_north", "sgm_1", "sgm_2", "sgm_3", "egm_north", "egm_bakarganj", "bak_thakurbari", "thakurbari_park", "thakurbari_kabiraj", "rajendra_janak", "kadamkuan_chauraha", "rajendra_s", "pirmohani_chowk", "shahi_s", "ex_mid", "ex_kabari", "ex_ambedkar", "ex_north"],
-		},
-		{
-			"model": "vehicles/indian_bus.glb",
-			"type": "indian_bus",
-			"speed": 8.0,
-			"offset": -2.8,
-			"nodes": ["ex_north", "ex_ambedkar", "ex_kabari", "ex_mid", "shahi_s", "pirmohani_chowk", "rajendra_s", "kadamkuan_chauraha", "congress_s", "congress_rk", "dariyapur_mid", "bak_east", "bak_rajendra_ne", "bak_thakurbari", "bak_bajaja", "egm_bakarganj", "egm_north", "sgm_3", "sgm_2", "sgm_1"],
-		},
-		{
-			"model": "vehicles/auto_rickshaw.glb",
-			"type": "auto_rickshaw",
-			"speed": 5.8,
-			"offset": -1.2,
-			"nodes": ["rajendra_janak", "chudi_gali_n", "congress_rk", "dariyapur_mid", "bak_east", "bak_rajendra_ne", "rajendra_mid_ne"],
-		},
-		{
-			"model": "vehicles/indian_car.glb",
-			"type": "indian_car",
-			"speed": 7.4,
-			"offset": 1.6,
-			"nodes": ["kadamkuan_chauraha", "congress_s", "khaderan_mid", "rajendra_janak", "thakurbari_kabiraj", "thakurbari_park", "bak_thakurbari", "bak_rajendra_ne", "rajendra_mid_ne", "rajendra_janak"],
-		},
-	]
-
+	# Seven former fixed-route agents now share the Patna pool.
 	var spawned_agents: Array[TrafficAgent] = []
-	for lp: Dictionary in loops:
-		var wps: Array[Vector3] = []
-		var node_ids: Array = lp["nodes"]
-		var lat_abs: float = maxf(absf(float(lp["offset"])), 1.0)
-		var count: int = node_ids.size()
-		for i: int in range(count):
-			var prev_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i - 1 + count) % count]))
-			var cur_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[i]))
-			var nxt_p: Vector2 = PatnaRoadGraph.get_node_pos(str(node_ids[(i + 1) % count]))
-			var in_v := cur_p - prev_p
-			var out_v := nxt_p - cur_p
-			var in_d := in_v.normalized() if in_v.length_squared() > 0.01 else Vector2.RIGHT
-			var out_d := out_v.normalized() if out_v.length_squared() > 0.01 else in_d
-			var in_r := Vector2(-in_d.y, in_d.x)
-			var out_r := Vector2(-out_d.y, out_d.x)
-			var avg_r := in_r + out_r
-			if avg_r.length_squared() < 0.01:
-				avg_r = out_r
-			else:
-				avg_r = avg_r.normalized()
-			var miter := clampf(1.0 / maxf(avg_r.dot(out_r), 0.55), 1.0, 1.45)
-			var p2 := cur_p - avg_r * (lat_abs * miter)
-			wps.append(parent.position + Vector3(p2.x, 0.0, p2.y))
-		var ag := TrafficAgent.new()
-		ag.lane_offset_from_center = lat_abs
-		parent.add_child(ag)
-		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike)
-		if traffic_dir != null:
-			traffic_dir.register_agent(ag)
-		spawned_agents.append(ag)
-
 	# Blind-corner pedestrians, stray cows & stray dogs at key Patna gali junctions
 	var hazard_specs: Array[Dictionary] = [
 		{"node": "daldali_kabiraj", "off": Vector2(-1.8, -4.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},

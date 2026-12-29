@@ -134,6 +134,16 @@ func capture_start_state() -> void:
 	_start_prev_wp_idx = _prev_wp_idx
 
 
+var network: RefCounted
+var lane_id := -1
+var lane_time := 0.0
+
+func bind_lane(graph: RefCounted, lane: int) -> void:
+	network = graph
+	lane_id = lane
+	network.enter(get_instance_id(), lane, Vector2(global_position.x, global_position.z), _half_length, _half_width)
+	look_at(waypoints[1], Vector3.UP)
+
 func reset_to_start() -> void:
 	if not _has_start_state:
 		return
@@ -145,6 +155,8 @@ func reset_to_start() -> void:
 		rotation = _start_rot
 	velocity = Vector3.ZERO
 	lateral_offset = 0.0
+	if network != null:
+		bind_lane(network, lane_id)
 	current_wp_idx = _start_wp_idx
 	_prev_wp_idx = _start_prev_wp_idx
 	_yield_timer = 0.0
@@ -184,6 +196,9 @@ func set_sleeping(sleep: bool) -> void:
 
 
 func set_pooled_inactive() -> void:
+	if network != null:
+		network.leave(get_instance_id())
+		network = null
 	visible = false
 	collision_layer = 0
 	set_sleeping(true)
@@ -535,6 +550,20 @@ func get_blindspot_zone_for(world_pos: Vector3) -> String:
 
 func _physics_process(delta: float) -> void:
 	if is_sleeping or waypoints.size() < 2 or vehicle_type == "parked_scooter":
+		return
+	if network != null:
+		lane_time += delta
+		var p := bike_ref.global_position if bike_ref != null else Vector3.ONE * 1e5
+		var v := bike_ref.linear_velocity if bike_ref != null else Vector3.ZERO
+		var pose: Vector4 = network.drive(get_instance_id(), delta, cruise_speed_mps, Vector2(p.x, p.z), Vector2(v.x, v.z), lane_time)
+		global_position = Vector3(pose.x, global_position.y, pose.y)
+		global_rotation = Vector3(0, pose.z, 0)
+		if p.distance_squared_to(global_position) < 3025:
+			for wheel in _wheel_nodes:
+				wheel.rotate_x(-pose.w * delta / 0.30)
+			for lamp in _tail_mats:
+				lamp.emission_energy_multiplier = 4.2 if pose.w < velocity.length() - 0.025 else 1.1
+		velocity = -global_basis.z * pose.w
 		return
 	var _prof := OS.is_debug_build()
 	var _pt0 := Time.get_ticks_usec() if _prof else 0

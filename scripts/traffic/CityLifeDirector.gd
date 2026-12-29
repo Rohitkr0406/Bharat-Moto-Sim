@@ -46,6 +46,42 @@ var _ped_models: Array[String] = [
 ]
 
 
+var network: RefCounted
+var weights := PackedFloat32Array()
+var overlay: MeshInstance3D
+
+func build_lanes() -> void:
+	network = ClassDB.instantiate("LaneNetwork") as RefCounted
+	var nodes := PatnaRoadGraph.NODES.keys()
+	var total := 0.0
+	for edge in PatnaRoadGraph.EDGES:
+		var a: Dictionary = PatnaRoadGraph.NODES[edge.from]
+		var b: Dictionary = PatnaRoadGraph.NODES[edge.to]
+		var shift := Vector2(world_origin.x, world_origin.z)
+		network.road(nodes.find(edge.from), nodes.find(edge.to), a.pos + shift, b.pos + shift, edge.width, a.get("radius", 0.0), b.get("radius", 0.0))
+		total += a.pos.distance_to(b.pos) * (1.6 if edge.width > 9 else 1.0)
+		weights.append(total)
+	network.connect_lanes()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if network == null or not (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7):
+		return
+	if overlay != null:
+		overlay.visible = not overlay.visible
+		return
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	for p in network.lines():
+		mesh.surface_add_vertex(Vector3(p.x, 0.25, p.y) - world_origin)
+	mesh.surface_end()
+	overlay = MeshInstance3D.new()
+	overlay.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color.CYAN
+	overlay.material_override = mat
+	_parent_root.add_child(overlay)
+
 func setup(parent_root: Node3D, mode: String, origin: Vector3, bike: MotorcycleBody, td: TrafficDirector, load_cb: Callable, density_scale: float = 1.0) -> void:
 	_parent_root = parent_root
 	city_mode = mode
@@ -62,7 +98,8 @@ func setup(parent_root: Node3D, mode: String, origin: Vector3, bike: MotorcycleB
 
 	match city_mode:
 		"patna":
-			_target_vehicles = int(roundf(34.0 * _density_scale))
+			build_lanes()
+			_target_vehicles = 7 + int(roundf(34.0 * _density_scale))
 			_target_walkers = int(roundf(30.0 * _density_scale))
 		"marine_drive":
 			_target_vehicles = int(roundf(30.0 * _density_scale))
@@ -206,6 +243,8 @@ func _populate_initial_traffic() -> void:
 		ag.setup_vehicle(_load_scene(str(spec["model_path"])), str(spec["v_type"]), wps, float(spec["speed_mps"]), bike_ref, bool(spec["wrong_side"]))
 		var start_p: Vector3 = spec["start_p"]
 		ag.global_position = start_p
+		if network != null:
+			ag.bind_lane(network, spec.lane)
 		ag.capture_start_state()
 		if _dusk_mode:
 			ag.set_dusk_lights(true)
@@ -232,7 +271,7 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 
 	var best_spec: Dictionary = {}
 	var best_score: float = -1e9
-	var attempts := 24 if prefer_respawn_band else 4
+	var attempts := 80 if network != null else (24 if prefer_respawn_band else 4)
 
 	for attempt: int in range(attempts):
 		var cand := _sample_random_edge_spec(seed_idx + attempt * 13)
@@ -252,6 +291,8 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 			continue
 		var to_p := Vector3(start_p.x - bpos.x, 0.0, start_p.z - bpos.z).normalized()
 		var in_view := to_p.dot(bike_fwd) > 0.35
+		if network != null and (dist < 60 or in_view):
+			continue
 		var in_band := (dist >= RESPAWN_MIN_M and dist <= RESPAWN_MAX_M)
 		var in_fallback := (dist >= 40.0 and dist <= CULL_DIST_M - 10.0)
 		var score := 0.0
@@ -282,47 +323,19 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 	var wrong_side := false
 
 	var lane_off_abs := 1.0
+	var lane_id := -1
 	var loop_path_val := true
 	if city_mode == "patna":
 		var edges := PatnaRoadGraph.EDGES
 		if edges.is_empty():
 			return {}
-		var e: Dictionary = edges[(seed_idx * 7 + _rng.randi()) % edges.size()]
-		var tier := str(e["tier"])
-		var a2 := PatnaRoadGraph.get_node_pos(str(e["from"]))
-		var b2 := PatnaRoadGraph.get_node_pos(str(e["to"]))
-		var w := float(e["width"])
-		if a2.distance_to(b2) < 12.0:
-			return {}
-		var d2 := (b2 - a2).normalized()
-		if str(PatnaRoadGraph.NODES[e["from"]].get("kind", "")) == "roundabout":
-			a2 += d2 * (float(PatnaRoadGraph.NODES[e["from"]].get("radius", 20.0)) + 1.0)
-		if str(PatnaRoadGraph.NODES[e["to"]].get("kind", "")) == "roundabout":
-			b2 -= d2 * (float(PatnaRoadGraph.NODES[e["to"]].get("radius", 20.0)) + 1.0)
-		if a2.distance_to(b2) < 12.0:
-			return {}
-		var r2 := Vector2(-d2.y, d2.x)
-		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lat := -lane_side * clampf(w * 0.24, 0.95, 2.5)
-		lane_off_abs = absf(lat)
-		var a_out := a2 - r2 * lane_off_abs
-		var b_out := b2 - r2 * lane_off_abs
-		var b_ret := b2 + r2 * lane_off_abs
-		var a_ret := a2 + r2 * lane_off_abs
-		if lane_side < 0.0:
-			wps = [
-				world_origin + Vector3(b_ret.x, 0.0, b_ret.y),
-				world_origin + Vector3(a_ret.x, 0.0, a_ret.y),
-				world_origin + Vector3(a_out.x, 0.0, a_out.y),
-				world_origin + Vector3(b_out.x, 0.0, b_out.y),
-			]
-		else:
-			wps = [
-				world_origin + Vector3(a_out.x, 0.0, a_out.y),
-				world_origin + Vector3(b_out.x, 0.0, b_out.y),
-				world_origin + Vector3(b_ret.x, 0.0, b_ret.y),
-				world_origin + Vector3(a_ret.x, 0.0, a_ret.y),
-			]
+		var idx := mini(weights.bsearch(_rng.randf() * weights[-1]), edges.size()-1)
+		var e: Dictionary = edges[idx]
+		var tier := str(e.tier)
+		lane_id = idx * 2 + _rng.randi_range(0, 1)
+		var ends: Vector4 = network.endpoints(lane_id)
+		lane_off_abs = clampf(e.width * 0.24, 0.87, 2.5)
+		wps = [Vector3(ends.x, world_origin.y, ends.y), Vector3(ends.z, world_origin.y, ends.w)]
 		var roll := _rng.randf()
 		if tier == PatnaRoadGraph.TIER_ARTERIAL:
 			if roll < 0.30: model_path = "vehicles/indian_car.glb"; v_type = "indian_car"; speed_mps = _rng.randf_range(8.5, 12.5)
@@ -422,6 +435,7 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 	var start_p := wps[0].lerp(wps[1], start_t)
 	return {
 		"wps": wps,
+		"lane": lane_id,
 		"model_path": model_path,
 		"v_type": v_type,
 		"speed_mps": speed_mps,
@@ -440,7 +454,9 @@ func _recycle_far_vehicles() -> void:
 	for ag: TrafficAgent in _spawned_vehicles:
 		if not is_instance_valid(ag):
 			continue
-		if ag.reached_path_end or ag.global_position.distance_to(bpos) > CULL_DIST_M:
+		var camera := get_viewport().get_camera_3d()
+		var seen := camera != null and camera.is_position_in_frustum(ag.global_position)
+		if (ag.reached_path_end or ag.global_position.distance_to(bpos) > CULL_DIST_M) and (network == null or (not seen and ag.global_position.distance_to(bpos) > 60.0)):
 			if traffic_director != null:
 				traffic_director.unregister_agent(ag)
 			ag.set_pooled_inactive()
@@ -456,6 +472,14 @@ func _recycle_far_vehicles() -> void:
 		if spec.is_empty():
 			break
 		var start_p: Vector3 = spec["start_p"]
+		if network != null:
+			var candidate := _vehicle_pool.back() as TrafficAgent
+			var road: Dictionary = PatnaRoadGraph.EDGES[int(spec.lane) >> 1]
+			if (candidate.is_heavy_vehicle() and road.width < 7.0) or (candidate.get_half_width() > 0.75 and road.width < 4.2):
+				break
+			var camera := get_viewport().get_camera_3d()
+			if camera != null and camera.is_position_in_frustum(start_p):
+				break
 		if start_p.distance_to(bpos) > CULL_DIST_M - 10.0:
 			break
 		var ag := _vehicle_pool.pop_back() as TrafficAgent
@@ -465,6 +489,8 @@ func _recycle_far_vehicles() -> void:
 		ag.lane_offset_from_center = float(spec.get("lane_off", 1.0))
 		ag.loop_path = bool(spec.get("loop_path", true))
 		ag.reconfigure_for_pool(wps, float(spec["speed_mps"]), start_p, bool(spec["wrong_side"]))
+		if network != null:
+			ag.bind_lane(network, spec.lane)
 		ag.set_dusk_lights(_dusk_mode)
 		if traffic_director != null:
 			traffic_director.register_agent(ag)
