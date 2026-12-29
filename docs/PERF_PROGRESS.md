@@ -1,10 +1,28 @@
-# Bharat Moto Sim — PERF Progress (`perf` branch)
+# Progress
 
-Plan: [PERF_PLAN.md](../PERF_PLAN.md) (current work list; takes priority over `docs/TASKS.md` T5–T9).
-Branch: `perf` (created from `origin/main` `71bc900`, merged `origin/tasks-1227-t0-t4` `9cdb2e3`).
-Rule: One step per turn. No new visuals until Gate 2 passes. Do not change bike handling, controls, or 60 Hz physics tick. Never run a scene bake with `--headless`.
+Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 
-## Step Status
+| Step | Title | Status | Notes |
+|---|---|---|---|
+| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | pending | |
+| N2 | Camera: stable TPP, swipe look, head movement | pending | |
+| N3 | Rust toolchain spike (Windows + Android arm64) | pending | |
+| N4a | Traffic: lane graph | pending | |
+| N4b | Traffic: driving model | pending | |
+| N4c | Traffic: routing, junctions, golambars | pending | |
+| N4d | Traffic: population, remove old code | pending | |
+| N5a | UI mockups for owner approval | pending | |
+| N5b | Riding HUD and split ignition controls | pending | |
+| N5c | Settings and menus | pending | |
+| N6 | Vehicle variety | pending | |
+| N7 | Map in chunks (test street, then full map) | pending | |
+| N8 | Port remaining gameplay to Rust | pending | |
+| N9 | Realism | pending | |
+
+## History: performance steps S0-S5 (done, merged to main at 4e2233b)
+Old steps S6-S8 are folded into N7 (district loading, occluders) or dropped (renderer A/B).
+
+### Old step table
 
 | Step | Title | Status | Notes |
 |---|---|---|---|

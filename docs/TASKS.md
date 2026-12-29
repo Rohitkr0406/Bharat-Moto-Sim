@@ -1,5 +1,8 @@
 # Bharat Moto Sim: playtest fix list (owner playtest of 2026-12-27)
 
+> OLD LIST (2026-12-27). Current work is PERF_PLAN.md. Kept for the screenshot evidence; only T5 and T9
+> are still open there (N9), and T6 is part of N2.
+
 Read AGENTS.md first, then this whole file. Work through T0..T10 in order.
 
 ## Rules
