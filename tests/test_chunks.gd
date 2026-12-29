@@ -12,6 +12,7 @@ func check() -> void:
 	root.add_child(chunks)
 	chunks.setup(false,bike)
 	var peak := 0
+	var tints := {}
 	var expected := -1
 	var ok := true
 	for pos in [Vector3(18,0,-96),Vector3(-421,0,-245),Vector3(1500,0,0),Vector3(18,0,-96)]:
@@ -36,4 +37,34 @@ func check() -> void:
 		for key in chunks.active:
 			ok = ok and chunks.active[key].get_child_count()>1 and chunks.active[key].get_child(0) is MultiMeshInstance3D
 			ok = ok and chunks.center(key).distance_to(Vector2(pos.x,pos.z))<=chunks.EVICT
+			for child in chunks.active[key].get_children():
+				if child is MultiMeshInstance3D and DisplayServer.get_name() != "headless":
+					var mm: MultiMesh = child.multimesh
+					ok = ok and mm.use_custom_data and mm.use_colors and mm.instance_count > 0
+					# The same shader still handles baked meshes with zero tint ID.
+					for i in mm.instance_count:
+						var data := mm.get_instance_custom_data(i)
+						var tint := roundi(data.g)-1
+						tints[tint] = true
+						ok = ok and tint>=0 and tint<PatnaModularKit.PLASTER_TINTS.size()
+						ok = ok and data.r>=0 and data.r<1.0
+	# The dummy renderer does not persist MultiMesh buffers. Check CPU data
+	# before upload for every recipe in both headless and rendered tests.
+	var cpu_tints := {}
+	for key in chunks.records:
+		chunks._build(key)
+		for id: String in chunks.prepared:
+			var entry: Dictionary = chunks.prepared[id]
+			var tint := int(id.get_slice("|",1))
+			var buffer: PackedFloat32Array = entry.buffer
+			cpu_tints[tint] = true
+			ok = ok and buffer.size()==entry.xfs.size()*20
+			for i in entry.xfs.size():
+				ok = ok and buffer[i*20+17]==tint+1
+				var shutter := entry.shutters[i] as int if id.begins_with("patna_shopfront") or id.begins_with("patna_narrow_shop") else 0
+				ok = ok and buffer[i*20+16]==(shutter+0.5)/8.0
+	ok = ok and cpu_tints.size()==PatnaModularKit.PLASTER_TINTS.size()
+	if DisplayServer.get_name() != "headless":
+		ok = ok and tints.size()==PatnaModularKit.PLASTER_TINTS.size()
+	print("CHUNKS streamed tint indices CPU ",cpu_tints.keys()," GPU ",tints.keys())
 	quit(0 if ok and peak<chunks.records.size() else 1)

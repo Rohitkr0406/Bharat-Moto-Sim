@@ -20,6 +20,17 @@ vec3 srgb_to_lin(vec3 c) {
 }
 
 void vertex() {
+	// Zero denotes existing baked geometry. Streamed cells use one mesh
+	// per sign row and retain the same plaster colours and UV offsets.
+	if (INSTANCE_CUSTOM.y > 0.5) {
+		float tint = round(INSTANCE_CUSTOM.y) - 1.0;
+		if (UV.y < 0.498) {
+			COLOR.rgb *= tint < 0.5 ? vec3(0.97,0.94,0.86) :
+				(tint < 1.5 ? vec3(0.93,0.78,0.50) : vec3(0.86,0.65,0.56));
+		} else if (UV.y > 0.50 && (UV.y <= 0.680 || UV.y >= 0.820)) {
+			UV.x = fract(UV.x + tint * 0.3333);
+		}
+	}
 	v_shutter_idx = floor(clamp(INSTANCE_CUSTOM.x, 0.0, 0.9999) * 8.0);
 }
 

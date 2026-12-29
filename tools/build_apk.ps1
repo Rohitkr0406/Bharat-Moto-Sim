@@ -142,9 +142,14 @@ if ($LASTEXITCODE -ne 0) {
 
 $exportFlag = if ($Release) { "--export-release" } else { "--export-debug" }
 Write-Host "[2/2] Exporting APK ($exportFlag)..."
-& $godotExe --headless --path $projectRoot $exportFlag $Preset $apkAbsPath
+# The Vulkan shader baker requires a rendering device during release export.
+if ($Release) {
+    & $godotExe --path $projectRoot $exportFlag $Preset $apkAbsPath
+} else {
+    & $godotExe --headless --path $projectRoot $exportFlag $Preset $apkAbsPath
+}
 if ($LASTEXITCODE -ne 0) {
-    throw "Godot headless APK export failed with exit code $LASTEXITCODE"
+    throw "Godot APK export failed with exit code $LASTEXITCODE"
 }
 
 if (-not (Test-Path $apkAbsPath)) {
@@ -165,6 +170,24 @@ try {
     }
 } finally {
     $fs.Dispose()
+}
+
+# A headless fallback can still sign a valid APK without the shader cache.
+# Catch this before the build is installed and timed on the phone.
+if ($Release) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $package = [System.IO.Compression.ZipFile]::OpenRead($apkAbsPath)
+    try {
+        $shaders = @($package.Entries | Where-Object {
+            $_.FullName -like 'assets/.godot/shader_cache/*.vulkan.cache' -and $_.Length -gt 0
+        })
+        if ($shaders.Count -eq 0) {
+            throw "Missing Vulkan shader cache. Enable shader_baker/enabled and export with a GPU."
+        }
+        Write-Host "[OK] Vulkan shader caches: $($shaders.Count)"
+    } finally {
+        $package.Dispose()
+    }
 }
 
 $sizeMB = [Math]::Round($info.Length / 1MB, 2)

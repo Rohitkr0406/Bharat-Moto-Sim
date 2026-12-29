@@ -68,7 +68,7 @@ var _texture_cache: Dictionary = {}
 # Debug-build load timing: t = WorldBuilder.perf_mark("label", t)
 static func perf_mark(label: String, since_usec: int) -> int:
 	var now := Time.get_ticks_usec()
-	if OS.is_debug_build():
+	if OS.is_debug_build() or OS.has_feature("android"):
 		print("PERF %s %.1f ms" % [label, (now - since_usec) / 1000.0])
 	return now
 

@@ -62,7 +62,15 @@ func _build(key: Vector2i) -> void:
 	for id: String in modules:
 		var entry: Dictionary = modules[id].duplicate()
 		var shop := id.begins_with("patna_shopfront") or id.begins_with("patna_narrow_shop")
-		entry.buffer = RideMath.instances(entry.xfs,entry.shutters,origin,shop)
+		var tint := int(id.get_slice("|",1))
+		var shutters: Array[int] = entry.shutters
+		if not shop:
+			shutters = []
+			shutters.resize(entry.xfs.size())
+		var buffer := RideMath.instances(entry.xfs,shutters,origin,true)
+		for i in range(17,buffer.size(),20):
+			buffer[i] = tint + 1
+		entry.buffer = buffer
 		modules[id] = entry
 	prepared = modules
 

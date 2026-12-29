@@ -63,3 +63,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 
 - 2026-12-29 | N8 follow-up on 22101320I, Daldali release Medium 0.75 stationary 29.9 FPS, worst 35.5 ms, physics 2.26 ms, 616 draws, 477035 triangles. Load 15298.8 ms. Owner ride NOT VERIFIED.
 - 2026-12-29 | N9 Clip parks, add kerb furniture, facade windows, shop AO and optional cycle and rain. 13 tests passed, signed 62.79 MiB installed. Phone baseline 39.8 FPS, worst 33.3 ms, physics 2.67 ms, 656 draws, 490458 tris. Load 16024.5 ms misses target. Owner photos unavailable. | auto-build | NOT VERIFIED (owner ride)
+
+- 2026-12-29 | N1 USB follow-up | Diagnose 4.55 s second frame, enable GPU shader bake and check APK contents. Prefetch assets, share tinted meshes, prime street materials. Phone load 16.02 s to 2.33 s twice, 13 tests plus Vulkan tint readback pass, installed 66.42 MiB. Static FPS drops 39.9 to 29.9, NOT VERIFIED (owner ride). No new Rust work.

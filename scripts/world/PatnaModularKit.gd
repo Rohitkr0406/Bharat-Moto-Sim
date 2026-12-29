@@ -63,34 +63,43 @@ static func ensure_loaded() -> void:
 	_mat_glass.emission_texture = load(TEX_DIR + "patna_glass_sign_emit.png") as Texture2D
 	_mat_glass.emission_energy_multiplier = 0.08
 
-	var stems: Array[String] = [
-		"patna_shopfront_a", "patna_shopfront_open_a",
-		"patna_shopfront_open_b", "patna_shopfront_closed_b",
-		"patna_upper_balcony_a", "patna_upper_window_a", "patna_upper_arch_a",
-		"patna_rooftop_tank_a", "patna_rooftop_flat_b", "patna_rooftop_terrace_c",
-		"patna_narrow_house_a", "patna_narrow_shop_a",
-		"patna_filler_wall_gate", "patna_filler_side_gate",
-		"patna_filler_stairs_meter", "patna_filler_planter_pump",
-	]
-	for st: String in stems:
-		for suf: String in ["", "_lod1", "_lod2"]:
-			var key := st + suf
-			var full := MOD_DIR + key + ".glb"
-			if not ResourceLoader.exists(full):
-				continue
-			var ps := load(full) as PackedScene
-			if ps == null:
-				continue
-			var inst := ps.instantiate()
-			var mesh_found := _find_first_mesh(inst)
-			if mesh_found != null:
-				var m := mesh_found.duplicate() as Mesh
-				for si: int in range(m.get_surface_count()):
-					var om := m.surface_get_material(si)
-					var mn := om.resource_name if om != null else ""
-					m.surface_set_material(si, _mat_glass if ("Glass" in mn or "Sign" in mn) else _mat_trim)
-				_raw_meshes[key] = m
-			inst.free()
+	for key in mesh_keys():
+		var full := MOD_DIR + key + ".glb"
+		if not ResourceLoader.exists(full):
+			continue
+		var ps := load(full) as PackedScene
+		if ps == null:
+			continue
+		var inst := ps.instantiate()
+		var mesh_found := _find_first_mesh(inst)
+		if mesh_found != null:
+			var m := mesh_found.duplicate() as Mesh
+			for si: int in range(m.get_surface_count()):
+				var om := m.surface_get_material(si)
+				var mn := om.resource_name if om != null else ""
+				m.surface_set_material(si, _mat_glass if ("Glass" in mn or "Sign" in mn) else _mat_trim)
+			_raw_meshes[key] = m
+		inst.free()
+
+
+const STEMS: Array[String] = [
+	"patna_shopfront_a", "patna_shopfront_open_a",
+	"patna_shopfront_open_b", "patna_shopfront_closed_b",
+	"patna_upper_balcony_a", "patna_upper_window_a", "patna_upper_arch_a",
+	"patna_rooftop_tank_a", "patna_rooftop_flat_b", "patna_rooftop_terrace_c",
+	"patna_narrow_house_a", "patna_narrow_shop_a",
+	"patna_filler_wall_gate", "patna_filler_side_gate",
+	"patna_filler_stairs_meter", "patna_filler_planter_pump",
+]
+
+static func mesh_keys() -> Array[String]:
+	var keys: Array[String] = []
+	for st in STEMS:
+		if st.begins_with("patna_shopfront") or st.begins_with("patna_narrow_shop"):
+			keys.append(st)
+		keys.append(st+"_lod1")
+		keys.append(st+"_lod2")
+	return keys
 
 
 static func set_dusk_mode(is_dusk: bool) -> void:
@@ -117,15 +126,20 @@ static func get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> 
 	if not _raw_meshes.has(key):
 		return null
 	var base: Mesh = _raw_meshes[key]
-	var plaster_tint: Color = PLASTER_TINTS[tint_idx % PLASTER_TINTS.size()]
+	# Streamed meshes carry tint in INSTANCE_CUSTOM.y. Only remap shutter
+	# bounds and sign rows here. Keep the old baked path for back rows.
+	var streamed := tint_idx < 0
+	var plaster_tint: Color = Color.WHITE if streamed else PLASTER_TINTS[tint_idx % PLASTER_TINTS.size()]
 	var u_shift: float = float(tint_idx % 3) * 0.3333
 	var is_closed_shutter_mesh: bool = key.begins_with("patna_shopfront_a") or key.begins_with("patna_shopfront_closed_b")
+	if streamed and not is_closed_shutter_mesh and sign_idx<0:
+		return base as ArrayMesh
 	var out := ArrayMesh.new()
 	for si: int in range(base.get_surface_count()):
 		var mat := base.surface_get_material(si)
 		var arr := base.surface_get_arrays(si)
 		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
-		if mat == _mat_trim:
+		if mat == _mat_trim and (not streamed or is_closed_shutter_mesh):
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var base_cols_v = arr[Mesh.ARRAY_COLOR]
 			var has_base_cols: bool = (base_cols_v is PackedColorArray) and (base_cols_v as PackedColorArray).size() == uvs.size()
@@ -154,11 +168,11 @@ static func get_variant_mesh(key: String, tint_idx: int, sign_idx: int = -1) -> 
 				if in_shutter and has_sh_bounds:
 					new_uvs[i].x = clampf((verts[i].x - sh_min_x) / (sh_max_x - sh_min_x), 0.0, 1.0)
 					new_uvs[i].y = lerpf(0.685, 0.815, clampf((sh_max_y - verts[i].y) / (sh_max_y - sh_min_y), 0.0, 1.0))
-				elif uv_y > 0.50 and not in_shutter:
+				elif not streamed and uv_y > 0.50 and not in_shutter:
 					new_uvs[i].x = fposmod(uvs[i].x + u_shift, 1.0)
 			arr[Mesh.ARRAY_TEX_UV] = new_uvs
 			arr[Mesh.ARRAY_COLOR] = cols
-		elif sign_idx >= 0:
+		elif mat == _mat_glass and sign_idx >= 0:
 			var new_uvs := uvs.duplicate()
 			var target_v0 := float(sign_idx % 4) * 0.25
 			for i: int in range(new_uvs.size()):
@@ -202,18 +216,18 @@ static func commit_chunks(parent: Node3D, chunk_batches: Dictionary) -> int:
 			var shs: Array[int] = entry["shutters"]
 			var is_shop: bool = stem.begins_with("patna_shopfront") or stem.begins_with("patna_narrow_shop")
 			if is_shop:
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, ti, si), xfs, origin, 0.0, LOD0_END, shs, entry.buffer)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, LOD0_END, LOD1_END, shs, entry.buffer)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, shs, entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, -1, si), xfs, origin, 0.0, LOD0_END, shs, entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", -1, si), xfs, origin, LOD0_END, LOD1_END, shs, entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", -1, si), xfs, origin, LOD1_END, LOD2_END, shs, entry.buffer)
 				total_mmis += 3
 			elif stem.begins_with("patna_filler_"):
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END, [], entry.buffer)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, [], entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", -1, si), xfs, origin, 0.0, LOD1_END, [], entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", -1, si), xfs, origin, LOD1_END, LOD2_END, [], entry.buffer)
 				total_mmis += 2
 			else:
 				# Upper floors & rooftops use lean LOD1/LOD2 across the outer 1km city (saves ~250k tris & ~1,000 MMIs!)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END, [], entry.buffer)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, [], entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", -1, si), xfs, origin, 0.0, LOD1_END, [], entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", -1, si), xfs, origin, LOD1_END, LOD2_END, [], entry.buffer)
 				total_mmis += 2
 	return total_mmis
 
@@ -254,7 +268,7 @@ static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Tr
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var has_custom := (shutters.size() == xforms.size() and not shutters.is_empty())
+	var has_custom := not buffer.is_empty() or (shutters.size() == xforms.size() and not shutters.is_empty())
 	if has_custom:
 		mm.use_custom_data = true
 	mm.mesh = mesh

@@ -19,7 +19,22 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
 
-## Final phone comparison
+## N1 follow-up on USB, shader baking
+
+On 22101320I, release Medium 0.75, Daldali Ride Now to 10 consecutive frames at or below 50 ms. Stopwatch and thresholds unchanged. Fresh process measurements, no data reset.
+
+| Experiment | Ride Now to smooth10 | Second frame |
+|---|---:|---:|
+| Previous auto-build | 16.02 s | not logged |
+| Prefetch + shared tints, headless export | 11.32 s | 4.65 s |
+| Additional viewport warmup, headless export, fast tap | 11.57 s | 4.55 s |
+| Same after garage idle | 6.90 s | 3.79 s |
+| GPU export, shader baking on | 2.33 s | 246 ms |
+| Fresh process, tap at 3.5 s from launch | 2.33 s | see log |
+
+Use tools/build_apk.ps1 -Release on a Vulkan-capable machine. Import is headless, final release export is GPU-backed. The package must contain nonempty .vulkan.cache files (59 in this build). Release grew 62.79 to 66.42 MiB. Editor logged dialog-parent errors during export but signature, cache inspection, installation and launch passed. The offscreen preview uses independent physics and is disposed after one frame. No graphics, traffic or frame-time threshold changes. All 13 checks and the Vulkan tint readback test passed. FPS reached 39.9 then settled at 29.9 after a few minutes. The sustained 30+ gate remains open.
+
+## Previous phone comparison
 
 Daldali spawn, release Medium 0.75, stationary baseline phase. N1 used restart before BENCH. Camera tilt, traffic and phone refresh varied. The numbers do not measure a moving ride.
 

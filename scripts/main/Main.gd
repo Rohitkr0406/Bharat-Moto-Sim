@@ -251,6 +251,8 @@ func _ready() -> void:
 	_select_free_roam_zone(_selected_free_roam_zone)
 	_select_career_lesson(_selected_career_idx)
 	_refresh_menu_progress()
+	if DisplayServer.get_name() != "headless":
+		add_child(preload("res://scripts/world/RidePrefetch.gd").new())
 
 
 var _perf_frames_left := 0
