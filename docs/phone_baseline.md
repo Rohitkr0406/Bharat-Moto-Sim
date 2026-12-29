@@ -252,7 +252,9 @@ Measured on `22101320I` (debug APK). Zero errors in logcat. Mirrors **ON** in Lo
 
 Also observed during the preceding 6-minute ride on S5 Medium (`19:42:45–19:49:01`, no `BENCH`):
 - Most of the ride ran at **40–60 FPS** (`59.8–59.9 FPS` at `155–327k tris`, `39.9 FPS` even at `822k tris`).
-- One dip at `19:48:53–19:49:01` (`19–25 FPS`, `worst_ms=122–192 ms`, `veh=5.0–7.9 ms/t`) coincided with a dense `< 45 m` vehicle cluster and a **166 ms Android GC** pause.
+- One dip at `19:48:53–19:49:01` (`19–25 FPS`, `worst_ms=122–192 ms`, `veh=5.0–7.9 ms/t`) coincided with a dense `< 45 m` vehicle cluster (`physics_ms=19.20 ms`). Correction on GC log line:
+  `12-28 19:48:53.055  8289  8300 I aratmotosim.app: Background concurrent copying GC freed 9519KB AllocSpace bytes, 0(0B) LOS objects, 75% free, 3810KB/14MB, paused 55us,58us total 166.295ms`
+  **STW pause time was only `55us, 58us` (0.113 ms)**; **`166.295ms` was total concurrent background GC duration**, so GC did **not** cause a 166 ms freeze.
 
 ### Raw `PERF BENCH` Logcat Lines — S5 (`5237583`)
 

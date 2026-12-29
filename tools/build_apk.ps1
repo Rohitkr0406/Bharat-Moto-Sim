@@ -95,11 +95,14 @@ if (Test-Path $editorCfg) {
     $ksEsc = $keystore.Replace("\", "/")
 
     $settingsMap = [ordered]@{
-        "export/android/android_sdk_path"    = $sdkEsc
-        "export/android/java_sdk_path"       = $jdkEsc
-        "export/android/debug_keystore"      = $ksEsc
-        "export/android/debug_keystore_user" = "androiddebugkey"
-        "export/android/debug_keystore_pass" = "android"
+        "export/android/android_sdk_path"      = $sdkEsc
+        "export/android/java_sdk_path"         = $jdkEsc
+        "export/android/debug_keystore"        = $ksEsc
+        "export/android/debug_keystore_user"   = "androiddebugkey"
+        "export/android/debug_keystore_pass"   = "android"
+        "export/android/release_keystore"      = $ksEsc
+        "export/android/release_keystore_user" = "androiddebugkey"
+        "export/android/release_keystore_pass" = "android"
     }
 
     foreach ($kv in $settingsMap.GetEnumerator()) {

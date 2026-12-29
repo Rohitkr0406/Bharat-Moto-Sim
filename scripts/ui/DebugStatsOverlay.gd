@@ -12,8 +12,9 @@ extends CanvasLayer
 const BENCH_PHASES: Array[String] = [
 	"baseline",
 	"traffic_hazards_off",
-	"mirrors_off",
+	"glow_off",
 	"shadows_off",
+	"mirrors_off",
 	"render_scale_0.7",
 ]
 
@@ -21,9 +22,13 @@ var _panel: PanelContainer
 var _lbl: Label
 var _bench_btn: Button
 var _bench_status_lbl: Label
+var _bench_table_panel: PanelContainer
+var _bench_table_title: Label
+var _bench_table_grid: GridContainer
 var _timer: float = 0.0
 var overlay_enabled: bool = false
 var session_active: bool = false
+var bench_context_label: String = ""
 
 # Callbacks wired by Main.gd for debug BENCH control:
 #   bench_apply_cb(phase: String) -> void
@@ -83,38 +88,89 @@ func _ready() -> void:
 	_panel.add_child(_lbl)
 	add_child(_panel)
 
-	if OS.is_debug_build():
-		_bench_btn = Button.new()
-		_bench_btn.name = "DebugBenchButton"
-		_bench_btn.text = "BENCH"
-		_bench_btn.position = Vector2(280.0, 10.0)
-		_bench_btn.custom_minimum_size = Vector2(78.0, 32.0)
-		_bench_btn.focus_mode = Control.FOCUS_NONE
-		_bench_btn.visible = false
-		_bench_btn.add_theme_font_size_override("font_size", 12)
-		var bsb := StyleBoxFlat.new()
-		bsb.bg_color = Color(0.10, 0.12, 0.16, 0.86)
-		bsb.border_color = Color(0.96, 0.62, 0.04, 0.92)
-		bsb.set_border_width_all(1)
-		bsb.set_corner_radius_all(4)
-		_bench_btn.add_theme_stylebox_override("normal", bsb)
-		_bench_btn.pressed.connect(func():
-			if _bench_running:
-				cancel_bench()
-			else:
-				start_bench(10.0)
-		)
-		add_child(_bench_btn)
+	_bench_btn = Button.new()
+	_bench_btn.name = "DebugBenchButton"
+	_bench_btn.text = "BENCH"
+	_bench_btn.position = Vector2(280.0, 10.0)
+	_bench_btn.custom_minimum_size = Vector2(78.0, 32.0)
+	_bench_btn.focus_mode = Control.FOCUS_NONE
+	_bench_btn.visible = false
+	_bench_btn.add_theme_font_size_override("font_size", 12)
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.10, 0.12, 0.16, 0.86)
+	bsb.border_color = Color(0.96, 0.62, 0.04, 0.92)
+	bsb.set_border_width_all(1)
+	bsb.set_corner_radius_all(4)
+	_bench_btn.add_theme_stylebox_override("normal", bsb)
+	_bench_btn.pressed.connect(func():
+		if _bench_running:
+			cancel_bench()
+		else:
+			start_bench(10.0)
+	)
+	add_child(_bench_btn)
 
-		_bench_status_lbl = Label.new()
-		_bench_status_lbl.position = Vector2(366.0, 16.0)
-		_bench_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_bench_status_lbl.visible = false
-		_bench_status_lbl.add_theme_font_size_override("font_size", 12)
-		_bench_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.28))
-		add_child(_bench_status_lbl)
+	_bench_status_lbl = Label.new()
+	_bench_status_lbl.position = Vector2(366.0, 16.0)
+	_bench_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bench_status_lbl.visible = false
+	_bench_status_lbl.add_theme_font_size_override("font_size", 12)
+	_bench_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.28))
+	add_child(_bench_status_lbl)
+
+	# On-screen BENCH results table (usable in both debug & release builds)
+	_bench_table_panel = PanelContainer.new()
+	_bench_table_panel.name = "BenchResultsTable"
+	_bench_table_panel.position = Vector2(12.0, 122.0)
+	_bench_table_panel.visible = false
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0.04, 0.05, 0.08, 0.93)
+	tsb.border_color = Color(0.96, 0.62, 0.04, 0.92)
+	tsb.set_border_width_all(1)
+	tsb.border_width_left = 3
+	tsb.set_corner_radius_all(6)
+	tsb.content_margin_left = 12
+	tsb.content_margin_right = 12
+	tsb.content_margin_top = 8
+	tsb.content_margin_bottom = 8
+	_bench_table_panel.add_theme_stylebox_override("panel", tsb)
+
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 6)
+	_bench_table_panel.add_child(tv)
+
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 12)
+	_bench_table_title = Label.new()
+	_bench_table_title.add_theme_font_size_override("font_size", 13)
+	_bench_table_title.add_theme_color_override("font_color", Color(0.98, 0.82, 0.28))
+	_bench_table_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bench_table_title.text = "BENCH RESULTS"
+	th.add_child(_bench_table_title)
+
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.custom_minimum_size = Vector2(60.0, 24.0)
+	close_btn.add_theme_font_size_override("font_size", 11)
+	close_btn.pressed.connect(func():
+		_bench_table_panel.visible = false
+	)
+	th.add_child(close_btn)
+	tv.add_child(th)
+
+	_bench_table_grid = GridContainer.new()
+	_bench_table_grid.columns = 7
+	_bench_table_grid.add_theme_constant_override("h_separation", 14)
+	_bench_table_grid.add_theme_constant_override("v_separation", 4)
+	tv.add_child(_bench_table_grid)
+	add_child(_bench_table_panel)
 
 	_prev_frame_usec = Time.get_ticks_usec()
+
+
+func _tools_visible() -> bool:
+	return OS.is_debug_build() or overlay_enabled
 
 
 func set_session_active(active: bool) -> void:
@@ -123,15 +179,19 @@ func set_session_active(active: bool) -> void:
 		cancel_bench()
 	_reset_log_window()
 	if _bench_btn != null:
-		_bench_btn.visible = active and OS.is_debug_build()
+		_bench_btn.visible = active and _tools_visible()
 	if _bench_status_lbl != null and not _bench_running:
 		_bench_status_lbl.visible = false
+	if not active and _bench_table_panel != null:
+		_bench_table_panel.visible = false
 
 
 func set_overlay_enabled(on: bool) -> void:
 	overlay_enabled = on
 	if _panel != null:
 		_panel.visible = on
+	if _bench_btn != null:
+		_bench_btn.visible = session_active and _tools_visible()
 	if on:
 		_refresh_text()
 
@@ -145,7 +205,7 @@ func is_bench_running() -> bool:
 
 
 func start_bench(phase_duration_sec: float = 10.0) -> void:
-	if not OS.is_debug_build():
+	if not _tools_visible():
 		return
 	if _bench_running:
 		return
@@ -154,11 +214,14 @@ func start_bench(phase_duration_sec: float = 10.0) -> void:
 		return
 	_bench_phase_sec = maxf(0.1, phase_duration_sec)
 	bench_last_results.clear()
+	if _bench_table_panel != null:
+		_bench_table_panel.visible = false
 	if bench_snapshot_cb.is_valid():
 		bench_snapshot_cb.call()
 	_bench_running = true
 	_bench_phase_idx = -1
-	print("PERF BENCH START phases=%d phase_sec=%.1f" % [BENCH_PHASES.size(), _bench_phase_sec])
+	var btype := "DEBUG" if OS.is_debug_build() else "RELEASE"
+	print("PERF BENCH START build=%s phases=%d phase_sec=%.1f %s" % [btype, BENCH_PHASES.size(), _bench_phase_sec, bench_context_label])
 	_advance_bench_phase()
 
 
@@ -188,6 +251,7 @@ func _advance_bench_phase() -> void:
 		if _bench_status_lbl != null:
 			_bench_status_lbl.text = "BENCH DONE"
 			_bench_status_lbl.visible = true
+		_show_bench_table()
 		print("PERF BENCH DONE (settings restored)")
 		return
 	var phase := BENCH_PHASES[_bench_phase_idx]
@@ -205,6 +269,49 @@ func _advance_bench_phase() -> void:
 	if _bench_status_lbl != null:
 		_bench_status_lbl.text = "BENCH %d/%d: %s" % [_bench_phase_idx + 1, BENCH_PHASES.size(), phase]
 		_bench_status_lbl.visible = true
+
+
+func _add_table_cell(text: String, col: Color, align_right: bool = false) -> void:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", col)
+	if align_right:
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_bench_table_grid.add_child(lbl)
+
+
+func _show_bench_table() -> void:
+	if _bench_table_panel == null or _bench_table_grid == null:
+		return
+	for ch in _bench_table_grid.get_children():
+		ch.queue_free()
+	var btype := "DEBUG" if OS.is_debug_build() else "RELEASE"
+	_bench_table_title.text = "BENCH RESULTS (%s)%s" % [btype, (" — " + bench_context_label) if not bench_context_label.is_empty() else ""]
+	var hdr_col := Color(0.98, 0.82, 0.28)
+	_add_table_cell("Phase", hdr_col, false)
+	_add_table_cell("FPS", hdr_col, true)
+	_add_table_cell("Worst", hdr_col, true)
+	_add_table_cell("Phys", hdr_col, true)
+	_add_table_cell("Proc", hdr_col, true)
+	_add_table_cell("DC", hdr_col, true)
+	_add_table_cell("Tris", hdr_col, true)
+	for res: Dictionary in bench_last_results:
+		var pname := str(res["phase"])
+		var short_name := pname.replace("traffic_hazards_off", "traffic_off").replace("render_scale_0.7", "scale_0.7")
+		var fps_val := float(res["avg_fps"])
+		var row_col := Color(0.92, 0.95, 0.98)
+		if pname == "baseline":
+			row_col = Color(0.50, 0.95, 0.65) if fps_val >= 30.0 else (Color(0.98, 0.84, 0.35) if fps_val >= 25.0 else Color(0.98, 0.45, 0.40))
+		_add_table_cell(short_name, row_col, false)
+		_add_table_cell("%.1f" % fps_val, row_col, true)
+		_add_table_cell("%.1fms" % float(res["worst_ms"]), row_col, true)
+		_add_table_cell("%.2fms" % float(res["avg_phys_ms"]), row_col, true)
+		_add_table_cell("%.1fms" % float(res["avg_proc_ms"]), row_col, true)
+		_add_table_cell("%d" % int(res["avg_dc"]), row_col, true)
+		_add_table_cell("%dk" % int(roundf(float(res["avg_tris"]) / 1000.0)), row_col, true)
+	_bench_table_panel.visible = true
 
 
 func _reset_log_window() -> void:
@@ -246,7 +353,7 @@ func _process(delta: float) -> void:
 			_timer = 0.0
 			_refresh_text()
 
-	if not OS.is_debug_build() or not session_active:
+	if not _tools_visible() or not session_active:
 		_prev_frame_usec = Time.get_ticks_usec()
 		return
 
@@ -302,7 +409,11 @@ func _process(delta: float) -> void:
 		_log_phys_sum_ms = 0.0
 		_log_proc_sum_ms = 0.0
 
-	# Active 5-phase BENCH accumulator
+	if _bench_running and _bench_status_lbl != null:
+		var rem := maxf(0.0, _bench_phase_sec - _bench_elapsed_s)
+		_bench_status_lbl.text = "BENCH %d/%d: %s (%.0fs)" % [_bench_phase_idx + 1, BENCH_PHASES.size(), BENCH_PHASES[_bench_phase_idx], rem]
+
+	# Active 6-phase BENCH accumulator
 	if _bench_running:
 		_bench_elapsed_s += wall_dt_s
 		_bench_frames += 1

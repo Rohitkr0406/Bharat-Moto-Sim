@@ -1484,7 +1484,7 @@ func _build_settings_panel() -> void:
 	tv.add_child(_fps_chk)
 
 	var dbg_chk := CheckButton.new()
-	dbg_chk.text = "Show Debug Perf Stats (DC / Tris / VRAM)"
+	dbg_chk.text = "Show Debug Perf Stats & BENCH (FPS / DC / Tris)"
 	dbg_chk.button_pressed = false
 	_apply_font(dbg_chk, _font_medium, 15, COL_WHITE)
 	dbg_chk.toggled.connect(func(on: bool):
@@ -1493,20 +1493,22 @@ func _build_settings_panel() -> void:
 	)
 	tv.add_child(dbg_chk)
 
-	if OS.is_debug_build():
-		var bench_btn := Button.new()
-		bench_btn.text = "Run Perf Bench (5x10s)"
-		bench_btn.custom_minimum_size = Vector2(0, 38)
-		_apply_font(bench_btn, _font_semibold, 14)
-		_apply_button_style(bench_btn, COL_CARBON, COL_SAFFRON, 3)
-		bench_btn.pressed.connect(func():
-			if _settings_layer != null:
-				_settings_layer.visible = false
-			_set_paused(false)
-			if _debug_stats != null:
-				_debug_stats.start_bench(10.0)
-		)
-		tv.add_child(bench_btn)
+	var bench_btn := Button.new()
+	bench_btn.text = "Run Perf Bench (6x10s, On-Screen Table)"
+	bench_btn.custom_minimum_size = Vector2(0, 38)
+	_apply_font(bench_btn, _font_semibold, 14)
+	_apply_button_style(bench_btn, COL_CARBON, COL_SAFFRON, 3)
+	bench_btn.pressed.connect(func():
+		if _settings_layer != null:
+			_settings_layer.visible = false
+		_set_paused(false)
+		if _debug_stats != null:
+			_debug_stats.set_overlay_enabled(true)
+			dbg_chk.set_pressed_no_signal(true)
+			_debug_stats.bench_context_label = "%s %.2f" % [WorldBuilder.quality_preset.to_upper(), _render_scale_3d]
+			_debug_stats.start_bench(10.0)
+	)
+	tv.add_child(bench_btn)
 
 	var amb_chk := CheckButton.new()
 	amb_chk.text = "Ambient City Soundscape (Horns / Market / River)"
@@ -2428,10 +2430,15 @@ func _teardown_session() -> void:
 
 func _bench_take_snapshot() -> void:
 	var lights: Dictionary = {}
+	var envs: Dictionary = {}
 	if _world_container != null:
 		for n in _world_container.find_children("*", "DirectionalLight3D", true, false):
 			var dl := n as DirectionalLight3D
 			lights[dl] = dl.shadow_enabled
+		for n in _world_container.find_children("*", "WorldEnvironment", true, false):
+			var we := n as WorldEnvironment
+			if we != null and we.environment != null:
+				envs[we.environment] = we.environment.glow_enabled
 	var life_dirs: Dictionary = {}
 	if _world_container != null:
 		for n in _world_container.find_children("*", "CityLifeDirector", true, false):
@@ -2450,11 +2457,14 @@ func _bench_take_snapshot() -> void:
 		"mirrors_enabled": _cockpit.mirrors_enabled if _cockpit != null else _mirrors_enabled,
 		"render_scale": vp.scaling_3d_scale if vp != null else 1.0,
 		"lights": lights,
+		"envs": envs,
 		"traffic_proc": _traffic.is_processing() if _traffic != null else true,
 		"life_dirs": life_dirs,
 		"agent_states": agent_states,
 		"hazard_states": hazard_states,
 	}
+	if _debug_stats != null:
+		_debug_stats.bench_context_label = "%s %.2f" % [WorldBuilder.quality_preset.to_upper(), _render_scale_3d]
 
 
 func _bench_restore_snapshot() -> void:
@@ -2470,6 +2480,10 @@ func _bench_restore_snapshot() -> void:
 	for dl_var in lights.keys():
 		if is_instance_valid(dl_var):
 			(dl_var as DirectionalLight3D).shadow_enabled = bool(lights[dl_var])
+	var envs: Dictionary = _bench_snapshot.get("envs", {})
+	for env_var in envs.keys():
+		if is_instance_valid(env_var):
+			(env_var as Environment).glow_enabled = bool(envs[env_var])
 	var life_dirs: Dictionary = _bench_snapshot.get("life_dirs", {})
 	for ld_var in life_dirs.keys():
 		if is_instance_valid(ld_var):
@@ -2512,6 +2526,12 @@ func _bench_apply_phase(phase: String) -> void:
 			if _world_container != null:
 				for n in _world_container.find_children("*", "CityLifeDirector", true, false):
 					n.set_process(false)
+		"glow_off":
+			if _world_container != null:
+				for n in _world_container.find_children("*", "WorldEnvironment", true, false):
+					var we := n as WorldEnvironment
+					if we != null and we.environment != null:
+						we.environment.glow_enabled = false
 		"mirrors_off":
 			if _cockpit != null:
 				_cockpit.mirrors_enabled = false
