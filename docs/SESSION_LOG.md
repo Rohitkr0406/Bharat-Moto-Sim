@@ -50,3 +50,4 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 12-29 15:34:46.704 14600 14694 I godot   : PERF BENCH phase=mirrors_off sec=10.02 frames=400 avg_fps=39.9 worst_ms=28.5 avg_phys_ms=2.88 avg_proc_ms=22.84 avg_dc=649 avg_tris=551140
 12-29 15:34:56.781 14600 14694 I godot   : PERF BENCH phase=render_scale_0.7 sec=10.03 frames=400 avg_fps=39.9 worst_ms=28.5 avg_phys_ms=2.77 avg_proc_ms=23.08 avg_dc=704 avg_tris=651864
 12-29 15:34:56.793 14600 14694 I godot   : PERF BENCH DONE (settings restored)
+ - 2026-12-29 | N2 | auto-build | Decouple chase camera, add wall ray, swipe look, rider gaze and live settings. Nine tests pass. Release installed, TPP and FPP side views confirmed. Moving multi-touch NOT VERIFIED (owner). | DONE (owner ride NOT VERIFIED) | Phone FPS and ride NOT VERIFIED (owner)

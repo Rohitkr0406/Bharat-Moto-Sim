@@ -5,7 +5,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | Step | Title | Status | Notes |
 |---|---|---|---|
 | N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Remove hazard rings, exclude two BENCH setup samples, log hitches and 10-frame load. Eight tests pass, release 60.49 MiB. Wireless adb reconnected. Spawn 39.9 FPS, worst 28.2ms, physics 2.77ms, 704 draws, 650137 triangles. Load smooth10 10292ms FAIL, restart 230ms. 10 minute ride NOT VERIFIED (owner). |
-| N2 | Camera: stable TPP, swipe look, head movement | pending | |
+| N2 | Camera: stable TPP, swipe look, head movement | DONE (owner ride NOT VERIFIED) | Decouple chase camera, add wall ray, swipe look, rider gaze and live settings. Nine tests pass. Release installed, TPP and FPP side views confirmed. Moving multi-touch NOT VERIFIED (owner). |
 | N3 | Rust toolchain spike (Windows + Android arm64) | pending | |
 | N4a | Traffic: lane graph | pending | |
 | N4b | Traffic: driving model | pending | |

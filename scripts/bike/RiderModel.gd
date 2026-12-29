@@ -377,6 +377,8 @@ func _get_grip_local(side: int, steer_deg: float) -> Vector3:
 	return pivot + rot * (base - pivot)
 
 
+var gaze := Vector2.ZERO
+
 func update_pose(delta: float, bike_body: MotorcycleBody) -> void:
 	if bike_body == null:
 		return
@@ -404,14 +406,15 @@ func update_pose(delta: float, bike_body: MotorcycleBody) -> void:
 		0.85 + pelvis_bob - _smooth_crouch * 0.12,
 		0.24 + (0.03 if walking else 0.0)
 	)
-	_torso_pivot.rotation = Vector3(-0.34 - _smooth_crouch, 0.0, -_smooth_lean_rad)
+	var turn := clampf(_smooth_head_yaw + gaze.x, -1.396, 1.396)
+	_torso_pivot.rotation = Vector3(-0.34 - _smooth_crouch, clampf(gaze.x - turn, -0.32, 0.32) if absf(gaze.x) > 1.396 else 0.0, -_smooth_lean_rad)
 
 	# Head looks smoothly into turn or checks over shoulder
 	var look_yaw := clampf(-lean_rad * 0.32 - deg_to_rad(steer_deg) * 0.22, -0.34, 0.34)
 	if _shoulder_check_dir != 0:
 		look_yaw = float(-_shoulder_check_dir) * 1.10
 	_smooth_head_yaw = lerpf(_smooth_head_yaw, look_yaw, blend)
-	_head_pivot.rotation = Vector3(0.28 + _smooth_crouch * 0.85, _smooth_head_yaw, _smooth_lean_rad * 0.55)
+	_head_pivot.rotation = Vector3(0.28 + _smooth_crouch * 0.85 + gaze.y, turn, _smooth_lean_rad * 0.55)
 
 	# Resolve shoulder world-local positions inside RiderModel space
 	var t_basis := _pelvis.transform.basis * _torso_pivot.transform.basis

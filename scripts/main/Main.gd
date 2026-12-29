@@ -1476,6 +1476,21 @@ func _build_settings_panel() -> void:
 			_cockpit.mirrors_enabled = on
 	)
 	tv.add_child(_mir_chk)
+	var center := CheckButton.new()
+	center.text = "Return view after 2 seconds while moving"
+	center.button_pressed = CockpitAnimator.auto_center
+	center.toggled.connect(func(on: bool): CockpitAnimator.auto_center = on)
+	tv.add_child(center)
+	var gain := HSlider.new()
+	gain.min_value = 0.5
+	gain.max_value = 2.5
+	gain.step = 0.1
+	gain.value = CockpitAnimator.look_gain
+	gain.value_changed.connect(func(v: float): CockpitAnimator.look_gain = v)
+	var caption := Label.new()
+	caption.text = "Look sensitivity"
+	tv.add_child(caption)
+	tv.add_child(gain)
 
 	_coach_chk = CheckButton.new()
 	_coach_chk.text = "Live Riding Coach Feedback"
@@ -2274,6 +2289,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 
 	_hud = CockpitHUD.new()
 	_hud.bike_body = _bike
+	_hud.view_rig = _cockpit
 	_hud.input_ctrl = _input
 	_hud.open_settings_requested.connect(_open_settings)
 	_hud.exit_to_menu_requested.connect(_return_to_main_menu)

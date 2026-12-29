@@ -159,7 +159,7 @@ func _setup_cameras() -> void:
 		chase_cam.far = 480.0
 		chase_cam.position = _base_chase_pos
 		chase_cam.rotation = _base_chase_rot
-		bike_body.add_child.call_deferred(chase_cam)
+		bike_body.get_parent().add_child.call_deferred(chase_cam)
 
 	apply_camera_mode.call_deferred()
 
@@ -336,7 +336,32 @@ func _set_led_state(mat: StandardMaterial3D, active: bool, on_color: Color, off_
 		mat.emission_energy_multiplier = off_energy
 
 
+static var look_gain := 1.0
+static var auto_center := true
+var look := Vector2.ZERO
+var looking := false
+var idle := 0.0
+var anchor := Vector3.ZERO
+var heading := 0.0
+var initialized := false
+
+func _exit_tree() -> void:
+	if is_instance_valid(chase_cam):
+		chase_cam.queue_free()
+
+func drag_view(offset: Vector2) -> void:
+	idle = 0.0
+	look -= offset * look_gain * TAU / get_viewport().get_visible_rect().size.x
+	look.y = clampf(look.y, deg_to_rad(-35), deg_to_rad(45))
+
 func _update_cameras(delta: float) -> void:
+	var limit := deg_to_rad(125.0 if use_first_person else 160.0)
+	look.x = clampf(look.x, -limit, limit)
+	idle = 0.0 if looking else idle + delta
+	if auto_center and idle > 2.0 and bike_body.linear_velocity.length() > 0.8:
+		look *= exp(-5.0 * delta)
+	if _rider_model != null:
+		_rider_model.gaze = look
 	var lean_rad: float = deg_to_rad(bike_body.lean_angle_deg)
 	var steer_rad: float = deg_to_rad(bike_body.steer_angle_deg)
 	var yaw_alpha: float = 1.0 - exp(-10.0 * delta)
@@ -352,8 +377,8 @@ func _update_cameras(delta: float) -> void:
 		var target_pitch: float = _base_fp_rot.x - bike_body.fork_compression * 0.05 + bike_body.rear_compression * 0.02
 		var target_roll: float = clampf(lean_rad * 0.35, -0.22, 0.22) if shoulder_check_dir == 0 else 0.0
 
-		first_person_cam.rotation.y = lerpf(first_person_cam.rotation.y, target_yaw, yaw_alpha)
-		first_person_cam.rotation.x = lerpf(first_person_cam.rotation.x, target_pitch, pitch_alpha)
+		first_person_cam.rotation.y = lerpf(first_person_cam.rotation.y, target_yaw + look.x, yaw_alpha)
+		first_person_cam.rotation.x = lerpf(first_person_cam.rotation.x, target_pitch + look.y, pitch_alpha)
 		first_person_cam.rotation.z = lerpf(first_person_cam.rotation.z, target_roll, roll_alpha)
 
 		var target_pos := Vector3(
@@ -363,11 +388,24 @@ func _update_cameras(delta: float) -> void:
 		)
 		first_person_cam.position = first_person_cam.position.lerp(target_pos, pos_alpha)
 
-	if chase_cam != null:
-		var chase_yaw: float = clampf(-lean_rad * 0.10, -0.10, 0.10)
-		var chase_roll: float = clampf(lean_rad * 0.45, -0.26, 0.26)
-		chase_cam.rotation.y = lerpf(chase_cam.rotation.y, chase_yaw, yaw_alpha)
-		chase_cam.rotation.z = lerpf(chase_cam.rotation.z, chase_roll, roll_alpha)
+	if chase_cam != null and chase_cam.is_inside_tree():
+		var focus := bike_body.global_position + Vector3.UP * 1.22
+		var forward := bike_body.global_basis.z
+		var yaw := atan2(forward.x, forward.z)
+		if not initialized or anchor.distance_to(focus) > 5.0:
+			anchor = focus
+			heading = yaw
+			initialized = true
+		anchor = anchor.lerp(focus, 1.0 - exp(-22.0 * delta))
+		heading = lerp_angle(heading, yaw, yaw_alpha)
+		var orientation := Basis.from_euler(Vector3(_base_chase_rot.x + look.y, heading + look.x, 0))
+		var end := anchor + orientation.z * 3.17
+		var ray := PhysicsRayQueryParameters3D.create(focus, end, 1 | 4, [bike_body.get_rid()])
+		ray.hit_from_inside = true
+		var hit := bike_body.get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			end = focus.move_toward(end, maxf(0, focus.distance_to(hit.position) - 0.45))
+		chase_cam.global_transform = Transform3D(orientation, end)
 
 
 func _update_mirrors() -> void:

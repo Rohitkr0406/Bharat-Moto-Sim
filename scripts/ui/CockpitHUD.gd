@@ -1618,12 +1618,25 @@ func has_active_ride_touches() -> bool:
 	return _kick_dragging or (not _active_slider_touches.is_empty()) or (not _active_hold_touches.is_empty())
 
 
+var view_rig: CockpitAnimator
+var look_touch := -1
+
+func _unhandled_input(event: InputEvent) -> void:
+	if edit_mode or not visible or not is_instance_valid(view_rig):
+		return
+	if event is InputEventScreenTouch and event.pressed and look_touch == -1:
+		look_touch = event.index
+		view_rig.looking = true
+
 func _input(event: InputEvent) -> void:
 	if edit_mode or not visible or (_root != null and not _root.is_visible_in_tree()):
 		return
 
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		if st.index == look_touch and (not st.pressed or st.canceled):
+			look_touch = -1
+			view_rig.looking = false
 		if st.canceled:
 			if _handle_touch_release(st.index):
 				get_viewport().set_input_as_handled()
@@ -1635,7 +1648,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
-		if _handle_touch_drag(sd.index, sd.position):
+		if sd.index == look_touch:
+			view_rig.drag_view(sd.relative)
+			get_viewport().set_input_as_handled()
+		elif _handle_touch_drag(sd.index, sd.position):
 			get_viewport().set_input_as_handled()
 	elif not _emulate_touch_from_mouse:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -1868,6 +1884,9 @@ func reset_for_restart() -> void:
 
 
 func _reset_all_touch_inputs() -> void:
+	look_touch = -1
+	if is_instance_valid(view_rig):
+		view_rig.looking = false
 	_active_slider_touches.clear()
 	_active_hold_touches.clear()
 	_kick_dragging = false
