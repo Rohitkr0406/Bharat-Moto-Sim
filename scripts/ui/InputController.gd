@@ -17,6 +17,16 @@ signal control_mode_changed(new_mode: ControlMode, mode_name: String)
 signal tilt_recentered(zero_roll_rad: float)
 
 @export var bike_body: MotorcycleBody
+# Existing callers retain their original preset behaviour until explicitly overridden.
+var tilt_override := -1
+
+func uses_tilt() -> bool:
+	return control_mode == ControlMode.TILT_GYRO if tilt_override < 0 else tilt_override == 1
+
+func set_tilt_enabled(enabled: bool) -> void:
+	tilt_override = int(enabled)
+	set_control_mode(control_mode)
+
 @export var control_mode: ControlMode = ControlMode.TILT_GYRO
 
 # Tilt / Gyro tuning
@@ -127,7 +137,7 @@ func set_control_mode(mode: ControlMode) -> void:
 	hud_self_start = false
 	hud_reverse_walk = false
 
-	if control_mode == ControlMode.TILT_GYRO:
+	if uses_tilt():
 		recenter_tilt()
 
 	if changed:
@@ -206,7 +216,7 @@ func _process(delta: float) -> void:
 	var steer := 0.0
 
 	# 1. Active mobile / touch steering mode
-	if control_mode == ControlMode.TILT_GYRO and OS.has_feature("mobile"):
+	if uses_tilt() and OS.has_feature("mobile"):
 		var cur_ori := int(DisplayServer.screen_get_orientation())
 		if _last_screen_orientation != -1 and cur_ori != _last_screen_orientation:
 			handle_orientation_change(_last_screen_orientation, cur_ori)

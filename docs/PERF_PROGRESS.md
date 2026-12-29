@@ -83,3 +83,6 @@ Old steps S6-S8 are folded into N7 (district loading, occluders) or dropped (ren
 - **APK Build**: `build/bharat_moto_sim.apk` (64,991,422 bytes / 61.98 MB, signed OK).
 - **Phone install (S1)**: **PASS** — `adb install -r build\bharat_moto_sim.apk` (`Success`) & launched on `22101320I` (`Adreno 642L`, `Vulkan 1.1.128 Forward Mobile`), clean logcat, screenshot `build\shot_s1.png`.
 - **Phone riding / visual check**: **NOT VERIFIED** (owner ride check needed at CityArterial → bridge → Exhibition Rd).
+
+### N5 owner feedback
+Separate tilt switch for Classic, 2-Finger and 4-Finger. Controls now links directly to Customize layout. Icon-only ignition, kick, restart and pause. Left pause panel with 36% dimming. See [Vulkan renders](ui-preview.html). All six combinations tested headless. Physical tilt and multi-touch NOT VERIFIED (owner).

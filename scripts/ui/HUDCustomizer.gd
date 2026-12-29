@@ -159,7 +159,7 @@ func _build_default_tilt() -> Dictionary:
 	var d := _build_base_common()
 	d["ClutchSlider"] = _entry(0.07, 0.52, 1.00, 0.95)
 	d["GearButtons"] = _entry(0.16, 0.52, 0.95, 0.95)
-	d["SteerButtons"] = _entry(0.14, 0.80, 0.85, 0.0) # Hidden in Tilt mode unless moved
+	d["SteerButtons"] = _entry(0.14, 0.80, 0.85, 0.95) # Shown when tilt is disabled
 	d["ThrottleSlider"] = _entry(0.93, 0.54, 1.02, 0.95)
 	d["FrontBrakeSlider"] = _entry(0.84, 0.54, 0.98, 0.95)
 	d["RearBrakePedal"] = _entry(0.84, 0.86, 0.96, 0.95)

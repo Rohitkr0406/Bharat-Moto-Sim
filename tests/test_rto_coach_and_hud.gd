@@ -232,6 +232,12 @@ static func run(tree: SceneTree) -> void:
 	# 4. HUDCustomizer presets (Tilt, Dual-Thumb, 4-Finger Claw), responsive scaling, grid snap & persistence
 	var hc := HUDCustomizer.new()
 	for mode_val: int in [InputController.ControlMode.TILT_GYRO, InputController.ControlMode.DUAL_THUMB, InputController.ControlMode.CLAW_4F]:
+		var steering := InputController.new()
+		for tilt in [false,true]:
+			steering.set_tilt_enabled(tilt)
+			steering.set_control_mode(mode_val)
+			assert_true(steering.uses_tilt() == tilt and steering.control_mode == mode_val, "Tilt and touch layout must be independent")
+		steering.free()
 		var layout: Dictionary = hc.get_mode_layout(mode_val)
 		assert_true(layout.has_all(["Stand","Key","Kill","SelfStart","KickStartWidget"]), "Every layout needs separate start controls")
 		var migrate := HUDCustomizer.new()

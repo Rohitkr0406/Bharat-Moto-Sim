@@ -178,6 +178,7 @@ var _traffic: TrafficDirector
 var _lessons: LessonManager
 var _builder: WorldBuilder
 
+var _tilt_enabled := true
 var _selected_mode: int = InputController.ControlMode.TILT_GYRO
 var _kick_only_override: bool = false
 var _mirrors_enabled: bool = true
@@ -1210,18 +1211,19 @@ func _build_ride_bar() -> void:
 	bar.anchor_right = 1.0
 	bar.anchor_top = 0.0
 	bar.anchor_bottom = 0.0
-	bar.offset_left = -224.0
+	bar.offset_left = -150.0
 	bar.offset_right = -14.0
 	bar.offset_top = 10.0
-	bar.offset_bottom = 52.0
+	bar.offset_bottom = 64.0
 	bar.add_theme_constant_override("separation", 8)
 	_ride_bar_layer.add_child(bar)
 
 	var restart_btn := Button.new()
-	restart_btn.text = "Restart"
+	restart_btn.tooltip_text = "Restart"
+	restart_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	restart_btn.icon = _load_icon("restart.png")
 	restart_btn.expand_icon = true
-	restart_btn.custom_minimum_size = Vector2(104, 40)
+	restart_btn.custom_minimum_size = Vector2(64, 54)
 	restart_btn.focus_mode = Control.FOCUS_NONE
 	_apply_font(restart_btn, _font_semibold, 14)
 	_apply_button_style(restart_btn, COL_CARBON, COL_HAIRLINE, 3)
@@ -1232,10 +1234,11 @@ func _build_ride_bar() -> void:
 	bar.add_child(restart_btn)
 
 	var pause_btn := Button.new()
-	pause_btn.text = "Pause"
+	pause_btn.tooltip_text = "Pause"
+	pause_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_btn.icon = _load_icon("pause.png")
 	pause_btn.expand_icon = true
-	pause_btn.custom_minimum_size = Vector2(98, 40)
+	pause_btn.custom_minimum_size = Vector2(64, 54)
 	pause_btn.focus_mode = Control.FOCUS_NONE
 	_apply_font(pause_btn, _font_semibold, 14)
 	_apply_button_style(pause_btn, COL_CARBON, COL_SAFFRON, 3)
@@ -1244,10 +1247,10 @@ func _build_ride_bar() -> void:
 
 
 func _build_pause_panel() -> void:
-	var modal := _create_modal_layer(32, 0.74)
+	var modal := _create_modal_layer(32, 0.36)
 	_pause_layer = modal["layer"]
 
-	var inner := _make_modal_panel(_pause_layer, 0.25, 0.10, 0.75, 0.90)
+	var inner := _make_modal_panel(_pause_layer, 0.045, 0.10, 0.46, 0.90)
 	_pause_panel = inner.get_parent().get_parent().get_parent() as PanelContainer
 
 	var scroll := ScrollContainer.new()
@@ -1401,15 +1404,15 @@ func _build_settings_panel() -> void:
 	mode_v.add_child(mode_row)
 	_mode_buttons.clear()
 	for pair in [
-		["Tilt / Gyro", InputController.ControlMode.TILT_GYRO, "recenter.png"],
-		["Dual-Thumb", InputController.ControlMode.DUAL_THUMB, "steer_left.png"],
+		["Classic", InputController.ControlMode.TILT_GYRO, "clutch.png"],
+		["2-Finger", InputController.ControlMode.DUAL_THUMB, "steer_left.png"],
 		["4-Finger Claw", InputController.ControlMode.CLAW_4F, "clutch.png"],
 	]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.icon = _load_icon(str(pair[2]))
 		b.expand_icon = true
-		b.custom_minimum_size = Vector2(166, 44)
+		b.custom_minimum_size = Vector2(166, 52)
 		_apply_font(b, _font_semibold, 15)
 		var mode_val: int = pair[1]
 		b.pressed.connect(func():
@@ -1427,6 +1430,27 @@ func _build_settings_panel() -> void:
 		mode_row.add_child(b)
 		_mode_buttons[mode_val] = b
 
+	var tilt := CheckButton.new()
+	tilt.text = "Tilt / Gyro steering"
+	tilt.button_pressed = _tilt_enabled
+	tilt.toggled.connect(func(on: bool):
+		_tilt_enabled = on
+		for ctrl in [_input, _input_preview]:
+			if is_instance_valid(ctrl):
+				ctrl.set_tilt_enabled(on)
+		for hud in [_hud, _hud_preview]:
+			if is_instance_valid(hud):
+				hud._reset_all_touch_inputs()
+				hud._apply_current_layout()
+	)
+	tabs.get_node("Controls").add_child(tilt)
+	var layout := Button.new()
+	layout.text = "Customize layout"
+	layout.icon = _load_icon("settings.png")
+	layout.expand_icon = true
+	_apply_button_style(layout, COL_SAFFRON, COL_SAFFRON, 6, 1, Color(0.07,0.08,0.10))
+	layout.pressed.connect(func(): _edit_hud_btn.pressed.emit())
+	tabs.get_node("Controls").add_child(layout)
 	_kick_chk = CheckButton.new()
 	_kick_chk.text = "Classic Kick-Start Only Mode (Disables Electric Start)"
 	_apply_font(_kick_chk, _font_medium, 15, COL_WHITE)
@@ -1740,6 +1764,7 @@ func _enter_menu_hud_preview() -> void:
 
 	_input_preview = InputController.new()
 	_input_preview.control_mode = _selected_mode
+	_input_preview.tilt_override = int(_tilt_enabled)
 	add_child(_input_preview)
 
 	_hud_preview = CockpitHUD.new()
@@ -2259,6 +2284,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_input = InputController.new()
 	_input.bike_body = _bike
 	_input.control_mode = _selected_mode
+	_input.tilt_override = int(_tilt_enabled)
 	add_child(_input)
 
 	_hud = CockpitHUD.new()

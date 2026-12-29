@@ -927,10 +927,12 @@ func _build_widgets() -> void:
 	t_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	throt_box.add_child(t_v)
 
-	var t_lbl := Label.new()
-	t_lbl.text = "GAS"
-	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_apply_lbl_font(t_lbl, 12, COL_TEXT, true)
+	var t_lbl := TextureRect.new()
+	t_lbl.texture = _load_icon("throttle.png")
+	t_lbl.custom_minimum_size = Vector2(28, 28)
+	t_lbl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t_lbl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	t_v.add_child(t_lbl)
 
 	var t_wrap := Control.new()
@@ -962,10 +964,12 @@ func _build_widgets() -> void:
 	fb_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fbrk_box.add_child(fb_v)
 
-	var fb_lbl := Label.new()
-	fb_lbl.text = "F.BRK"
-	fb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_apply_lbl_font(fb_lbl, 12, COL_TEXT, true)
+	var fb_lbl := TextureRect.new()
+	fb_lbl.texture = _load_icon("brake_front.png")
+	fb_lbl.custom_minimum_size = Vector2(28, 28)
+	fb_lbl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fb_lbl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fb_v.add_child(fb_lbl)
 
 	var fb_wrap := Control.new()
@@ -991,7 +995,7 @@ func _build_widgets() -> void:
 
 	# 6. Rear Brake Circular Foot Pedal (icon cleanly stacked above 12px caption)
 	var rbrk_box := _make_widget_box("RearBrakePedal", Vector2(78, 78), 999)
-	_rbrk_btn = _create_icon_button("brake_rear.png", "R.BRK", Vector2(68, 68), true, 26.0)
+	_rbrk_btn = _create_icon_button("brake_rear.png", "", Vector2(68, 68), true, 26.0)
 	_rbrk_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rbrk_box.add_child(_rbrk_btn)
 
@@ -1067,7 +1071,7 @@ func _build_widgets() -> void:
 	)
 	sw_h.add_child(_ind_r_btn)
 
-	_stand_btn = _create_icon_button("side_stand.png", "DN", Vector2(56, 50), false, 22.0)
+	_stand_btn = _create_icon_button("side_stand.png", "", Vector2(56, 50), false, 34.0)
 	_style_tactical_button(_stand_btn, false, 6)
 	_stand_btn.pressed.connect(func():
 		if not edit_mode and bike_body != null:
@@ -1075,7 +1079,7 @@ func _build_widgets() -> void:
 	)
 	_make_widget_box("Stand", Vector2(76, 64)).add_child(_stand_btn)
 
-	_ign_btn = _create_icon_button("key_ign.png", "OFF", Vector2(56, 50), false, 22.0)
+	_ign_btn = _create_icon_button("key_ign.png", "", Vector2(56, 50), false, 34.0)
 	_style_tactical_button(_ign_btn, false, 6)
 	_ign_btn.pressed.connect(func():
 		if not edit_mode and bike_body != null:
@@ -1083,7 +1087,7 @@ func _build_widgets() -> void:
 	)
 	_make_widget_box("Key", Vector2(76, 64)).add_child(_ign_btn)
 
-	_kill_btn = _create_icon_button("kill_switch.png", "RUN", Vector2(56, 50), false, 22.0)
+	_kill_btn = _create_icon_button("kill_switch.png", "", Vector2(56, 50), false, 34.0)
 	_style_tactical_button(_kill_btn, false, 6)
 	_kill_btn.pressed.connect(func():
 		if not edit_mode and bike_body != null:
@@ -1091,7 +1095,7 @@ func _build_widgets() -> void:
 	)
 	_make_widget_box("Kill", Vector2(76, 64)).add_child(_kill_btn)
 
-	_start_btn = _create_icon_button("self_start.png", "HOLD", Vector2(58, 50), false, 22.0)
+	_start_btn = _create_icon_button("self_start.png", "", Vector2(58, 50), false, 34.0)
 	_style_tactical_button(_start_btn, false, 6)
 	_start_btn.text = "START\nHOLD"
 	_start_btn.add_theme_color_override("font_color", Color(0, 0, 0, 0))
@@ -1108,7 +1112,7 @@ func _build_widgets() -> void:
 	k_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_kick_panel.add_child(k_v)
 
-	_kick_unfold_btn = _create_pill_icon_button("kick_start.png", "KICK", Vector2(92, 30), 12)
+	_kick_unfold_btn = _create_icon_button("kick_start.png", "", Vector2(92, 34), false, 32)
 	_kick_unfold_btn.pressed.connect(func():
 		if not edit_mode and bike_body != null:
 			bike_body.drivetrain.unfold_kick_lever(not bike_body.drivetrain.kick_lever_unfolded)
@@ -1131,7 +1135,7 @@ func _build_widgets() -> void:
 	_kick_track.add_child(_kick_bar)
 
 	_kick_hint = Label.new()
-	_kick_hint.text = "SWIPE ↓"
+	_kick_hint.text = "↓"
 	_kick_hint.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_kick_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_kick_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1164,8 +1168,8 @@ func _build_widgets() -> void:
 	vw_h.add_child(_cfg_btn)
 
 	# 12. Recenter Tilt Top-Right Chip (Tilt / Gyro Mode only, clear of 3D speedo)
-	var recenter_box := _make_widget_box("RecenterTiltBtn", Vector2(150, 44), 6)
-	_recenter_btn = _create_pill_icon_button("recenter.png", "RECENTER", Vector2(138, 34), 13)
+	var recenter_box := _make_widget_box("RecenterTiltBtn", Vector2(68, 50), 6)
+	_recenter_btn = _create_icon_button("recenter.png", "", Vector2(56, 40), false, 30)
 	_recenter_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	recenter_box.add_child(_recenter_btn)
 
@@ -1381,13 +1385,16 @@ func _is_chase_camera_active() -> bool:
 	if bike_body == null:
 		return false
 	if _cached_chase_cam == null or not is_instance_valid(_cached_chase_cam):
-		_cached_chase_cam = bike_body.find_child("ChaseCam", true, false) as Camera3D
+		_cached_chase_cam = view_rig.chase_cam if is_instance_valid(view_rig) else null
 	return _cached_chase_cam != null and _cached_chase_cam.current
 
 
+func _tilt_active() -> bool:
+	return input_ctrl == null or input_ctrl.uses_tilt()
+
 func _is_widget_visible(wid: String) -> bool:
 	var mode := _current_mode()
-	if wid == "RecenterTiltBtn" and mode != InputController.ControlMode.TILT_GYRO:
+	if wid == "RecenterTiltBtn" and not _tilt_active():
 		return false
 	if edit_mode:
 		return true
@@ -1396,9 +1403,9 @@ func _is_widget_visible(wid: String) -> bool:
 
 func _should_show_widget(wid: String) -> bool:
 	var mode := _current_mode()
-	if wid == "SteerButtons" and mode == InputController.ControlMode.TILT_GYRO:
+	if wid == "SteerButtons" and _tilt_active():
 		return false
-	if wid == "RecenterTiltBtn" and mode != InputController.ControlMode.TILT_GYRO:
+	if wid == "RecenterTiltBtn" and not _tilt_active():
 		return false
 	return true
 
@@ -1466,7 +1473,7 @@ func _apply_current_layout() -> void:
 	customizer.apply_to_controls(mode, widgets, vp_size)
 
 	# Keep RecenterTiltBtn in safe top-right chip if Chase Cam active and user dragged it over rear tire
-	if not edit_mode and mode == InputController.ControlMode.TILT_GYRO and _is_chase_camera_active():
+	if not edit_mode and _tilt_active() and _is_chase_camera_active():
 		var rc := widgets.get("RecenterTiltBtn") as Control
 		if rc != null:
 			var cfg: Dictionary = customizer.get_mode_layout(mode).get("RecenterTiltBtn", {"ny": 0.22, "scale": 0.92})
@@ -1961,7 +1968,7 @@ func _process(delta: float) -> void:
 	if input_ctrl != null:
 		match int(input_ctrl.control_mode):
 			InputController.ControlMode.TILT_GYRO:
-				_dash_mode_short = "TILT"
+				_dash_mode_short = "TILT" if _tilt_active() else "STD"
 			InputController.ControlMode.DUAL_THUMB:
 				_dash_mode_short = "THUMB"
 			_:
@@ -2056,12 +2063,5 @@ func _process(delta: float) -> void:
 	_set_btn_active(_ign_btn, dt.ignition_on, COL_GREEN)
 	_set_btn_active(_kill_btn, not dt.kill_switch_run, COL_RED)
 	_set_btn_active(_kick_unfold_btn, dt.kick_lever_unfolded, COL_SAFFRON)
-
-	var stand_lbl := _stand_btn.find_child("SubLbl", true, false) as Label
-	if stand_lbl != null: stand_lbl.text = "DN" if dt.side_stand_down else "UP"
-	var ign_lbl := _ign_btn.find_child("SubLbl", true, false) as Label
-	if ign_lbl != null: ign_lbl.text = "ON" if dt.ignition_on else "OFF"
-	var kill_lbl := _kill_btn.find_child("SubLbl", true, false) as Label
-	if kill_lbl != null: kill_lbl.text = "RUN" if dt.kill_switch_run else "KILL"
 
 	_start_btn.disabled = dt.config.kick_only_mode
