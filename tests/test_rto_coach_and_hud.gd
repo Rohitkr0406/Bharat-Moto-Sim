@@ -223,11 +223,10 @@ static func run(tree: SceneTree) -> void:
 	assert_true(cow.alerted_by_horn and cow.horn_persistence_progress >= 1.0 and (cow.phase == GaliHazardAI.HazardPhase.YIELDING or cow.phase == GaliHazardAI.HazardPhase.HOLDING),
 		"Sustained horn >= 0.95s must make stubborn cow yield")
 
-	# 3d. Beginner Coach hint ring toggle
-	cow.set_beginner_coach_active(false)
-	var hint_node: Node = cow.find_child("CoachHintRing", true, false)
-	if hint_node is MeshInstance3D:
-		assert_true(not (hint_node as MeshInstance3D).visible, "Disabling beginner coach must hide CoachHintRing")
+	for enabled in [true, false]:
+		cow.set_beginner_coach_active(enabled)
+		cow._physics_process(0.05)
+		assert_true(cow.find_child("CoachHintRing", true, false) == null, "Coach must never create hazard rings")
 	holder.queue_free()
 
 	# 4. HUDCustomizer presets (Tilt, Dual-Thumb, 4-Finger Claw), responsive scaling, grid snap & persistence

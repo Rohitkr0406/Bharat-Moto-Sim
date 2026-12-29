@@ -53,6 +53,7 @@ var _bench_phase_idx: int = -1
 var _bench_phase_sec: float = 10.0
 var _bench_elapsed_s: float = 0.0
 var _bench_frames: int = 0
+var _settle_frames := 0
 var _bench_worst_ms: float = 0.0
 var _bench_phys_sum_ms: float = 0.0
 var _bench_proc_sum_ms: float = 0.0
@@ -259,6 +260,7 @@ func _advance_bench_phase() -> void:
 		bench_apply_cb.call(phase)
 	_bench_elapsed_s = 0.0
 	_bench_frames = 0
+	_settle_frames = 2 # setup may run before or after this frames sample
 	_bench_worst_ms = 0.0
 	_bench_phys_sum_ms = 0.0
 	_bench_proc_sum_ms = 0.0
@@ -361,6 +363,8 @@ func _process(delta: float) -> void:
 	var wall_dt_ms := float(now_usec - _prev_frame_usec) / 1000.0 if _prev_frame_usec > 0 else delta * 1000.0
 	_prev_frame_usec = now_usec
 	var frame_ms := maxf(delta * 1000.0, wall_dt_ms)
+	if wall_dt_ms > 50.0 and not _bench_running:
+		print("PERF hitch t_ms=%d wall_ms=%.2f" % [Time.get_ticks_msec(), wall_dt_ms])
 	var wall_dt_s := clampf(wall_dt_ms / 1000.0, 0.0, 2.0)
 
 	var paused := is_inside_tree() and get_tree().paused
@@ -415,6 +419,9 @@ func _process(delta: float) -> void:
 
 	# Active 6-phase BENCH accumulator
 	if _bench_running:
+		if _settle_frames > 0:
+			_settle_frames -= 1
+			return
 		_bench_elapsed_s += wall_dt_s
 		_bench_frames += 1
 		_bench_worst_ms = maxf(_bench_worst_ms, frame_ms)

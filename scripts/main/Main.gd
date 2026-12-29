@@ -252,7 +252,25 @@ var _perf_frames_left := 0
 var _perf_last_usec := 0
 
 
+var _load_start := 0
+var _load_last := 0
+var _smooth_frames := 0
+var _load_action := ""
+
+func _time_load(action: String) -> void:
+	_load_start = Time.get_ticks_usec()
+	_load_last = _load_start
+	_load_action = action
+	_smooth_frames = 0
+
 func _process(_delta: float) -> void:
+	if _load_action != "" and _session_active:
+		var now := Time.get_ticks_usec()
+		_smooth_frames = _smooth_frames + 1 if now - _load_last <= 50000 else 0
+		_load_last = now
+		if _smooth_frames >= 10:
+			print("PERF load %s smooth10_ms=%.1f" % [_load_action, (now - _load_start) / 1000.0])
+			_load_action = ""
 	if _perf_frames_left > 0:
 		_perf_last_usec = WorldBuilder.perf_mark("frame_%d" % (11 - _perf_frames_left), _perf_last_usec)
 		_perf_frames_left -= 1
@@ -2193,6 +2211,7 @@ func _log_perf_state(tag: String) -> void:
 
 
 func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
+	_time_load("start")
 	if _loading_in_progress:
 		return
 	_loading_in_progress = true
@@ -2322,6 +2341,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 
 
 func _restart_session() -> void:
+	_time_load("restart")
 	if _loading_in_progress:
 		return
 	if _bike == null or not is_instance_valid(_bike) or _world_container == null or _world_container.get_child_count() == 0:

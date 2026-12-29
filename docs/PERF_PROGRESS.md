@@ -4,7 +4,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 
 | Step | Title | Status | Notes |
 |---|---|---|---|
-| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | pending | |
+| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (phone) | Remove hazard rings, exclude two BENCH setup samples, log hitches and 10-frame load. Eight tests pass, release 60.49 MiB. No adb device for Gate 2. |
 | N2 | Camera: stable TPP, swipe look, head movement | pending | |
 | N3 | Rust toolchain spike (Windows + Android arm64) | pending | |
 | N4a | Traffic: lane graph | pending | |
