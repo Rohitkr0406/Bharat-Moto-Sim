@@ -393,10 +393,10 @@ def bake_interior_ao(obj, cavity_depth: float, cavity_half_w: float, floor_z: fl
             geom = list(set(cut_faces) | {e for f in cut_faces for e in f.edges} | {v for f in cut_faces for v in f.verts})
             bmesh.ops.bisect_plane(bm, geom=geom, plane_co=p_co, plane_no=p_no, clear_inner=False, clear_outer=False)
 
-        for y_cut in (0.35, 0.90, 1.45):
+        for y_cut in ((0.35, 0.90, 1.45) if lod == 0 else (0.90,)):
             if y_cut < cavity_depth - 0.12:
                 _cut_plane((0.0, y_cut, 0.0), (0.0, 1.0, 0.0))
-        for z_cut in (floor_z + 0.18, floor_z + 0.44, ceil_z - 0.36):
+        for z_cut in ((floor_z + 0.18, floor_z + 0.44, ceil_z - 0.36) if lod == 0 else (floor_z + 0.30, ceil_z - 0.36)):
             if floor_z + 0.05 < z_cut < ceil_z - 0.05:
                 _cut_plane((0.0, 0.0, z_cut), (0.0, 0.0, 1.0))
         for x_cut in (-cavity_half_w + 0.30, cavity_half_w - 0.30):
@@ -425,7 +425,7 @@ def bake_interior_ao(obj, cavity_depth: float, cavity_half_w: float, floor_z: fl
                 ao = 1.0
             else:
                 d = max(0.0, min(1.0, (co.y - 0.04) / max(cavity_depth - 0.04, 0.1)))
-                ao = 1.0 - 0.64 * (d ** 0.85)
+                ao = 1.0 - 0.70 * (d ** 0.85)
                 cx = max(0.0, min(1.0, abs(co.x) / max(cavity_half_w, 0.1)))
                 corner = max(0.0, (cx - 0.56) / 0.44) ** 1.25
                 ao *= (1.0 - 0.34 * corner * (0.35 + 0.65 * d))
@@ -492,7 +492,7 @@ def build_shopfront_open(lod: int, m_trim, m_glass, sign_idx=1):
                     gw = 0.24 + ((si * 3 + gi) % 3) * 0.04
                     gh = 0.22 + ((si + gi * 2) % 3) * 0.07
                     sw = goods_swatches[(si * 2 + gi) % len(goods_swatches)]
-                    kb.add_box((gw, 0.24, gh), (gx, 1.62, sz + gh * 0.5), sw, bevel=0.008, bevel_seg=1, force_full=True)
+                    kb.add_box((gw, 0.24, gh), (gx, 1.62, sz + gh * 0.5), sw, force_full=True)
             # Side left interior shelf & extra rice/flour sacks near base
             for sz in [1.05, 1.58]:
                 kb.add_box((0.34, 0.88, 0.05), (-1.28, 1.05, sz), SWATCH_WOOD, force_full=True)

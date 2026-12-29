@@ -97,11 +97,6 @@ static func build(
 
 	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
 
-	# 3. Road-touching parks only (isolated parks removed) & trees within <=25m of road
-	_build_parks_and_greenery(root, mats, edge_segments, drivable)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_parks", perf_t)
-
 	# 4. Dense MultiMesh urban canyon along unified kerb outline (T4: NO off-road backrow!)
 	var chunks := preload("res://scripts/world/PatnaChunks.gd").new()
 	chunks.name = "PatnaChunks"
@@ -110,6 +105,11 @@ static func build(
 
 	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
 
+	# 3. Road-touching parks only (isolated parks removed) & trees within <=25m of road
+	_build_parks_and_greenery(root, mats, edge_segments, drivable, chunks.records)
+
+	perf_t = WorldBuilder.perf_mark("  daldali_parks", perf_t)
+
 	# 5. Perimeter boundary walls shrunk tightly around road_bounds + 28m
 	_build_perimeter_walls(root, mats, is_free_roam, drivable)
 
@@ -117,6 +117,7 @@ static func build(
 
 	# 6. Hero close-up props along Daldali Rd, Janak Kishore Rd, Chudi Gali, Kadamkuan & Pirmohani
 	_build_street_details(root, load_model_cb, mats, edge_segments)
+	_build_street_furniture(root, edge_segments, drivable)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_street_props", perf_t)
 
@@ -734,7 +735,79 @@ static func _park_touches_road(c: Vector2, sz: Vector2, drivable: PatnaDrivable,
 	return false
 
 
-static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Array[Dictionary], drivable: PatnaDrivable) -> void:
+# The merged pavement has clockwise holes (city blocks). Restore those
+# separately, then subtract the same building boxes used by streamed physics.
+static func park_land(rect: Rect2, roads: PatnaDrivable, records: Dictionary) -> Array[PackedVector2Array]:
+	var outline := PatnaDrivable._rect_to_poly(rect)
+	var land: Array[PackedVector2Array] = [outline]
+	var blocks: Array[PackedVector2Array] = []
+	var cuts: Array[PackedVector2Array] = []
+	for ring in roads.footpath_outer_polys:
+		if Geometry2D.is_polygon_clockwise(ring):
+			blocks.append_array(Geometry2D.intersect_polygons(outline,ring))
+		else:
+			cuts.append(ring)
+	land = _subtract_lots(land,cuts)
+	land.append_array(blocks)
+	cuts.clear()
+	for rec in records.values():
+		for box in rec.boxes:
+			var center := Vector2(box[0].x,box[0].z)
+			var size := Vector2(box[1].x,box[1].z)
+			if not rect.grow(size.length()*0.5+1).has_point(center):
+				continue
+			var corners := PatnaDrivable._rect_to_poly(Rect2(-size*0.5,size))
+			for j in corners.size():
+				corners[j] = center + corners[j].rotated(-box[2])
+			cuts.append(corners)
+	var result: Array[PackedVector2Array] = []
+	for piece in _subtract_lots(land,cuts):
+		for inner in Geometry2D.offset_polygon(piece,-0.48,Geometry2D.JOIN_MITER):
+			if absf(PatnaDrivable._signed_area(inner)) > 12 and not Geometry2D.triangulate_polygon(inner).is_empty():
+				result.append(inner)
+	return result
+
+static func _subtract_lots(land: Array[PackedVector2Array], cuts: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	for cut in cuts:
+		var remaining: Array[PackedVector2Array] = []
+		for piece in land:
+			var pieces := Geometry2D.clip_polygons(piece,cut)
+			# Do not fill an enclosed obstacle with a simple triangle fan.
+			if not pieces.any(Geometry2D.is_polygon_clockwise):
+				remaining.append_array(pieces)
+		land = remaining
+	return land
+
+static func _park_border(parent: Node3D, poly: PackedVector2Array, walls: Array[Transform3D], rails: Array[Transform3D]) -> void:
+	var body := StaticBody3D.new()
+	body.add_to_group("world_obstacle")
+	parent.add_child(body)
+	var gate := false
+	for i in poly.size():
+		var a := poly[i-1]
+		var b := poly[i]
+		var length := a.distance_to(b)
+		if length < 0.02:
+			continue
+		var basis := Basis(Vector3.UP,-(b-a).angle())
+		var spans := 2 if not gate and length>6 else 1
+		var width := (length-2.4)*0.5 if spans==2 else length
+		gate = gate or spans==2
+		for j in spans:
+			var mid := a.lerp(b,width*0.5/length) if j==0 else b.lerp(a,width*0.5/length)
+			var pos := Vector3(mid.x,0,mid.y)
+			walls.append(Transform3D(basis.scaled_local(Vector3(width,0.62,0.32)),pos+Vector3.UP*0.31))
+			rails.append(Transform3D(basis.scaled_local(Vector3(width,0.07,0.08)),pos+Vector3.UP*1.04))
+			var count := ceili(width/1.4)
+			for k in count:
+				rails.append(Transform3D(basis.scaled_local(Vector3(0.075,0.45,0.075)),pos+Vector3.UP*0.82+basis.x*width*(float(k)/count-0.5)))
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(width,1.08,0.32)
+			_add_deco_shape(body,shape,pos+Vector3.UP*0.54,-(b-a).angle())
+
+static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Array[Dictionary], drivable: PatnaDrivable, records: Dictionary) -> void:
+	var walls: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 800001 # Patna pincode seed for deterministic greenery!
 
@@ -751,53 +824,33 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 		if not _park_touches_road(c, sz, drivable, 16.0):
 			dropped_parks.append(pname)
 			continue
+		var land := park_land(Rect2(c-sz*0.5,sz),drivable,records)
+		if land.is_empty():
+			dropped_parks.append(pname)
+			continue
 		kept_parks.append(pname)
 		var tree_cnt: int = int(pk["trees"])
-
-		var lawn := MeshInstance3D.new()
-		lawn.name = "Park_%s" % pname.replace(" ", "_")
-		lawn.position = Vector3(c.x, 0.02, c.y)
-		lawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var pm := BoxMesh.new()
-		pm.size = Vector3(sz.x, 0.05, sz.y)
-		pm.material = mats["park_grass"]
-		lawn.mesh = pm
-		parent.add_child(lawn)
-
-		# Low weathered gray plaster boundary wall with orange damp-stained base (Samaddar Park / Subhash / Shahi)
-		if pname != "Gandhi Maidan Lawn":
-			var wall_h := 1.05
-			for side_info: Array in [
-				[Vector3(c.x, wall_h * 0.5, c.y - sz.y * 0.5), Vector3(sz.x, wall_h, 0.45), Vector3(c.x, 0.22, c.y - sz.y * 0.5), Vector3(sz.x + 0.04, 0.44, 0.49)],
-				[Vector3(c.x, wall_h * 0.5, c.y + sz.y * 0.5), Vector3(sz.x, wall_h, 0.45), Vector3(c.x, 0.22, c.y + sz.y * 0.5), Vector3(sz.x + 0.04, 0.44, 0.49)],
-				[Vector3(c.x - sz.x * 0.5, wall_h * 0.5, c.y), Vector3(0.45, wall_h, sz.y), Vector3(c.x - sz.x * 0.5, 0.22, c.y), Vector3(0.49, 0.44, sz.y + 0.04)],
-				[Vector3(c.x + sz.x * 0.5, wall_h * 0.5, c.y), Vector3(0.45, wall_h, sz.y), Vector3(c.x + sz.x * 0.5, 0.22, c.y), Vector3(0.49, 0.44, sz.y + 0.04)],
-			]:
-				var wmi := MeshInstance3D.new()
-				wmi.position = side_info[0] as Vector3
-				var wbm := BoxMesh.new()
-				wbm.size = side_info[1] as Vector3
-				wbm.material = mats["park_wall"]
-				wmi.mesh = wbm
-				parent.add_child(wmi)
-
-				var bmi := MeshInstance3D.new()
-				bmi.position = side_info[2] as Vector3
-				var bbm := BoxMesh.new()
-				bbm.size = side_info[3] as Vector3
-				bbm.material = mats["park_wall_base"]
-				bmi.mesh = bbm
-				parent.add_child(bmi)
-
+		var lawn := SurfaceTool.new()
+		lawn.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for piece in land:
+			_append_simple_poly_xz(lawn,piece,0.025,0.11)
+			_park_border(parent,piece,walls,rails)
+		_commit_surface_mesh(parent,"Park_"+pname.replace(" ","_"),lawn,mats.park_grass,false)
 		for _ti: int in range(tree_cnt):
 			var tx: float = c.x + rng.randf_range(-sz.x * 0.42, sz.x * 0.42)
 			var tz: float = c.y + rng.randf_range(-sz.y * 0.42, sz.y * 0.42)
 			var rad: float = rng.randf_range(2.6, 4.4)
 			var tp2 := Vector2(tx, tz)
-			if _min_dist_to_roads(tp2, segs) <= rad + 0.25 or drivable.distance_to_drivable(tp2) > 25.0:
+			if not land.any(func(piece): return Geometry2D.is_point_in_polygon(tp2,piece)) or _min_dist_to_roads(tp2, segs) <= rad + 0.25 or drivable.distance_to_drivable(tp2) > 25.0:
 				continue
 			_append_tree(trunk_xforms, canopy_dark_xforms, canopy_light_xforms, tx, tz, rng, 1.0, rad)
 
+	var wall_mesh := BoxMesh.new()
+	wall_mesh.material = mats.park_wall
+	_add_multimesh(parent,"ParkWalls",wall_mesh,walls,false)
+	var rail_mesh := BoxMesh.new()
+	rail_mesh.material = mats.window_dark
+	_add_multimesh(parent,"ParkRails",rail_mesh,rails,false)
 	parent.set_meta("patna_kept_parks", kept_parks)
 	parent.set_meta("patna_dropped_parks", dropped_parks)
 
@@ -977,6 +1030,48 @@ static func _is_near_slice_frontage(p: Vector2, segs: Array[Dictionary]) -> bool
 			return true
 	return false
 
+
+# Local Z follows the kerb. Keep a full diagonal of clearance from
+# carriageways, including crossing roads at junctions and roundabouts.
+static func _build_street_furniture(parent: Node3D, segs: Array[Dictionary], roads: PatnaDrivable) -> void:
+	var parts: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var served := 0
+	for index in segs.size():
+		var seg := segs[index]
+		var placed := false
+		var count := maxi(1,ceili(seg.len/38.0))
+		for k in count:
+			var along: Vector2 = seg.a + seg.dir * (seg.len*(k+0.5)/count)
+			var side := 1 if (index+k)%2 else -1
+			for sign_side in [side,-side]:
+				var bench: bool = seg.width>=8 and (index+k)%3==0
+				var clearance := 0.88 if bench else 0.46
+				var point: Vector2 = along + seg.right*(seg.width*0.5+clearance+0.1)*sign_side
+				if roads.is_inside_drivable(point) or roads.distance_to_kerb(point)<clearance:
+					continue
+				var yaw := atan2(seg.dir.x,seg.dir.y)
+				var base := Transform3D(Basis(Vector3.UP,yaw),Vector3(point.x,0.11,point.y))
+				var metal := Color("344551")
+				if bench:
+					for z in [-0.55,0.55]:
+						parts.append(base * Transform3D(Basis.from_scale(Vector3(0.44,0.42,0.08)),Vector3(0,0.21,z)))
+						colors.append(metal)
+					for x in [-0.18,0.0,0.18]:
+						parts.append(base * Transform3D(Basis.from_scale(Vector3(0.155,0.065,1.52)),Vector3(x,0.455,0)))
+						colors.append(Color("a36438"))
+				else:
+					var paint := Color("247663") if (index+k)%2 else Color("2c5d93")
+					for band in [[0.32,0.64,paint],[0.68,0.08,metal],[0.76,0.08,paint.lightened(0.12)]]:
+						parts.append(base * Transform3D(Basis.from_scale(Vector3(0.44,band[1],0.48)),Vector3(0,band[0],0)))
+						colors.append(band[2])
+				placed = true
+				break
+		served += int(placed)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	_add_colored_multimesh(parent,"PatnaStreetFurniture",BoxMesh.new(),parts,colors,false,material)
+	print("Patna furniture coverage ",served,"/",segs.size())
 
 static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats: Dictionary, segs: Array[Dictionary]) -> void:
 	var rng := RandomNumberGenerator.new()

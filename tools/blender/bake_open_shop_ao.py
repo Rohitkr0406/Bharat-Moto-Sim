@@ -1,4 +1,4 @@
-"""Re-export ONLY patna_shopfront_open_a/b (all 3 LODs) with baked interior vertex-color AO."""
+"""Re-export open shops and upper windows (all 3 LODs) with baked interior vertex-color AO."""
 
 import os
 import sys
@@ -17,7 +17,7 @@ def main():
     base.reset_scene()
     m_trim, m_glass = base.make_materials()
     print("=== Baking & exporting open-shop modules with vertex-color AO ===")
-    for fn in (base.build_shopfront_open, full.build_shopfront_open_b):
+    for fn in (base.build_shopfront_open, full.build_shopfront_open_b, full.build_upper_window_a, full.build_upper_arch_a):
         for lod in (0, 1, 2):
             obj, tris, mats = fn(lod, m_trim, m_glass)
             out_glb = os.path.join(base.OUT_DIR, obj.name + ".glb")

@@ -7,17 +7,50 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Remove hazard rings, exclude two BENCH setup samples, log hitches and 10-frame load. Eight tests pass, release 60.49 MiB. Wireless adb reconnected. Spawn 39.9 FPS, worst 28.2ms, physics 2.77ms, 704 draws, 650137 triangles. Load smooth10 10292ms FAIL, restart 230ms. 10 minute ride NOT VERIFIED (owner). |
 | N2 | Camera: stable TPP, swipe look, head movement | DONE (owner ride NOT VERIFIED) | Decouple chase camera, add wall ray, swipe look, rider gaze and live settings. Nine tests pass. Release installed, TPP and FPP side views confirmed. Moving multi-touch NOT VERIFIED (owner). |
 | N3 | Rust toolchain spike (Windows + Android arm64) | DONE | Build godot-rust for Windows GNU and Android NDK r27d. Nine tests pass. Release 60.49 to 61.59 MiB, phone log Bharat Rust ready on aarch64. Sizes in rust/README.md. |
-| N4a | Traffic: lane graph | DONE (partial acceptance) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Phone dozing, CPU NOT VERIFIED (owner). Strict type turning radii outstanding. Other districts retain legacy separation. |
-| N4b | Traffic: driving model | DONE (partial acceptance) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Phone dozing, CPU NOT VERIFIED (owner). Strict type turning radii outstanding. Other districts retain legacy separation. |
-| N4c | Traffic: routing, junctions, golambars | DONE (partial acceptance) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Phone dozing, CPU NOT VERIFIED (owner). Strict type turning radii outstanding. Other districts retain legacy separation. |
-| N4d | Traffic: population, remove old code | DONE (partial acceptance) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Phone dozing, CPU NOT VERIFIED (owner). Strict type turning radii outstanding. Other districts retain legacy separation. |
+| N4a | Traffic: lane graph | DONE (owner NOT VERIFIED) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
+| N4b | Traffic: driving model | BLOCKED (strict radii) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
+| N4c | Traffic: routing, junctions, golambars | DONE (owner NOT VERIFIED) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
+| N4d | Traffic: population, remove old code | BLOCKED (legacy districts) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
 | N5a | UI mockups for owner approval | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
 | N5b | Riding HUD and split ignition controls | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
 | N5c | Settings and menus | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
 | N6 | Vehicle variety | DONE | Generate 14 original Patna types via Blender --fleet, one atlas with paint variants and 3 LODs (maximum 684 / 444 / 180 triangles). Ten tests pass. All types spawned. Disjoint junction reservations and turning radius preferences reduce longest stop 17.73 to 9.90s, 0 overlaps. Vulkan preview checked. Release 62.06 MiB installed. |
 | N7 | Map in chunks (test street, then full map) | BLOCKED (performance gate) | Stream Patna frontage and rooftop props in 64m cells. Vulkan tools/bake_recipes.gd emits 103 cells per graph. 209m PC pilot 8/8. Node cycle 5629 to 6 to 5629. After worker teardown fix PC Vulkan building 4652 to 801ms, load smooth10 11394 to 4076ms, sampled draws 630 to 711, tris 554k to 610k. Misses 250 draws. Prior 44 resources at exit still reported. Other districts and street props still static. 11 tests pass, installed 62.53 MiB. Phone dozing. |
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
-| N9 | Realism | pending | |
+| N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
+
+## Final phone comparison
+
+Daldali spawn, release Medium 0.75, stationary baseline phase. N1 used restart before BENCH. Camera tilt, traffic and phone refresh varied. The numbers do not measure a moving ride.
+
+| Metric | N1 | N9 | Budget |
+|---|---:|---:|---:|
+| FPS | 39.9 | 39.8 | 30 after ten minutes |
+| Worst frame (ms) | 28.2 | 33.3 | 50 |
+| Physics (ms) | 2.77 | 2.67 | 8 |
+| Draw calls | 704 | 656 | 250 |
+| Triangles | 650137 | 490458 | 350000 |
+| Ride Now smooth10 (ms) | 10292.1 | 16024.5 | 5000 |
+| Signed release (MiB) | 60.49 | 62.79 | — |
+
+N9 final PC Vulkan observation while exporting the APK was 46 FPS, 718 draws, 606439 triangles and 4853 ms load. PC renders including optional night rain are in [UI preview](ui-preview.html). The latest release was installed with adb install -r. No app data cleared.
+
+## Auto-build follow-up measurements
+
+- N8 installed on 22101320I. Daldali Ride Now to 10 smooth frames took 15,298.8 ms. Release Medium 0.75 stationary BENCH baseline 29.9 FPS, worst 35.5 ms, 2.26 ms physics, 616 draws and 477,035 triangles. All six 10-second phases stayed at 29.9 FPS. N1 was after restart, at a different camera angle. No controlled speedup claim. Ten-minute ride NOT VERIFIED (owner).
+- N9 PC Vulkan 1600x720 single samples below. Frame timing, camera, culling and streamed content vary. These are diagnostic snapshots. They do not establish device performance.
+
+| Cumulative change | FPS | Draw calls | Triangles | Load to 10 smooth frames (ms) |
+|---|---:|---:|---:|---:|
+| Clipped parks | 102 | 592 | 405927 | 4634 |
+| Benches and bins | 77 | 595 | 406683 | 3655 |
+| Windows and baked shop AO | 109 | 595 | 407691 | 3067 |
+| Optional night and rain together | 74 | 503 | 323207 | 3508 |
+
+- Shop A re-export reduced triangles from 2896/646 to 2224/564. Original AO pipeline now uses coarser mid-distance subdivisions. Samples above precede that final adjustment.
+- Run the eight AGENTS test entry points plus test_view, test_lanes, test_chunks, test_replay and test_parks. The park test samples 18,971 points on a one-metre grid in each map variant. The deterministic bike recording covers a launch, steering and rear braking. It does not cover all road surfaces, stalls or rider gestures.
+- Settings > Gameplay > Experimental Rust bike applies on next new session, resets off at launch. Settings > Graphics > Time of day > Day / night cycle and Rain also apply to a new ride. Default bike handling remains GDScript.
+- Open issues include 250 draw and 350k triangle targets, 5-second load, full building-row LOD, legacy traffic outside Patna, remaining Rust port, PC Vulkan shutdown resource warnings and owner verification.
 
 ## History: performance steps S0-S5 (done, merged to main at 4e2233b)
 Old steps S6-S8 are folded into N7 (district loading, occluders) or dropped (renderer A/B).
@@ -92,3 +125,7 @@ Separate tilt switch for Classic, 2-Finger and 4-Finger. Controls now links dire
 - N8 Build MultiMesh buffers in threaded Rust, port clutch milestones, section routing, penalties and stars. Godot keeps scene events. Eleven tests and release 62.75 MiB pass. Vulkan no worker panic after enabling godot experimental-threads. Bike parity next.
 
 - N8 Add optional Rust dynamics, default GDScript. Jolt replay 480 frames at 60Hz, peak 9.43 m/s and 10.25 deg, max position, speed, lean and rpm errors printed zero. 12 tests pass, release 62.79 MiB. Owner ride and phone FPS NOT VERIFIED.
+
+- Final N9 BENCH ran all phases and restored settings. FPS by phase was 39.8 baseline, 39.9 traffic off, 36.6 glow off, 29.9 shadows off, 29.9 mirrors off, 29.9 scale 0.7. [Phone pause screenshot](paused-phone.png) confirms the dim game view without touch controls.
+
+- N9 Clip parks, add kerb furniture, facade windows, shop AO and optional cycle and rain. 13 tests passed, signed 62.79 MiB installed. Phone baseline 39.8 FPS, worst 33.3 ms, physics 2.67 ms, 656 draws, 490458 tris. Load 16024.5 ms misses target. Owner photos unavailable.

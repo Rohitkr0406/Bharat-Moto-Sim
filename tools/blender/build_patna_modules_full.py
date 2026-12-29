@@ -106,6 +106,20 @@ def build_shopfront_closed_b(lod: int, m_trim, m_glass, sign_idx=3):
     return kb.build_object()
 
 
+def side_windows(kb, lod):
+    # Grilled openings on exposed gable ends, shared trim and glass atlas.
+    if lod > 1:
+        return
+    for side in (-1, 1):
+        x = side * 2.015
+        kb.add_box((0.045, 1.14, 1.25), (x, 2.52, 1.68), base.UV_GLASS, mat_idx=1, force_full=True)
+        kb.add_box((0.15, 1.32, 0.10), (x, 2.52, 1.02), base.BAND_CONCRETE)
+        if lod == 0:
+            kb.add_box((0.30, 1.38, 0.08), (side*2.12, 2.52, 2.38), base.BAND_CONCRETE)
+            for y in (2.0, 2.52, 3.04):
+                kb.add_box((0.055, 0.055, 1.33), (side*2.05, y, 1.70), base.SWATCH_IRON, force_full=True)
+
+
 def build_upper_window_a(lod: int, m_trim, m_glass):
     name = "patna_upper_window_a" + ("" if lod == 0 else f"_lod{lod}")
     kb = base.KitBuilder(name, m_trim, m_glass)
@@ -134,6 +148,7 @@ def build_upper_window_a(lod: int, m_trim, m_glass):
         kb.add_box((0.64, 0.28, 0.46), (-0.95, -0.18, 0.52), base.BAND_CONCRETE, bevel=0.012, bevel_seg=1)
         kb.add_cyl(0.14, 0.05, (-1.05, -0.32, 0.52), 10, base.SWATCH_IRON, rot_x=math.pi * 0.5)
         kb.add_cyl(0.048, 3.20, (1.82, -0.06, 1.60), 8, base.BAND_CONCRETE)
+    side_windows(kb, lod)
     return kb.build_object()
 
 
@@ -167,6 +182,7 @@ def build_upper_arch_a(lod: int, m_trim, m_glass):
         kb.add_box((0.64, 0.04, 0.96), (dx, 0.98, 1.62), base.UV_GLASS, mat_idx=1, force_full=True)
     if lod == 0:
         kb.add_cyl(0.048, 3.20, (1.82, -0.18, 1.60), 8, base.BAND_CONCRETE)
+    side_windows(kb, lod)
     return kb.build_object()
 
 

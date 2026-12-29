@@ -168,6 +168,7 @@ var _handbook_next_btn: Button
 
 var _world_container: Node3D
 var _native_bike := false
+var _rain := false
 var _bike: MotorcycleBody
 var _cockpit: CockpitAnimator
 var _audio: BikeAudioController
@@ -1345,7 +1346,7 @@ func _build_pause_panel() -> void:
 	v.add_child(menu_btn)
 
 
-func _set_paused(paused: bool) -> void:
+func _hide_ride_controls(paused: bool) -> void:
 	if is_instance_valid(_hud):
 		if paused:
 			_hud._reset_all_touch_inputs()
@@ -1354,6 +1355,9 @@ func _set_paused(paused: bool) -> void:
 		_ride_bar_layer.visible = _session_active and not paused
 	if is_instance_valid(_debug_stats):
 		_debug_stats.visible = not paused
+
+func _set_paused(paused: bool) -> void:
+	_hide_ride_controls(paused)
 	if is_inside_tree():
 		get_tree().paused = paused
 	if _pause_layer != null:
@@ -1661,20 +1665,25 @@ func _build_settings_panel() -> void:
 	var tod_row := HBoxContainer.new()
 	tod_row.add_theme_constant_override("separation", 8)
 	var tod_lbl := Label.new()
-	tod_lbl.text = "Time of Day:"
+	tod_lbl.text = "Time of day (next ride)"
 	_apply_font(tod_lbl, _font_medium, 14, COL_WHITE)
 	tod_row.add_child(tod_lbl)
 	var tod_opt := OptionButton.new()
 	tod_opt.add_item("Morning", 0)
 	tod_opt.add_item("Golden Hour", 1)
 	tod_opt.add_item("Sunset Dusk", 2)
+	tod_opt.add_item("Day / night cycle", 3)
 	tod_opt.select(1)
 	_apply_font(tod_opt, _font_semibold, 14, COL_WHITE)
 	tod_opt.item_selected.connect(func(idx: int):
-		WorldBuilder.time_of_day = "morning" if idx == 0 else ("dusk" if idx == 2 else "golden_hour")
+		WorldBuilder.time_of_day = ["morning", "golden_hour", "dusk", "cycle"][idx]
 	)
 	tod_row.add_child(tod_opt)
 	tabs.get_node("Graphics").add_child(tod_row)
+	var rain := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
+	rain.text = "Rain (next ride)"
+	rain.toggled.connect(func(enabled: bool): _rain = enabled)
+	tabs.get_node("Graphics").add_child(rain)
 
 	_edit_hud_btn = Button.new()
 	_edit_hud_btn.text = "Customize HUD Layout (Drag & Resize Controls)"
@@ -1769,6 +1778,7 @@ func _apply_render_scale(scale_val: float) -> void:
 func _open_settings() -> void:
 	_refresh_settings_ui()
 	if _session_active and (_pause_layer == null or not _pause_layer.visible) and is_inside_tree():
+		_hide_ride_controls(true)
 		get_tree().paused = true
 	_settings_layer.visible = true
 
@@ -1776,6 +1786,7 @@ func _open_settings() -> void:
 func _close_settings() -> void:
 	_settings_layer.visible = false
 	if _session_active and (_pause_layer == null or not _pause_layer.visible) and is_inside_tree():
+		_hide_ride_controls(false)
 		get_tree().paused = false
 
 
@@ -2376,6 +2387,10 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 		built = _builder.build_world(str(lesson["world"]), _bike, _traffic, _lessons)
 	perf_t = WorldBuilder.perf_mark("build_world", perf_t)
 	_world_container.add_child(built["root"])
+	if _rain or WorldBuilder.time_of_day == "cycle":
+		var weather := preload("res://scripts/world/RideWeather.gd").new()
+		built["root"].add_child(weather)
+		weather.setup(_bike, _rain, WorldBuilder.time_of_day == "cycle")
 	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
 
 	_stored_spawn = built["spawn"]
