@@ -445,7 +445,7 @@ func _create_modal_layer(layer_idx: int, dim_alpha: float = 0.72) -> Dictionary:
 
 
 func _make_modal_panel(layer: CanvasLayer, l_a: float, t_a: float, r_a: float, b_a: float) -> VBoxContainer:
-	var panel := PanelContainer.new()
+	var panel := preload("res://scenes/ui/MenuPanel.tscn").instantiate() as PanelContainer
 	_set_responsive_rect(panel, l_a, t_a, r_a, b_a)
 	var sb := _make_panel_style(COL_MODAL, COL_HAIRLINE, 3, 1)
 	sb.content_margin_left = 0
@@ -455,29 +455,7 @@ func _make_modal_panel(layer: CanvasLayer, l_a: float, t_a: float, r_a: float, b
 	panel.add_theme_stylebox_override("panel", sb)
 	layer.add_child(panel)
 
-	var root_v := VBoxContainer.new()
-	root_v.add_theme_constant_override("separation", 0)
-	panel.add_child(root_v)
-
-	# Crisp 4px motorsport saffron top accent stripe
-	var stripe := ColorRect.new()
-	stripe.custom_minimum_size = Vector2(0, 4)
-	stripe.color = COL_SAFFRON
-	root_v.add_child(stripe)
-
-	var pad := MarginContainer.new()
-	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pad.add_theme_constant_override("margin_left", 20)
-	pad.add_theme_constant_override("margin_right", 20)
-	pad.add_theme_constant_override("margin_top", 16)
-	pad.add_theme_constant_override("margin_bottom", 16)
-	root_v.add_child(pad)
-
-	var inner := VBoxContainer.new()
-	inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inner.add_theme_constant_override("separation", 12)
-	pad.add_child(inner)
-	return inner
+	return panel.get_node("Stack/Pad/Body") as VBoxContainer
 
 
 func _set_responsive_rect(ctrl: Control, left_a: float, top_a: float, right_a: float, bottom_a: float) -> void:
@@ -620,13 +598,14 @@ func record_lesson_result(summary: Dictionary, path: String = PROGRESS_PATH) -> 
 # ---------------------------------------------------------------------------
 
 func _build_menu_ui() -> void:
-	_menu_layer = CanvasLayer.new()
+	_menu_layer = preload("res://scenes/ui/GarageMenu.tscn").instantiate() as CanvasLayer
 	_menu_layer.layer = 20
 	_menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_menu_layer)
 
 	# Full-screen drag pass-through for orbiting the 3D workshop camera
-	var drag_area := Control.new()
+	var drag_area := _menu_layer.get_node("drag_area") as Control
+	drag_area.theme = preload("res://scenes/ui/Moto.tres")
 	drag_area.set_anchors_preset(Control.PRESET_FULL_RECT)
 	drag_area.mouse_filter = Control.MOUSE_FILTER_PASS
 	drag_area.gui_input.connect(func(ev: InputEvent):
@@ -637,14 +616,12 @@ func _build_menu_ui() -> void:
 		elif ev is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_showroom.add_orbit_drag(ev.relative.x)
 	)
-	_menu_layer.add_child(drag_area)
 
 	# Borderless floating top-left wordmark
-	var brand_v := VBoxContainer.new()
+	var brand_v := _menu_layer.get_node("brand_v") as VBoxContainer
 	brand_v.position = Vector2(24, 18)
 	brand_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	brand_v.add_theme_constant_override("separation", 0)
-	_menu_layer.add_child(brand_v)
 
 	var brand_title := Label.new()
 	brand_title.text = "BHARAT MOTO SIM"
@@ -660,7 +637,7 @@ func _build_menu_ui() -> void:
 	brand_v.add_child(brand_sub)
 
 	# Compact matte top-right utility bar (Stars, RTO Badge, HANDBOOK, SETTINGS)
-	var top_right := HBoxContainer.new()
+	var top_right := _menu_layer.get_node("top_right") as HBoxContainer
 	top_right.anchor_left = 1.0
 	top_right.anchor_right = 1.0
 	top_right.anchor_top = 0.0
@@ -671,7 +648,6 @@ func _build_menu_ui() -> void:
 	top_right.offset_bottom = 60.0
 	top_right.alignment = BoxContainer.ALIGNMENT_END
 	top_right.add_theme_constant_override("separation", 8)
-	_menu_layer.add_child(top_right)
 
 	var stars_chip := PanelContainer.new()
 	stars_chip.add_theme_stylebox_override("panel", _make_panel_style(COL_CARBON, COL_HAIRLINE, 3, 1))
@@ -716,7 +692,7 @@ func _build_menu_ui() -> void:
 	top_right.add_child(cfg_btn)
 
 	# LEFT vertical mode rail (FREE ROAM, ACADEMY, RTO EXAM) with 4px saffron active indicator bar
-	var mode_rail := VBoxContainer.new()
+	var mode_rail := _menu_layer.get_node("mode_rail") as VBoxContainer
 	mode_rail.anchor_left = 0.0
 	mode_rail.anchor_top = 0.24
 	mode_rail.anchor_bottom = 0.62
@@ -725,7 +701,6 @@ func _build_menu_ui() -> void:
 	mode_rail.offset_top = 0.0
 	mode_rail.offset_bottom = 0.0
 	mode_rail.add_theme_constant_override("separation", 8)
-	_menu_layer.add_child(mode_rail)
 
 	_menu_tab_btns.clear()
 	for tab_cfg in [
@@ -765,7 +740,7 @@ func _build_menu_ui() -> void:
 		_menu_tab_btns[tid] = {"btn": tbtn, "stripe": stripe, "label": tlbl}
 
 	# 1-line compact context pill above the bottom carousel
-	var ctx_holder := HBoxContainer.new()
+	var ctx_holder := _menu_layer.get_node("ctx_holder") as HBoxContainer
 	ctx_holder.anchor_left = 0.0
 	ctx_holder.anchor_right = 1.0
 	ctx_holder.anchor_top = 1.0
@@ -775,7 +750,6 @@ func _build_menu_ui() -> void:
 	ctx_holder.offset_top = -188.0
 	ctx_holder.offset_bottom = -154.0
 	ctx_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_menu_layer.add_child(ctx_holder)
 
 	var ctx_pill := PanelContainer.new()
 	ctx_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -793,7 +767,7 @@ func _build_menu_ui() -> void:
 	ctx_pill.add_child(_context_line_lbl)
 
 	# COMPACT bottom stage carousel (height <= 148px) + bold matte saffron RIDE NOW CTA
-	var bottom_strip := HBoxContainer.new()
+	var bottom_strip := _menu_layer.get_node("bottom_strip") as HBoxContainer
 	bottom_strip.anchor_left = 0.0
 	bottom_strip.anchor_right = 1.0
 	bottom_strip.anchor_top = 1.0
@@ -803,7 +777,6 @@ func _build_menu_ui() -> void:
 	bottom_strip.offset_top = -148.0
 	bottom_strip.offset_bottom = -12.0
 	bottom_strip.add_theme_constant_override("separation", 12)
-	_menu_layer.add_child(bottom_strip)
 
 	var carousel_holder := Control.new()
 	carousel_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1406,9 +1379,12 @@ func _build_settings_panel() -> void:
 	_apply_font(hdr, _font_bold, 26, COL_WHITE)
 	hdr_row.add_child(hdr)
 
+	var tabs := preload("res://scenes/ui/SettingsTabs.tscn").instantiate() as TabContainer
+	v.add_child(tabs)
 	var mode_card := PanelContainer.new()
 	mode_card.add_theme_stylebox_override("panel", _make_panel_style(COL_SURFACE, COL_HAIRLINE, 3, 1))
-	v.add_child(mode_card)
+	tabs.get_tab_bar().custom_minimum_size.y = 54
+	tabs.get_node("Controls").add_child(mode_card)
 	var mode_v := VBoxContainer.new()
 	mode_v.add_theme_constant_override("separation", 8)
 	mode_card.add_child(mode_v)
@@ -1451,13 +1427,6 @@ func _build_settings_panel() -> void:
 		mode_row.add_child(b)
 		_mode_buttons[mode_val] = b
 
-	var toggles_card := PanelContainer.new()
-	toggles_card.add_theme_stylebox_override("panel", _make_panel_style(COL_SURFACE, COL_HAIRLINE, 3, 1))
-	v.add_child(toggles_card)
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 8)
-	toggles_card.add_child(tv)
-
 	_kick_chk = CheckButton.new()
 	_kick_chk.text = "Classic Kick-Start Only Mode (Disables Electric Start)"
 	_apply_font(_kick_chk, _font_medium, 15, COL_WHITE)
@@ -1466,7 +1435,7 @@ func _build_settings_panel() -> void:
 		if _bike != null:
 			_bike.config.kick_only_mode = on
 	)
-	tv.add_child(_kick_chk)
+	tabs.get_node("Controls").add_child(_kick_chk)
 
 	_mir_chk = CheckButton.new()
 	_mir_chk.text = "Working Side Mirrors (SubViewport)"
@@ -1477,12 +1446,12 @@ func _build_settings_panel() -> void:
 		if _cockpit != null:
 			_cockpit.mirrors_enabled = on
 	)
-	tv.add_child(_mir_chk)
+	tabs.get_node("Graphics").add_child(_mir_chk)
 	var center := CheckButton.new()
 	center.text = "Return view after 2 seconds while moving"
 	center.button_pressed = CockpitAnimator.auto_center
 	center.toggled.connect(func(on: bool): CockpitAnimator.auto_center = on)
-	tv.add_child(center)
+	tabs.get_node("Camera").add_child(center)
 	var gain := HSlider.new()
 	gain.min_value = 0.5
 	gain.max_value = 2.5
@@ -1491,8 +1460,8 @@ func _build_settings_panel() -> void:
 	gain.value_changed.connect(func(v: float): CockpitAnimator.look_gain = v)
 	var caption := Label.new()
 	caption.text = "Look sensitivity"
-	tv.add_child(caption)
-	tv.add_child(gain)
+	tabs.get_node("Camera").add_child(caption)
+	tabs.get_node("Camera").add_child(gain)
 
 	_coach_chk = CheckButton.new()
 	_coach_chk.text = "Live Riding Coach Feedback"
@@ -1505,7 +1474,7 @@ func _build_settings_panel() -> void:
 		if _hud != null:
 			_hud.set_coach_visible(on)
 	)
-	tv.add_child(_coach_chk)
+	tabs.get_node("Gameplay").add_child(_coach_chk)
 
 	_fps_chk = CheckButton.new()
 	_fps_chk.text = "Show Live FPS Overlay"
@@ -1516,7 +1485,7 @@ func _build_settings_panel() -> void:
 		if _hud != null and _hud.has_method("set_fps_overlay_visible"):
 			_hud.call("set_fps_overlay_visible", on)
 	)
-	tv.add_child(_fps_chk)
+	tabs.get_node("Gameplay").add_child(_fps_chk)
 
 	var dbg_chk := CheckButton.new()
 	dbg_chk.text = "Show Debug Perf Stats & BENCH (FPS / DC / Tris)"
@@ -1526,7 +1495,7 @@ func _build_settings_panel() -> void:
 		if _debug_stats != null:
 			_debug_stats.set_overlay_enabled(on)
 	)
-	tv.add_child(dbg_chk)
+	tabs.get_node("Gameplay").add_child(dbg_chk)
 
 	var bench_btn := Button.new()
 	bench_btn.text = "Run Perf Bench (6x10s, On-Screen Table)"
@@ -1543,7 +1512,7 @@ func _build_settings_panel() -> void:
 			_debug_stats.bench_context_label = "%s %.2f" % [WorldBuilder.quality_preset.to_upper(), _render_scale_3d]
 			_debug_stats.start_bench(10.0)
 	)
-	tv.add_child(bench_btn)
+	tabs.get_node("Gameplay").add_child(bench_btn)
 
 	var amb_chk := CheckButton.new()
 	amb_chk.text = "Ambient City Soundscape (Horns / Market / River)"
@@ -1554,7 +1523,7 @@ func _build_settings_panel() -> void:
 		if _audio != null:
 			_audio.city_ambience_enabled = on
 	)
-	tv.add_child(amb_chk)
+	tabs.get_node("Audio").add_child(amb_chk)
 
 	var qual_row := HBoxContainer.new()
 	qual_row.add_theme_constant_override("separation", 8)
@@ -1573,7 +1542,7 @@ func _build_settings_panel() -> void:
 		_apply_quality_preset(preset)
 	)
 	qual_row.add_child(_quality_opt)
-	tv.add_child(qual_row)
+	tabs.get_node("Graphics").add_child(qual_row)
 
 	var gfx_row := HBoxContainer.new()
 	gfx_row.add_theme_constant_override("separation", 8)
@@ -1591,7 +1560,7 @@ func _build_settings_panel() -> void:
 		WorldBuilder.graphics_quality = "low" if idx == 0 else ("medium" if idx == 1 else "high")
 	)
 	gfx_row.add_child(gfx_opt)
-	tv.add_child(gfx_row)
+	tabs.get_node("Graphics").add_child(gfx_row)
 
 	var scale_row := HBoxContainer.new()
 	scale_row.add_theme_constant_override("separation", 8)
@@ -1608,7 +1577,7 @@ func _build_settings_panel() -> void:
 		_apply_render_scale(0.75 if idx == 0 else 1.0)
 	)
 	scale_row.add_child(_scale_opt)
-	tv.add_child(scale_row)
+	tabs.get_node("Graphics").add_child(scale_row)
 
 	var tod_row := HBoxContainer.new()
 	tod_row.add_theme_constant_override("separation", 8)
@@ -1626,7 +1595,7 @@ func _build_settings_panel() -> void:
 		WorldBuilder.time_of_day = "morning" if idx == 0 else ("dusk" if idx == 2 else "golden_hour")
 	)
 	tod_row.add_child(tod_opt)
-	tv.add_child(tod_row)
+	tabs.get_node("Graphics").add_child(tod_row)
 
 	_edit_hud_btn = Button.new()
 	_edit_hud_btn.text = "Customize HUD Layout (Drag & Resize Controls)"
@@ -1643,8 +1612,11 @@ func _build_settings_panel() -> void:
 		else:
 			_enter_menu_hud_preview()
 	)
-	v.add_child(_edit_hud_btn)
+	tabs.get_node("HUD layout").add_child(_edit_hud_btn)
 
+	for tab in tabs.get_children():
+		for control in tab.get_children():
+			control.custom_minimum_size.y = maxf(control.custom_minimum_size.y, 48.0)
 	var row_actions := HBoxContainer.new()
 	row_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	row_actions.add_theme_constant_override("separation", 14)

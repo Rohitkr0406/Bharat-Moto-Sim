@@ -1,0 +1,8 @@
+[gd_resource type="Theme" format=3]
+
+[resource]
+default_font_size = 17
+TabBar/colors/font_selected_color = Color(1, 0.72, 0.2, 1)
+TabBar/colors/font_unselected_color = Color(0.78, 0.83, 0.9, 1)
+TabBar/constants/h_separation = 16
+VBoxContainer/constants/separation = 10

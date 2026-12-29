@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Theme" path="res://scenes/ui/Moto.tres" id="1"]
+
+[node name="SettingsTabs" type="TabContainer"]
+theme = ExtResource("1")
+custom_minimum_size = Vector2(0, 350)
+
+[node name="Controls" type="VBoxContainer" parent="."]
+
+[node name="Graphics" type="VBoxContainer" parent="."]
+
+[node name="Camera" type="VBoxContainer" parent="."]
+
+[node name="Audio" type="VBoxContainer" parent="."]
+
+[node name="Gameplay" type="VBoxContainer" parent="."]
+
+[node name="HUD layout" type="VBoxContainer" parent="."]

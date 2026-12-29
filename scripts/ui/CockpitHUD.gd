@@ -121,12 +121,6 @@ var _ign_btn: Button
 var _kill_btn: Button
 var _stand_btn: Button
 var _start_btn: Button
-var _preride_toggle_btn: Button
-var _preride_buttons_box: HBoxContainer
-var _preride_collapsed: bool = false
-var _preride_manual_override: int = 0 # 0=auto, 1=force expanded, -1=force tucked
-var _preride_collapse_timer: float = 0.0
-var _preride_expand_timer: float = 0.0
 var _slider_border_cache: Dictionary = {} # slider_id -> Color
 var _last_drawn_clutch: float = -1.0
 var _last_drawn_clutch_bite: bool = false
@@ -1073,40 +1067,13 @@ func _build_widgets() -> void:
 	)
 	sw_h.add_child(_ind_r_btn)
 
-	# 9. Collapsible Pre-Ride Pill (Stand / Key / Run / Start Hold — zero icon/text overlap!)
-	var ign_box := _make_widget_box("IgnitionCluster", Vector2(296, 62), 14)
-	var ig_root := HBoxContainer.new()
-	ig_root.alignment = BoxContainer.ALIGNMENT_CENTER
-	ig_root.add_theme_constant_override("separation", 6)
-	ig_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ign_box.add_child(ig_root)
-
-	_preride_toggle_btn = Button.new()
-	_preride_toggle_btn.text = "▾"
-	_preride_toggle_btn.custom_minimum_size = Vector2(30, 48)
-	_apply_lbl_font(_preride_toggle_btn, 13, COL_TEXT, true)
-	_style_tactical_button(_preride_toggle_btn, false, 6)
-	_preride_toggle_btn.pressed.connect(func():
-		if edit_mode:
-			return
-		_preride_manual_override = 1 if _preride_collapsed else -1
-		_set_preride_collapsed(not _preride_collapsed)
-	)
-	ig_root.add_child(_preride_toggle_btn)
-
-	_preride_buttons_box = HBoxContainer.new()
-	_preride_buttons_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_preride_buttons_box.add_theme_constant_override("separation", 6)
-	_preride_buttons_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ig_root.add_child(_preride_buttons_box)
-
 	_stand_btn = _create_icon_button("side_stand.png", "DN", Vector2(56, 50), false, 22.0)
 	_style_tactical_button(_stand_btn, false, 6)
 	_stand_btn.pressed.connect(func():
 		if not edit_mode and bike_body != null:
 			bike_body.drivetrain.set_side_stand(not bike_body.drivetrain.side_stand_down)
 	)
-	_preride_buttons_box.add_child(_stand_btn)
+	_make_widget_box("Stand", Vector2(76, 64)).add_child(_stand_btn)
 
 	_ign_btn = _create_icon_button("key_ign.png", "OFF", Vector2(56, 50), false, 22.0)
 	_style_tactical_button(_ign_btn, false, 6)
@@ -1114,7 +1081,7 @@ func _build_widgets() -> void:
 		if not edit_mode and bike_body != null:
 			bike_body.drivetrain.set_ignition(not bike_body.drivetrain.ignition_on)
 	)
-	_preride_buttons_box.add_child(_ign_btn)
+	_make_widget_box("Key", Vector2(76, 64)).add_child(_ign_btn)
 
 	_kill_btn = _create_icon_button("kill_switch.png", "RUN", Vector2(56, 50), false, 22.0)
 	_style_tactical_button(_kill_btn, false, 6)
@@ -1122,7 +1089,7 @@ func _build_widgets() -> void:
 		if not edit_mode and bike_body != null:
 			bike_body.drivetrain.set_kill_switch(not bike_body.drivetrain.kill_switch_run)
 	)
-	_preride_buttons_box.add_child(_kill_btn)
+	_make_widget_box("Kill", Vector2(76, 64)).add_child(_kill_btn)
 
 	_start_btn = _create_icon_button("self_start.png", "HOLD", Vector2(58, 50), false, 22.0)
 	_style_tactical_button(_start_btn, false, 6)
@@ -1132,7 +1099,7 @@ func _build_widgets() -> void:
 	_start_btn.add_theme_color_override("font_hover_color", Color(0, 0, 0, 0))
 	_start_btn.add_theme_color_override("font_disabled_color", Color(0, 0, 0, 0))
 	_start_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preride_buttons_box.add_child(_start_btn)
+	_make_widget_box("SelfStart", Vector2(76, 64)).add_child(_start_btn)
 
 	# 10. Interactive Kick-Start Capsule (Unfold + Swipe Down)
 	_kick_panel = _make_widget_box("KickStartWidget", Vector2(106, 122), 10)
@@ -1202,27 +1169,6 @@ func _build_widgets() -> void:
 	_recenter_btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	recenter_box.add_child(_recenter_btn)
 
-	_secondary_tap_buttons = [_ind_l_btn, _pass_btn, _ind_r_btn, _stand_btn, _ign_btn, _kill_btn, _kick_unfold_btn, _cam_btn, _cfg_btn, _preride_toggle_btn]
-
-
-func _set_preride_collapsed(collapsed: bool) -> void:
-	if _preride_collapsed == collapsed:
-		return
-	_preride_collapsed = collapsed
-	if _preride_buttons_box != null:
-		_preride_buttons_box.visible = not collapsed
-	if _preride_toggle_btn != null:
-		_preride_toggle_btn.text = "IGN ▸" if collapsed else "▾"
-		_preride_toggle_btn.custom_minimum_size = Vector2(68, 38) if collapsed else Vector2(30, 48)
-	var ign_box := widgets.get("IgnitionCluster") as Control
-	if ign_box != null:
-		var target_sz := Vector2(82, 48) if collapsed else Vector2(296, 62)
-		ign_box.custom_minimum_size = target_sz
-		ign_box.size = target_sz
-		if is_inside_tree():
-			var vp_size := get_viewport().get_visible_rect().size
-			if vp_size.x > 10.0:
-				customizer.apply_to_controls(_current_mode(), {"IgnitionCluster": ign_box}, vp_size)
 
 
 func _build_editor_bar() -> void:
@@ -1417,8 +1363,6 @@ func set_edit_mode(enabled: bool) -> void:
 	_editor_bar.visible = enabled
 	_editor_grid_overlay.visible = enabled
 	if enabled:
-		_preride_manual_override = 0
-		_set_preride_collapsed(false)
 		if _zone_warp_drawer != null:
 			_zone_warp_drawer.visible = false
 		_editor_sel_lbl.text = "HUD EDIT MODE — Tap any control to move or resize"
@@ -1468,10 +1412,11 @@ func _layout_top_chrome(vp_size: Vector2) -> void:
 	var margin := clampf(minf(vp_size.x, vp_size.y) * 0.012, 8.0, 20.0)
 
 	if _dash_panel != null:
-		_dash_panel.scale = Vector2(ui_scale, ui_scale)
-		var dash_w := maxf(_dash_panel.size.x, _dash_panel.custom_minimum_size.x) * ui_scale
-		var dash_h := maxf(_dash_panel.size.y, _dash_panel.custom_minimum_size.y) * ui_scale
-		_dash_panel.position = Vector2((vp_size.x - dash_w) * 0.5, margin * 0.8)
+		var dash_scale := ui_scale * 0.72
+		_dash_panel.scale = Vector2(dash_scale, dash_scale)
+		var dash_w := maxf(_dash_panel.size.x, _dash_panel.custom_minimum_size.x) * dash_scale
+		var dash_h := maxf(_dash_panel.size.y, _dash_panel.custom_minimum_size.y) * dash_scale
+		_dash_panel.position = Vector2((vp_size.x - dash_w) * 0.5, vp_size.y * 0.81 - dash_h)
 
 		if _lesson_banner != null:
 			_lesson_banner.scale = Vector2(ui_scale, ui_scale)
@@ -1481,7 +1426,7 @@ func _layout_top_chrome(vp_size: Vector2) -> void:
 				_lesson_banner.position = Vector2(margin, margin)
 			else:
 				_lesson_banner.custom_minimum_size.x = minf(246.0, (vp_size.x - margin * 2.0) / ui_scale)
-				_lesson_banner.position = Vector2(margin, _dash_panel.position.y + dash_h + 6.0)
+				_lesson_banner.position = Vector2(margin, margin)
 			if _zone_warp_drawer != null:
 				_zone_warp_drawer.scale = Vector2(ui_scale, ui_scale)
 				var lb_h := maxf(_lesson_banner.size.y, _lesson_banner.custom_minimum_size.y) * ui_scale
@@ -1498,17 +1443,17 @@ func _layout_top_chrome(vp_size: Vector2) -> void:
 
 		if _coach_panel != null:
 			_coach_panel.scale = Vector2(ui_scale, ui_scale)
-			var max_cw := minf(480.0, (vp_size.x - margin * 4.0) / ui_scale)
+			var max_cw := minf(330.0, vp_size.x * 0.28 / ui_scale)
 			_coach_panel.custom_minimum_size.x = max_cw
-			var coach_w := maxf(_coach_panel.size.x, max_cw) * ui_scale
-			_coach_panel.position = Vector2((vp_size.x - coach_w) * 0.5, _dash_panel.position.y + dash_h + 8.0)
+			_coach_panel.size.x = max_cw
+			_coach_panel.position = Vector2(margin, vp_size.y * 0.32)
 
 		if _editor_bar != null:
 			_editor_bar.scale = Vector2(ui_scale, ui_scale)
 			var max_ew := minf(540.0, (vp_size.x - margin * 2.0) / ui_scale)
 			_editor_bar.custom_minimum_size.x = max_ew
 			var ed_w := maxf(_editor_bar.size.x, max_ew) * ui_scale
-			_editor_bar.position = Vector2((vp_size.x - ed_w) * 0.5, _dash_panel.position.y + dash_h + 8.0)
+			_editor_bar.position = Vector2((vp_size.x - ed_w) * 0.5, margin)
 
 
 func _apply_current_layout() -> void:
@@ -1873,10 +1818,6 @@ func reset_for_restart() -> void:
 		_coach_lbl.text = ""
 	if _zone_warp_drawer != null:
 		_zone_warp_drawer.visible = false
-	_preride_manual_override = 0
-	_preride_collapse_timer = 0.0
-	_preride_expand_timer = 0.0
-	_set_preride_collapsed(false)
 	_recenter_feedback_timer = 0.0
 	_last_drawn_clutch = -1.0
 	_last_drawn_throttle = -1.0
@@ -1920,7 +1861,8 @@ func _finish_kick_swipe_bar() -> void:
 
 func _on_coach_feedback(_code: String, message: String) -> void:
 	_coach_lbl.text = message
-	_coach_timer = 4.2
+	_coach_panel.modulate.a = 1.0
+	_coach_timer = 3.2
 	_coach_panel.visible = true
 
 
@@ -2027,6 +1969,7 @@ func _process(delta: float) -> void:
 
 	if _coach_timer > 0.0:
 		_coach_timer -= delta
+		_coach_panel.modulate.a = clampf(_coach_timer / 0.45, 0, 1)
 		if _coach_timer <= 0.0:
 			_coach_panel.visible = false
 
@@ -2104,33 +2047,6 @@ func _process(delta: float) -> void:
 	if _root != null and not _root.visible:
 		push_warning("CockpitHUD: _root unexpectedly hidden; restoring visibility.")
 		_root.visible = true
-
-	# Pre-ride cluster hysteresis: prevents STAND/KEY/RUN/HOLD bar from flickering on/off during slow U-turns
-	var systems_ready: bool = dt.engine_running and not dt.side_stand_down and dt.ignition_on and dt.kill_switch_run
-	if not systems_ready:
-		_preride_collapse_timer = 0.0
-		_preride_expand_timer += delta
-		if _preride_manual_override == -1:
-			_preride_manual_override = 0
-		if not edit_mode and _preride_manual_override == 0:
-			_set_preride_collapsed(false)
-	elif not edit_mode and _preride_manual_override == 0:
-		if not _preride_collapsed:
-			_preride_expand_timer = 0.0
-			if bike_body.speed_kmh > 14.0:
-				_preride_collapse_timer += delta
-				if _preride_collapse_timer >= 1.5:
-					_set_preride_collapsed(true)
-			else:
-				_preride_collapse_timer = maxf(0.0, _preride_collapse_timer - delta * 2.0)
-		else:
-			_preride_collapse_timer = 0.0
-			if bike_body.speed_kmh < 1.5:
-				_preride_expand_timer += delta
-				if _preride_expand_timer >= 0.8:
-					_set_preride_collapsed(false)
-			else:
-				_preride_expand_timer = 0.0
 
 	_set_btn_active(_ind_l_btn, bike_body.left_indicator_on and bike_body.indicator_blink_state, COL_SAFFRON)
 	_set_btn_active(_ind_r_btn, bike_body.right_indicator_on and bike_body.indicator_blink_state, COL_SAFFRON)

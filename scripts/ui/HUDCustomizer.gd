@@ -114,6 +114,13 @@ func load_mode(mode: int, custom_path: String = "") -> bool:
 		return false
 	var clean := {}
 	var defaults := get_mode_layout(mode)
+	if parsed.get("IgnitionCluster") is Dictionary:
+		var legacy: Dictionary = parsed.IgnitionCluster
+		var center := clampf(float(legacy.get("nx", 0.5)), 0.16, 0.84)
+		for key in ["Stand", "Key", "Kill", "SelfStart"]:
+			if not parsed.has(key):
+				parsed[key] = legacy.duplicate()
+				parsed[key].nx = center + defaults[key].nx - 0.5
 	for wid in defaults.keys():
 		if parsed.has(wid) and typeof(parsed[wid]) == TYPE_DICTIONARY:
 			var raw: Dictionary = parsed[wid]
@@ -135,7 +142,10 @@ func _entry(nx: float, ny: float, scale: float = 1.0, opacity: float = 0.92) -> 
 
 func _build_base_common() -> Dictionary:
 	return {
-		"IgnitionCluster": _entry(0.50, 0.93, 0.90, 0.94),
+		"Stand": _entry(0.405, 0.93, 0.90, 0.94),
+		"Key": _entry(0.468, 0.93, 0.90, 0.94),
+		"Kill": _entry(0.532, 0.93, 0.90, 0.94),
+		"SelfStart": _entry(0.595, 0.93, 0.90, 0.94),
 		"SwitchCluster": _entry(0.22, 0.92, 0.90, 0.94),
 		"HornBtn": _entry(0.16, 0.76, 1.00, 0.95),
 		"KickStartWidget": _entry(0.74, 0.90, 0.90, 0.94),

@@ -233,6 +233,15 @@ static func run(tree: SceneTree) -> void:
 	var hc := HUDCustomizer.new()
 	for mode_val: int in [InputController.ControlMode.TILT_GYRO, InputController.ControlMode.DUAL_THUMB, InputController.ControlMode.CLAW_4F]:
 		var layout: Dictionary = hc.get_mode_layout(mode_val)
+		assert_true(layout.has_all(["Stand","Key","Kill","SelfStart","KickStartWidget"]), "Every layout needs separate start controls")
+		var migrate := HUDCustomizer.new()
+		var fixture := "user://test_legacy_layout.json"
+		var writer := FileAccess.open(fixture, FileAccess.WRITE)
+		writer.store_string(JSON.stringify({"IgnitionCluster":{"nx":0.6,"ny":0.7,"scale":1.1,"opacity":0.8}}))
+		writer.close()
+		assert_true(migrate.load_mode(mode_val,fixture), "Read legacy layout")
+		var moved := migrate.get_mode_layout(mode_val)
+		assert_true(moved.Stand.nx < moved.Key.nx and moved.Key.nx < moved.Kill.nx and moved.Kill.nx < moved.SelfStart.nx and is_equal_approx(moved.Key.ny,0.7) and is_equal_approx(moved.Kill.scale,1.1), "Split controls retain saved position and scale")
 		assert_true(layout.has("ClutchSlider") and layout.has("ThrottleSlider") and layout.has("RecenterTiltBtn"),
 			"Mode %d preset must define ClutchSlider, ThrottleSlider, and RecenterTiltBtn" % mode_val)
 
@@ -278,7 +287,7 @@ static func run(tree: SceneTree) -> void:
 	hud.bike_body = hud_bike
 	hud.input_ctrl = hud_input
 	hud_holder.add_child(hud)
-	assert_true(hud.widgets.has("ClutchSlider") and hud.widgets.has("ThrottleSlider") and hud.widgets.has("IgnitionCluster"),
+	assert_true(hud.widgets.has("ClutchSlider") and hud.widgets.has("ThrottleSlider") and hud.widgets.has_all(["Stand", "Key", "Kill", "SelfStart", "KickStartWidget"]) and not hud.widgets.has("IgnitionCluster"),
 		"CockpitHUD must build core PUBG/racing widgets")
 	hud.set_free_roam_mode(true, "DaldaliGali")
 	assert_true(hud._free_roam_active and hud._free_roam_zone_id == "DaldaliGali" and hud._zone_warp_btn != null and hud._zone_warp_btn.visible,
