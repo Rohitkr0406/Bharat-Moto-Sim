@@ -88,3 +88,5 @@ Old steps S6-S8 are folded into N7 (district loading, occluders) or dropped (ren
 Separate tilt switch for Classic, 2-Finger and 4-Finger. Controls now links directly to Customize layout. Icon-only ignition, kick, restart and pause. Left pause panel with 36% dimming. See [Vulkan renders](ui-preview.html). All six combinations tested headless. Physical tilt and multi-touch NOT VERIFIED (owner).
 
 - N5 Review 2. Use Barlow, mint switches and vertical navigation. Hide HUD on pause, move camera to pause, remove three view buttons. Editor supports hide, show and transforms for Map, Route, Warp and Bench. Five real renders in docs/ui-preview.html. Eleven checks and release 62.75 MiB pass. ADB disconnected after quota pause.
+
+- N8 Build MultiMesh buffers in threaded Rust, port clutch milestones, section routing, penalties and stars. Godot keeps scene events. Eleven tests and release 62.75 MiB pass. Vulkan no worker panic after enabling godot experimental-threads. Bike parity next.

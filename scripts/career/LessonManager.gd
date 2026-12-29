@@ -423,46 +423,27 @@ func _process(delta: float) -> void:
 
 
 func _update_clutch_stop_and_relaunch_milestones() -> void:
-	if bike_ref.drivetrain.engine_running and bike_ref.drivetrain.current_gear >= 1 and bike_ref.speed_kmh >= 12.0:
-		_was_moving_in_gear = true
-		if bike_ref.speed_kmh >= 18.0 and bike_ref.clutch_lever_input < 0.30:
-			_clutch_pulled_before_stop = false
-
-	if _was_moving_in_gear and bike_ref.speed_kmh > 2.0 and bike_ref.speed_kmh < 20.0:
-		if bike_ref.clutch_lever_input >= 0.65:
-			_clutch_pulled_before_stop = true
-
-	if _was_moving_in_gear and bike_ref.speed_kmh <= 1.8:
-		_was_moving_in_gear = false
-		_awaiting_relaunch_after_stop = true
-		_stall_count_at_stop = tracker.get_stall_count()
-		_relaunch_entered_bite = false
-		var clean_stop := (
-			bike_ref.drivetrain.engine_running
-			and (_clutch_pulled_before_stop or bike_ref.clutch_lever_input >= 0.65)
-			and absf(bike_ref.steer_angle_deg) <= 12.0
-		)
-		if clean_stop:
-			var first := tracker.record_milestone("clean_clutch_stop", "Clean Clutch-In Stop", {"peak_speed_kmh": _peak_speed_reached})
-			milestone_achieved.emit("clean_clutch_stop", "Clean Clutch-In Stop", {"first": first})
-			if first:
-				bike_ref.coach_feedback.emit("milestone_clean_clutch_stop", "Great stop! Pulled clutch cleanly before halting without stalling.")
-		_clutch_pulled_before_stop = false
-
-	if _awaiting_relaunch_after_stop:
-		if bike_ref.drivetrain.current_gear == 1 and bike_ref.drivetrain.in_biting_zone:
-			_relaunch_entered_bite = true
-		if bike_ref.drivetrain.engine_running and bike_ref.drivetrain.current_gear == 1 and bike_ref.speed_kmh >= 10.0:
-			if tracker.get_stall_count() == _stall_count_at_stop:
-				_relaunch_verified = true
-				_awaiting_relaunch_after_stop = false
-				var first_relaunch := tracker.record_milestone("clean_first_gear_relaunch", "Clean 1st-Gear Relaunch", {"biting_zone_used": _relaunch_entered_bite})
-				milestone_achieved.emit("clean_first_gear_relaunch", "Clean 1st-Gear Relaunch", {"first": first_relaunch, "biting_zone_used": _relaunch_entered_bite})
-				if first_relaunch:
-					bike_ref.coach_feedback.emit("milestone_clean_relaunch", "Smooth 1st-gear relaunch! Clean biting-point modulation with zero stall.")
-			else:
-				_stall_count_at_stop = tracker.get_stall_count()
-				_relaunch_entered_bite = false
+	var dt := bike_ref.drivetrain
+	var flags := int(_was_moving_in_gear) + 2*int(_clutch_pulled_before_stop) + 4*int(_awaiting_relaunch_after_stop) + 8*int(_relaunch_entered_bite)
+	var stalls := tracker.get_stall_count()
+	var state := RideMath.milestones(flags,dt.engine_running,dt.current_gear,bike_ref.speed_kmh,bike_ref.clutch_lever_input,bike_ref.steer_angle_deg,dt.in_biting_zone,stalls,_stall_count_at_stop)
+	_was_moving_in_gear = bool(state & 1)
+	_clutch_pulled_before_stop = bool(state & 2)
+	_awaiting_relaunch_after_stop = bool(state & 4)
+	_relaunch_entered_bite = bool(state & 8)
+	if state & 64:
+		_stall_count_at_stop = stalls
+	if state & 16:
+		var first := tracker.record_milestone("clean_clutch_stop", "Clean Clutch-In Stop", {"peak_speed_kmh": _peak_speed_reached})
+		milestone_achieved.emit("clean_clutch_stop", "Clean Clutch-In Stop", {"first": first})
+		if first:
+			bike_ref.coach_feedback.emit("milestone_clean_clutch_stop", "Great stop! Pulled clutch cleanly before halting without stalling.")
+	if state & 32:
+		_relaunch_verified = true
+		var first_relaunch := tracker.record_milestone("clean_first_gear_relaunch", "Clean 1st-Gear Relaunch", {"biting_zone_used": _relaunch_entered_bite})
+		milestone_achieved.emit("clean_first_gear_relaunch", "Clean 1st-Gear Relaunch", {"first": first_relaunch, "biting_zone_used": _relaunch_entered_bite})
+		if first_relaunch:
+			bike_ref.coach_feedback.emit("milestone_clean_relaunch", "Smooth 1st-gear relaunch! Clean biting-point modulation with zero stall.")
 
 
 func _advance_rto_section_on_checkpoint(cp_idx: int, total_cps: int) -> void:

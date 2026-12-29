@@ -7,7 +7,7 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-godot = { version = "0.5.6", default-features = false }
+godot = { version = "0.5.6", default-features = false, features = ["experimental-threads"] }
 
 [profile.release]
 strip = "symbols"

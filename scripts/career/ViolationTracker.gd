@@ -170,27 +170,11 @@ func _resolve_fault_section(code: String, details: Dictionary) -> String:
 	var explicit := str(details.get("section", ""))
 	if not explicit.is_empty() and rto_sections.has(explicit):
 		return explicit
-	match code:
-		"rto_slope_rollback":
-			return "slope_hold"
-		"rto_plank_off":
-			return "balance_plank"
-		"missed_indicator", "rto_t_junction_violation", "red_light_violation":
-			return "t_junction"
-		_:
-			return active_rto_section if rto_sections.has(active_rto_section) else "figure_8"
+	return RideMath.section(code,active_rto_section if rto_sections.has(active_rto_section) else "figure_8")
 
 
 func _non_fatal_section_penalty(code: String) -> int:
-	match code:
-		"missed_indicator":
-			return 40
-		"front_wheel_washout":
-			return 25
-		"mid_turn_front_brake_grab", "shift_without_clutch", "shift_grind_no_clutch":
-			return 20
-		_:
-			return 15
+	return RideMath.penalty(code)
 
 
 func get_fault_count(code: String) -> int:
@@ -248,16 +232,7 @@ func total_faults() -> int:
 
 
 func compute_stars() -> int:
-	if rto_mode and rto_failed:
-		return 0
-	var f := total_faults()
-	if f == 0:
-		return 3
-	if f <= 2:
-		return 2
-	if f <= 5:
-		return 1
-	return 0
+	return RideMath.stars(total_faults(), rto_mode and rto_failed)
 
 
 func build_summary() -> Dictionary:

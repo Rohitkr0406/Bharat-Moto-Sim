@@ -62,16 +62,7 @@ func _build(key: Vector2i) -> void:
 	for id: String in modules:
 		var entry: Dictionary = modules[id].duplicate()
 		var shop := id.begins_with("patna_shopfront") or id.begins_with("patna_narrow_shop")
-		var buffer := PackedFloat32Array()
-		for i in entry.xfs.size():
-			var xf: Transform3D = entry.xfs[i]
-			var o := xf.origin - origin
-			var b := xf.basis
-			var w := 0.89 + float((i * 37 + int(absf(o.z) * 13.0)) % 17) * 0.01
-			buffer.append_array(PackedFloat32Array([b.x.x,b.y.x,b.z.x,o.x,b.x.y,b.y.y,b.z.y,o.y,b.x.z,b.y.z,b.z.z,o.z,w,w*0.99,w*0.97,1.0]))
-			if shop:
-				buffer.append_array(PackedFloat32Array([(float(entry.shutters[i])+0.5)/8.0,0,0,0]))
-		entry.buffer = buffer
+		entry.buffer = RideMath.instances(entry.xfs,entry.shutters,origin,shop)
 		modules[id] = entry
 	prepared = modules
 

@@ -17,4 +17,5 @@ impl INode for MotoNative {
         godot_print!("Bharat Rust ready on {}", std::env::consts::ARCH);
     }
 }
+mod gameplay;
 mod lanes;
