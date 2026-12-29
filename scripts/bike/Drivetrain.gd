@@ -6,6 +6,7 @@ extends RefCounted
 
 const GEAR_ORDER := [1, 0, 2, 3, 4, 5] # 1-down, N, 2-3-4-5 up
 
+var use_native := false
 var config: BikeConfig
 
 # Pre-ride & electrical state
@@ -338,57 +339,67 @@ func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_m
 				_downshift_mismatch_armed = false
 
 	# Engaged or slipping in the clutch biting zone
-	var rpm_diff := engine_rpm - coupled_rpm
-	var clutch_capacity := config.max_clutch_torque_nm * clutch_engagement
-	var transferred_engine_torque := clampf(net_engine_torque + rpm_diff * 0.011 * clutch_engagement, -clutch_capacity, clutch_capacity)
-
-	# Engine braking when off-throttle above coupled idle (or chirp spike on un-matched downshift)
-	if throttle < 0.04 and coupled_rpm > config.idle_rpm + 350.0:
-		var eng_brake := -clampf((coupled_rpm - config.idle_rpm) * 0.0018, 0.25, 4.2) * clutch_engagement
-		transferred_engine_torque = minf(transferred_engine_torque, eng_brake)
-	if chirp_brake_spike < 0.0:
-		transferred_engine_torque = clampf(transferred_engine_torque + chirp_brake_spike, -clutch_capacity, clutch_capacity)
-
-	# High-gear low-speed load penalty (models stalling when trying to start in 2nd/3rd/4th/5th)
-	var ratio_1st := config.get_total_ratio(1)
-	var gear_difficulty := pow(ratio_1st / maxf(total_ratio, 0.5), 1.55)
-	var slope_resistance := maxf(0.0, sin(road_grade_rad)) * 20.0
-	var base_launch_drag := 1.8 if current_gear == 1 else 3.6 * gear_difficulty
-	var launch_resistance := 0.0
-	if bike_speed_mps < 2.8:
-		# Stationary inertia fights the engine heavily in high gears and on uphill slopes
-		launch_resistance = (1.0 - clampf(bike_speed_mps / 2.8, 0.0, 1.0)) * (base_launch_drag + slope_resistance) * clutch_engagement
-
-	# Braking without pulling clutch resists the drivetrain when brakes hold the rear wheel
-	var brake_drag := 0.0
-	var clutch_not_pulled := (not in_biting_zone) or (clutch_engagement > 0.80 and throttle < 0.04)
-	if is_braking and clutch_not_pulled and bike_speed_mps < 2.2:
-		brake_drag = 6.5 * clutch_engagement
-
-	# Apply wheel torque (scaled by total gear ratio)
-	output_wheel_torque_nm = transferred_engine_torque * total_ratio
-
-	# Update engine RPM under drivetrain load
-	var slip_drag := maxf(0.0, rpm_diff) * 0.0028 * gear_difficulty * clutch_engagement
-	var load_drag := launch_resistance + slip_drag + brake_drag
-	var rpm_delta_drive := ((net_engine_torque - load_drag) / config.engine_inertia) * 9.549 * dt
-
-	# Clutch coupling pulls engine_rpm toward coupled_rpm:
-	# - Gentle slip in 1st-gear biting zone enables smooth idle creep & low-speed rear-brake drag
-	# - Overrun (coupled_rpm > engine_rpm) spins the engine up smoothly
-	# - High engagement or high-gear launch from stop locks tightly
-	var lock_factor: float
-	if coupled_rpm > engine_rpm:
-		lock_factor = clutch_engagement * (0.45 if in_biting_zone else 1.0)
-	elif not in_biting_zone or (is_braking and clutch_engagement > 0.80 and throttle < 0.04):
-		lock_factor = clutch_engagement
-	elif current_gear >= 2 and bike_speed_mps < 2.2:
-		lock_factor = clampf(pow(clutch_engagement, 1.4) * 0.55 * gear_difficulty * 0.5, 0.0, 1.0)
+	if use_native:
+		var result := BikeMath.couple(PackedFloat64Array([
+			engine_rpm, coupled_rpm, clutch_engagement, config.max_clutch_torque_nm,
+			net_engine_torque, throttle, config.idle_rpm, chirp_brake_spike,
+			config.get_total_ratio(1), total_ratio, road_grade_rad, current_gear,
+			bike_speed_mps, config.engine_inertia, dt, config.max_rpm
+		]), in_biting_zone, is_braking)
+		engine_rpm = result[0]
+		output_wheel_torque_nm = result[1]
 	else:
-		lock_factor = 0.0
+		var rpm_diff := engine_rpm - coupled_rpm
+		var clutch_capacity := config.max_clutch_torque_nm * clutch_engagement
+		var transferred_engine_torque := clampf(net_engine_torque + rpm_diff * 0.011 * clutch_engagement, -clutch_capacity, clutch_capacity)
 
-	var lock_pull := (coupled_rpm - engine_rpm) * clampf(lock_factor * 12.0 * dt, 0.0, 0.85)
-	engine_rpm = clampf(engine_rpm + rpm_delta_drive * (1.0 - 0.6 * lock_factor) + lock_pull, 0.0, config.max_rpm)
+		# Engine braking when off-throttle above coupled idle (or chirp spike on un-matched downshift)
+		if throttle < 0.04 and coupled_rpm > config.idle_rpm + 350.0:
+			var eng_brake := -clampf((coupled_rpm - config.idle_rpm) * 0.0018, 0.25, 4.2) * clutch_engagement
+			transferred_engine_torque = minf(transferred_engine_torque, eng_brake)
+		if chirp_brake_spike < 0.0:
+			transferred_engine_torque = clampf(transferred_engine_torque + chirp_brake_spike, -clutch_capacity, clutch_capacity)
+
+		# High-gear low-speed load penalty (models stalling when trying to start in 2nd/3rd/4th/5th)
+		var ratio_1st := config.get_total_ratio(1)
+		var gear_difficulty := pow(ratio_1st / maxf(total_ratio, 0.5), 1.55)
+		var slope_resistance := maxf(0.0, sin(road_grade_rad)) * 20.0
+		var base_launch_drag := 1.8 if current_gear == 1 else 3.6 * gear_difficulty
+		var launch_resistance := 0.0
+		if bike_speed_mps < 2.8:
+			# Stationary inertia fights the engine heavily in high gears and on uphill slopes
+			launch_resistance = (1.0 - clampf(bike_speed_mps / 2.8, 0.0, 1.0)) * (base_launch_drag + slope_resistance) * clutch_engagement
+
+		# Braking without pulling clutch resists the drivetrain when brakes hold the rear wheel
+		var brake_drag := 0.0
+		var clutch_not_pulled := (not in_biting_zone) or (clutch_engagement > 0.80 and throttle < 0.04)
+		if is_braking and clutch_not_pulled and bike_speed_mps < 2.2:
+			brake_drag = 6.5 * clutch_engagement
+
+		# Apply wheel torque (scaled by total gear ratio)
+		output_wheel_torque_nm = transferred_engine_torque * total_ratio
+
+		# Update engine RPM under drivetrain load
+		var slip_drag := maxf(0.0, rpm_diff) * 0.0028 * gear_difficulty * clutch_engagement
+		var load_drag := launch_resistance + slip_drag + brake_drag
+		var rpm_delta_drive := ((net_engine_torque - load_drag) / config.engine_inertia) * 9.549 * dt
+
+		# Clutch coupling pulls engine_rpm toward coupled_rpm:
+		# - Gentle slip in 1st-gear biting zone enables smooth idle creep & low-speed rear-brake drag
+		# - Overrun (coupled_rpm > engine_rpm) spins the engine up smoothly
+		# - High engagement or high-gear launch from stop locks tightly
+		var lock_factor: float
+		if coupled_rpm > engine_rpm:
+			lock_factor = clutch_engagement * (0.45 if in_biting_zone else 1.0)
+		elif not in_biting_zone or (is_braking and clutch_engagement > 0.80 and throttle < 0.04):
+			lock_factor = clutch_engagement
+		elif current_gear >= 2 and bike_speed_mps < 2.2:
+			lock_factor = clampf(pow(clutch_engagement, 1.4) * 0.55 * gear_difficulty * 0.5, 0.0, 1.0)
+		else:
+			lock_factor = 0.0
+
+		var lock_pull := (coupled_rpm - engine_rpm) * clampf(lock_factor * 12.0 * dt, 0.0, 0.85)
+		engine_rpm = clampf(engine_rpm + rpm_delta_drive * (1.0 - 0.6 * lock_factor) + lock_pull, 0.0, config.max_rpm)
 
 	# Evaluate stall risk and authentic stall triggers
 	stall_risk = clampf((config.stall_rpm + 280.0 - engine_rpm) / 380.0, 0.0, 1.0) if clutch_engagement > 0.25 else 0.0

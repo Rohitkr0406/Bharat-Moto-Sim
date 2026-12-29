@@ -11,6 +11,7 @@ signal riding_fault(fault_code: String, details: Dictionary)
 
 @export var config: BikeConfig
 
+var use_native := false
 var drivetrain: Drivetrain
 var front_ray: RayCast3D
 var rear_ray: RayCast3D
@@ -371,6 +372,7 @@ func _physics_process(delta: float) -> void:
 		_apply_central_force_safe(ground_normal * susp_force_n)
 
 	# Update drivetrain
+	drivetrain.use_native = use_native
 	drivetrain.set_clutch_lever(clutch_lever_input)
 	var is_braking := (front_brake_input > 0.12 or rear_brake_input > 0.12)
 	var rear_wheel_ang := forward_speed_mps / config.wheel_radius_m
@@ -575,13 +577,17 @@ func _physics_process(delta: float) -> void:
 	# P2: True lateral tire damping force (without * delta) clamped to physical tire friction
 	if grounded_any:
 		var lat_vel := linear_velocity.dot(flat_right)
-		var lat_grip := 11.0 * surface_grip
-		if front_skid:
-			lat_grip *= 0.28
-		elif rear_skid:
-			lat_grip *= 0.62
-		var max_lat_n := mass * 9.81 * 1.15 * surface_grip * (0.35 if front_skid else (0.72 if rear_skid else 1.0))
-		var lat_force_n := clampf(lat_vel * mass * lat_grip, -max_lat_n, max_lat_n)
+		var lat_force_n: float
+		if use_native:
+			lat_force_n = BikeMath.lateral(lat_vel, mass, surface_grip, front_skid, rear_skid)
+		else:
+			var lat_grip := 11.0 * surface_grip
+			if front_skid:
+				lat_grip *= 0.28
+			elif rear_skid:
+				lat_grip *= 0.62
+			var max_lat_n := mass * 9.81 * 1.15 * surface_grip * (0.35 if front_skid else (0.72 if rear_skid else 1.0))
+			lat_force_n = clampf(lat_vel * mass * lat_grip, -max_lat_n, max_lat_n)
 		_apply_central_force_safe(-flat_right * lat_force_n)
 
 	# Wheel visual spin (spin faster during gravel wheelspin)
@@ -604,26 +610,34 @@ func _update_steering_and_lean(delta: float, _flat_fwd: Vector3, _flat_right: Ve
 	)
 
 	# P6: Smooth low-speed (handlebar) to high-speed (lean) transition + subtle counter-steering at speed (>22 km/h)
-	var turn_blend := (
-		smoothstep(11.0, 24.0, speed_kmh)
-		if rear_drag_stability_active
-		else smoothstep(8.0, 22.0, speed_kmh)
-	)
-	var low_speed_blend := 1.0 - turn_blend
-	var max_bar_deg := lerpf(7.5, 32.0, low_speed_blend)
-	var direct_bar_deg := steer_input * max_bar_deg
+	var turn_blend: float
+	if use_native:
+		var result := BikeMath.steering(speed_kmh, steer_input, config.max_lean_deg,
+			rear_drag_stability_active, lean_angle_deg, steer_angle_deg, delta)
+		turn_blend = result[0]
+		target_lean_deg = result[1]
+		steer_angle_deg = result[2]
+	else:
+		turn_blend = (
+			smoothstep(11.0, 24.0, speed_kmh)
+			if rear_drag_stability_active
+			else smoothstep(8.0, 22.0, speed_kmh)
+		)
+		var low_speed_blend := 1.0 - turn_blend
+		var max_bar_deg := lerpf(7.5, 32.0, low_speed_blend)
+		var direct_bar_deg := steer_input * max_bar_deg
 
-	# Target lean angle proportional to speed & steer input
-	var speed_lean_factor := clampf((speed_kmh - 4.0) / 30.0, 0.0, 1.0)
-	target_lean_deg = steer_input * config.max_lean_deg * speed_lean_factor * (0.78 if rear_drag_stability_active else 1.0)
+		# Target lean angle proportional to speed & steer input
+		var speed_lean_factor := clampf((speed_kmh - 4.0) / 30.0, 0.0, 1.0)
+		target_lean_deg = steer_input * config.max_lean_deg * speed_lean_factor * (0.78 if rear_drag_stability_active else 1.0)
 
-	# Subtle counter-steering initiation above 22 km/h: bars flick opposite lean_error during entry, then settle into trail
-	var cs_blend := smoothstep(20.0, 28.0, speed_kmh)
-	var lean_error := target_lean_deg - lean_angle_deg
-	var counter_steer_kick := -clampf(lean_error / 18.0, -1.0, 1.0) * 6.5 if absf(lean_error) > 1.2 else 0.0
-	var steady_trail_bar := clampf(lean_angle_deg / maxf(config.max_lean_deg, 1.0), -1.0, 1.0) * 3.5
-	var desired_bar_deg := lerpf(direct_bar_deg, steady_trail_bar + counter_steer_kick, cs_blend)
-	steer_angle_deg = lerpf(steer_angle_deg, desired_bar_deg, clampf(11.0 * delta, 0.0, 1.0))
+		# Subtle counter-steering initiation above 22 km/h: bars flick opposite lean_error during entry, then settle into trail
+		var cs_blend := smoothstep(20.0, 28.0, speed_kmh)
+		var lean_error := target_lean_deg - lean_angle_deg
+		var counter_steer_kick := -clampf(lean_error / 18.0, -1.0, 1.0) * 6.5 if absf(lean_error) > 1.2 else 0.0
+		var steady_trail_bar := clampf(lean_angle_deg / maxf(config.max_lean_deg, 1.0), -1.0, 1.0) * 3.5
+		var desired_bar_deg := lerpf(direct_bar_deg, steady_trail_bar + counter_steer_kick, cs_blend)
+		steer_angle_deg = lerpf(steer_angle_deg, desired_bar_deg, clampf(11.0 * delta, 0.0, 1.0))
 
 	# Pre-turn speed warning if entering a sharp lean too fast
 	pre_turn_speed_warning = false
@@ -692,19 +706,24 @@ func _update_steering_and_lean(delta: float, _flat_fwd: Vector3, _flat_right: Ve
 	# P6: Smooth turn-rate handoff via lerpf(wheelbase_turn, lean_turn, turn_blend) (no double-counting!)
 	var yaw_rate := 0.0
 	if absf(forward_speed_mps) > 0.25:
-		var bar_turn_boost := 1.15 if rear_drag_stability_active else 1.0
-		var wheelbase_turn := (forward_speed_mps / config.wheelbase_m) * tan(deg_to_rad(-steer_angle_deg)) * bar_turn_boost
-		var lean_turn := (9.81 * tan(deg_to_rad(-lean_angle_deg)) / maxf(speed_mps, 3.0))
-		if periscoping_active:
-			lean_turn *= 0.42
-		yaw_rate = lerpf(wheelbase_turn, lean_turn, turn_blend) * clampf(surface_grip, 0.45, 1.0)
-		if front_skid:
-			yaw_rate *= 0.38
-		elif speed_kmh > 28.0:
-			var max_grip_lean_deg := rad_to_deg(atan(surface_grip * 0.92))
-			if absf(lean_angle_deg) > max_grip_lean_deg:
-				# Entering too fast pushes wide past lateral traction limit
-				yaw_rate *= 0.78
+		if use_native:
+			yaw_rate = BikeMath.yaw(forward_speed_mps, speed_mps, config.wheelbase_m,
+				steer_angle_deg, lean_angle_deg, turn_blend, surface_grip,
+				rear_drag_stability_active, periscoping_active, front_skid)
+		else:
+			var bar_turn_boost := 1.15 if rear_drag_stability_active else 1.0
+			var wheelbase_turn := (forward_speed_mps / config.wheelbase_m) * tan(deg_to_rad(-steer_angle_deg)) * bar_turn_boost
+			var lean_turn := (9.81 * tan(deg_to_rad(-lean_angle_deg)) / maxf(speed_mps, 3.0))
+			if periscoping_active:
+				lean_turn *= 0.42
+			yaw_rate = lerpf(wheelbase_turn, lean_turn, turn_blend) * clampf(surface_grip, 0.45, 1.0)
+			if front_skid:
+				yaw_rate *= 0.38
+			elif speed_kmh > 28.0:
+				var max_grip_lean_deg := rad_to_deg(atan(surface_grip * 0.92))
+				if absf(lean_angle_deg) > max_grip_lean_deg:
+					# Entering too fast pushes wide past lateral traction limit
+					yaw_rate *= 0.78
 	if _impact_timer > 0.0:
 		yaw_rate += _impact_yaw_vel * (_impact_timer / 0.20)
 

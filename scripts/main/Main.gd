@@ -167,6 +167,7 @@ var _handbook_prev_btn: Button
 var _handbook_next_btn: Button
 
 var _world_container: Node3D
+var _native_bike := false
 var _bike: MotorcycleBody
 var _cockpit: CockpitAnimator
 var _audio: BikeAudioController
@@ -1559,6 +1560,12 @@ func _build_settings_panel() -> void:
 	)
 	tabs.get_node("Gameplay").add_child(_fps_chk)
 
+	var native := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
+	native.text = "Experimental Rust bike (next ride)"
+	native.button_pressed = _native_bike
+	native.toggled.connect(func(enabled: bool): _native_bike = enabled)
+	tabs.get_node("Gameplay").add_child(native)
+
 	var dbg_chk := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	dbg_chk.text = "Show Debug Perf Stats & BENCH (FPS / DC / Tris)"
 	dbg_chk.button_pressed = false
@@ -2307,6 +2314,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 
 	# Spawn player MotorcycleBody + Blender GLB
 	_bike = MotorcycleBody.new()
+	_bike.use_native = _native_bike
 	_bike.config = BikeConfig.new()
 	_bike.config.kick_only_mode = _kick_only_override or bool(lesson.get("kick_only", false))
 	_bike.set_meta("beginner_coach_enabled", _coach_enabled)

@@ -16,7 +16,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N5c | Settings and menus | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
 | N6 | Vehicle variety | DONE | Generate 14 original Patna types via Blender --fleet, one atlas with paint variants and 3 LODs (maximum 684 / 444 / 180 triangles). Ten tests pass. All types spawned. Disjoint junction reservations and turning radius preferences reduce longest stop 17.73 to 9.90s, 0 overlaps. Vulkan preview checked. Release 62.06 MiB installed. |
 | N7 | Map in chunks (test street, then full map) | BLOCKED (performance gate) | Stream Patna frontage and rooftop props in 64m cells. Vulkan tools/bake_recipes.gd emits 103 cells per graph. 209m PC pilot 8/8. Node cycle 5629 to 6 to 5629. After worker teardown fix PC Vulkan building 4652 to 801ms, load smooth10 11394 to 4076ms, sampled draws 630 to 711, tris 554k to 610k. Misses 250 draws. Prior 44 resources at exit still reported. Other districts and street props still static. 11 tests pass, installed 62.53 MiB. Phone dozing. |
-| N8 | Port remaining gameplay to Rust | pending | |
+| N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | pending | |
 
 ## History: performance steps S0-S5 (done, merged to main at 4e2233b)
@@ -90,3 +90,5 @@ Separate tilt switch for Classic, 2-Finger and 4-Finger. Controls now links dire
 - N5 Review 2. Use Barlow, mint switches and vertical navigation. Hide HUD on pause, move camera to pause, remove three view buttons. Editor supports hide, show and transforms for Map, Route, Warp and Bench. Five real renders in docs/ui-preview.html. Eleven checks and release 62.75 MiB pass. ADB disconnected after quota pause.
 
 - N8 Build MultiMesh buffers in threaded Rust, port clutch milestones, section routing, penalties and stars. Godot keeps scene events. Eleven tests and release 62.75 MiB pass. Vulkan no worker panic after enabling godot experimental-threads. Bike parity next.
+
+- N8 Add optional Rust dynamics, default GDScript. Jolt replay 480 frames at 60Hz, peak 9.43 m/s and 10.25 deg, max position, speed, lean and rpm errors printed zero. 12 tests pass, release 62.79 MiB. Owner ride and phone FPS NOT VERIFIED.
