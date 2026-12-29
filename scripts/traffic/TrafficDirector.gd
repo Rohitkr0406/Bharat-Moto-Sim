@@ -268,6 +268,12 @@ func update_sleep_states(force_immediate: bool = false) -> void:
 		if not a.is_inside_tree():
 			continue
 		var d_sq := a.global_position.distance_squared_to(bike_pos)
+		if is_instance_valid(a.stream):
+			var pos := a.position
+			var key := Vector2i(floori(pos.x / PatnaModularKit.CHUNK_SZ),floori(pos.z / PatnaModularKit.CHUNK_SZ))
+			if a.stream.records.has(key) and not a.stream.active.has(key):
+				a.set_sleeping(true)
+				continue
 		if force_immediate:
 			a.set_sleeping(d_sq > SLEEP_DIST_SQ)
 		elif a.is_sleeping and d_sq < WAKE_DIST_SQ:

@@ -30,7 +30,7 @@ const PLASTER_TINTS: Array[Color] = [
 const LOD0_END := 28.0
 const LOD1_END := 78.0
 const LOD2_END := 190.0
-const CHUNK_SZ := 96.0
+const CHUNK_SZ := 64.0
 
 static var _initialized := false
 static var _mat_trim: ShaderMaterial = null
@@ -202,18 +202,18 @@ static func commit_chunks(parent: Node3D, chunk_batches: Dictionary) -> int:
 			var shs: Array[int] = entry["shutters"]
 			var is_shop: bool = stem.begins_with("patna_shopfront") or stem.begins_with("patna_narrow_shop")
 			if is_shop:
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, ti, si), xfs, origin, 0.0, LOD0_END, shs)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, LOD0_END, LOD1_END, shs)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, shs)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L0" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem, ti, si), xfs, origin, 0.0, LOD0_END, shs, entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, LOD0_END, LOD1_END, shs, entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, shs, entry.buffer)
 				total_mmis += 3
 			elif stem.begins_with("patna_filler_"):
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END, [], entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, [], entry.buffer)
 				total_mmis += 2
 			else:
 				# Upper floors & rooftops use lean LOD1/LOD2 across the outer 1km city (saves ~250k tris & ~1,000 MMIs!)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END)
-				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L1" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod1", ti, si), xfs, origin, 0.0, LOD1_END, [], entry.buffer)
+				_emit_mm(parent, "PatnaMod_%s_t%d_s%d_C%d_%d_L2" % [stem, ti, si, ck.x, ck.y], get_variant_mesh(stem + "_lod2", ti, si), xfs, origin, LOD1_END, LOD2_END, [], entry.buffer)
 				total_mmis += 2
 	return total_mmis
 
@@ -248,7 +248,7 @@ static func commit_backrow_lod2(parent: Node3D, chunk_batches: Dictionary) -> in
 	return total_mmis
 
 
-static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, shutters: Array[int] = []) -> void:
+static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Transform3D], chunk_origin: Vector3, vis_begin: float, vis_end: float, shutters: Array[int] = [], buffer := PackedFloat32Array()) -> void:
 	if xforms.is_empty() or mesh == null:
 		return
 	var mm := MultiMesh.new()
@@ -259,7 +259,9 @@ static func _emit_mm(parent: Node3D, mname: String, mesh: Mesh, xforms: Array[Tr
 		mm.use_custom_data = true
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
-	for i: int in range(xforms.size()):
+	if not buffer.is_empty():
+		mm.buffer = buffer
+	for i: int in range(xforms.size() if buffer.is_empty() else 0):
 		var xf := xforms[i]
 		xf.origin -= chunk_origin
 		mm.set_instance_transform(i, xf)

@@ -134,11 +134,13 @@ func capture_start_state() -> void:
 	_start_prev_wp_idx = _prev_wp_idx
 
 
+var stream: Node
 var network: RefCounted
 var lane_id := -1
 var lane_time := 0.0
 
 func bind_lane(graph: RefCounted, lane: int) -> void:
+	stream = get_parent().get_node_or_null("PatnaChunks")
 	network = graph
 	lane_id = lane
 	network.enter(get_instance_id(), lane, Vector2(global_position.x, global_position.z), _half_length, _half_width, Fleet.catalog[vehicle_type].turn_radius)

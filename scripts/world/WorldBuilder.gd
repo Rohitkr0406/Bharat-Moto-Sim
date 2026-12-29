@@ -190,7 +190,7 @@ func build_world(
 			perf_t = perf_mark("zone_rto", perf_t)
 			var city: Dictionary = CityAndHighwayBuilder.build_city(root, FREE_ROAM_CITY_ORIGIN, load_cb, bike, traffic_dir, lesson_mgr, false)
 			perf_t = perf_mark("zone_city", perf_t)
-			var gali: Dictionary = PatnaMapBuilder.build(root, FREE_ROAM_DALDALI_ORIGIN, load_cb, bike, traffic_dir, true)
+			var gali: Dictionary = PatnaMapBuilder.build(root, FREE_ROAM_DALDALI_ORIGIN, load_cb, bike, traffic_dir, true, get_free_roam_spawn_for_zone(free_roam_spawn_zone).origin)
 			perf_t = perf_mark("zone_daldali", perf_t)
 			var hw: Dictionary = MarineDriveBuilder.build(root, FREE_ROAM_MARINE_DRIVE_ORIGIN, load_cb, bike, traffic_dir, true)
 			perf_t = perf_mark("zone_marine_drive", perf_t)

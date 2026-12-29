@@ -1,0 +1,130 @@
+extends Node3D
+
+const SIDE := PatnaModularKit.CHUNK_SZ
+const RADIUS := 245.0
+const EVICT := 280.0
+var records: Dictionary
+var active := {}
+var bike: MotorcycleBody
+var task := -1
+var pending := Vector2i.ZERO
+var prepared := {}
+var last := Vector2.INF
+var queue: Array[Vector2i] = []
+
+func setup(free: bool, target: MotorcycleBody, street_only := false, spawn := Vector3.INF) -> void:
+	bike = target
+	var file := FileAccess.open_compressed("res://assets/patna_%d.bin" % int(free),FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
+	var data: Dictionary = file.get_var()
+	records = data.chunks
+	for key in data.stats:
+		get_parent().set_meta(key,data.stats[key])
+	if street_only:
+		for key in records.keys():
+			var p := center(key)
+			if absf(p.x)>64 or absf(p.y)>128:
+				records.erase(key)
+	PatnaModularKit.ensure_loaded()
+	var focus := PatnaRoadGraph.get_node_pos("daldali_park")
+	if spawn.is_finite():
+		var pos := spawn
+		focus = Vector2(pos.x,pos.z)
+	_refresh(focus)
+	while not queue.is_empty() and center(queue[0]).distance_to(focus)<105:
+		var key := queue.pop_front() as Vector2i
+		_build(key)
+		_attach(key)
+
+func center(key: Vector2i) -> Vector2:
+	return (Vector2(key)+Vector2.ONE*0.5)*SIDE
+
+func _refresh(focus: Vector2) -> void:
+	last = focus
+	queue.clear()
+	for key in active.keys():
+		if center(key).distance_to(focus)>EVICT:
+			active[key].queue_free()
+			active.erase(key)
+	for key in records:
+		if active.has(key) or (task!=-1 and key==pending):
+			continue
+		if center(key).distance_to(focus)<=RADIUS:
+			queue.append(key)
+	queue.sort_custom(func(a,b): return center(a).distance_squared_to(focus)<center(b).distance_squared_to(focus))
+
+func _build(key: Vector2i) -> void:
+	# CPU data only. No rendering or physics server calls while the scene tree
+	# might be waiting for this task during teardown.
+	var rec: Dictionary = records[key]
+	var modules: Dictionary = rec.modules.duplicate()
+	modules.merge(rec.props)
+	var origin := Vector3(center(key).x,0,center(key).y)
+	for id: String in modules:
+		var entry: Dictionary = modules[id].duplicate()
+		var shop := id.begins_with("patna_shopfront") or id.begins_with("patna_narrow_shop")
+		var buffer := PackedFloat32Array()
+		for i in entry.xfs.size():
+			var xf: Transform3D = entry.xfs[i]
+			var o := xf.origin - origin
+			var b := xf.basis
+			var w := 0.89 + float((i * 37 + int(absf(o.z) * 13.0)) % 17) * 0.01
+			buffer.append_array(PackedFloat32Array([b.x.x,b.y.x,b.z.x,o.x,b.x.y,b.y.y,b.z.y,o.y,b.x.z,b.y.z,b.z.z,o.z,w,w*0.99,w*0.97,1.0]))
+			if shop:
+				buffer.append_array(PackedFloat32Array([(float(entry.shutters[i])+0.5)/8.0,0,0,0]))
+		entry.buffer = buffer
+		modules[id] = entry
+	prepared = modules
+
+func _attach(key: Vector2i) -> void:
+	var rec: Dictionary = records[key]
+	var branch := Node3D.new()
+	branch.name = "Patna_%d_%d" % [key.x,key.y]
+	PatnaModularKit.commit_chunks(branch,{key:prepared})
+	prepared = {}
+	var body := StaticBody3D.new()
+	body.name = "PatnaModBuildingColliders"
+	body.add_to_group("world_obstacle")
+	for box in rec.boxes:
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = box[1]
+		col.shape = shape
+		col.position = box[0]
+		col.rotation.y = box[2]
+		body.add_child(col)
+		if shape.size.y > 5.0 and shape.size.z>2.0:
+			var occ := OccluderInstance3D.new()
+			var volume := BoxOccluder3D.new()
+			volume.size = Vector3(shape.size.x*0.84,shape.size.y-4.0,shape.size.z*0.55)
+			occ.occluder = volume
+			occ.transform = col.transform
+			occ.position.y += 1.4
+			branch.add_child(occ)
+	branch.add_child(body)
+	active[key] = branch
+	add_child(branch)
+
+func _process(_delta: float) -> void:
+	var focus := last
+	if is_instance_valid(bike) and bike.is_inside_tree():
+		var p := to_local(bike.global_position)
+		focus = Vector2(p.x,p.z)
+	if last.distance_to(focus)>12.0:
+		_refresh(focus)
+	if task!=-1:
+		if not WorkerThreadPool.is_task_completed(task):
+			return
+		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
+		if center(pending).distance_to(focus)<=EVICT:
+			_attach(pending)
+		else:
+			prepared = {}
+	if not queue.is_empty():
+		pending = queue.pop_front()
+		task = WorkerThreadPool.add_task(_build.bind(pending))
+
+func _exit_tree() -> void:
+	if task!=-1:
+		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
