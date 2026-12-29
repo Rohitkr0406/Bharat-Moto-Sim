@@ -1,0 +1,19 @@
+use godot::prelude::*;
+
+struct Bharat;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for Bharat {}
+
+#[derive(GodotClass)]
+#[class(base=Node, init)]
+struct MotoNative {
+    base: Base<Node>,
+}
+
+#[godot_api]
+impl INode for MotoNative {
+    fn ready(&mut self) {
+        godot_print!("Bharat Rust ready on {}", std::env::consts::ARCH);
+    }
+}

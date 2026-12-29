@@ -201,6 +201,8 @@ var _bench_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
+	if ClassDB.class_exists("MotoNative"):
+		add_child(ClassDB.instantiate("MotoNative") as Node)
 	_debug_stats = DebugStatsOverlay.new()
 	_debug_stats.bench_snapshot_cb = Callable(self, "_bench_take_snapshot")
 	_debug_stats.bench_apply_cb = Callable(self, "_bench_apply_phase")
