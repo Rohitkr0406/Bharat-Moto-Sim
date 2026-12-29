@@ -391,11 +391,154 @@ def build_parked_scooter():
     export_glb(out_file("parked_scooter.glb"))
 
 
-if __name__ == "__main__":
-    build_auto_rickshaw()
-    build_e_rickshaw()
-    build_indian_car()
-    build_indian_truck()
-    build_indian_bus()
-    build_parked_scooter()
+# New fleet uses a single UV palette, including paint slots for runtime variants.
+def build_fleet():
+    import json
+    import bpy
+    from mathutils import Vector, Euler
+    output = out_file("fleet")
+    os.makedirs(output, exist_ok=True)
+    with open(os.path.join(output, "catalog.json"), encoding="utf8") as src:
+        catalog = json.load(src)
+    colors = ["181b24","51586a","c8cbd0","294760","ffc754","bd3725","058370","f3ead0",
+              "296fb1","593b30","d29b72","e9992f","f9f5cd","930f25","379693","956439"]
+    image = bpy.data.images.new("Fleet", width=256, height=16)
+    image.pixels = [component for y in range(16) for col in colors for x in range(16)
+                    for component in (*[int(col[i:i+2],16)/255 for i in (0,2,4)],1)]
+    image.filepath_raw = os.path.join(output, "palette.png")
+    image.file_format = "PNG"
+    image.save()
 
+    for name, spec in catalog.items():
+        w,h,length = spec["size"]
+        kind = spec["kind"]
+        for lod in range(3):
+            verts, faces, paint = [], [], []
+            def shape(x,y,z,dx,dy,dz,color,n=4,angle=0,wheel=False,taper=1):
+                base = len(verts)
+                for side in [-1,1]:
+                    for j in range(n):
+                        a = (j+0.5)*math.tau/n
+                        r = (taper if side>0 else 1) / (math.sqrt(2) if n==4 else 2)
+                        u,v = r*math.cos(a),r*math.sin(a)
+                        point = Vector((side/2,u,v) if wheel else (u,v,side/2))
+                        point = Vector((point.x*dx,point.y*dy,point.z*dz))
+                        point.rotate(Euler((angle,0,0)))
+                        verts.append(tuple(point+Vector((x,y,z))))
+                faces.append(tuple(base+j for j in reversed(range(n))))
+                faces.append(tuple(base+n+j for j in range(n)))
+                for j in range(n):
+                    k=(j+1)%n
+                    faces.append((base+j,base+k,base+n+k,base+n+j))
+                paint.extend([color]*(n+2))
+
+            bike=kind in ("moto","scooter")
+            three=kind in ("auto","cycle")
+            radius=0.255 if bike or three else min(0.48,h*0.215)
+            for front in [-1,1]:
+                single=bike or (three and front==1)
+                for sign in ([0] if single else [-1,1]):
+                    x,y=sign*w*0.41,front*(length/2-radius-0.12)
+                    wid=0.14 if single else w*0.155
+                    shape(x,y,radius,wid,2*radius,2*radius,0,[16,8,5][lod],wheel=True)
+                    if lod<2:
+                        shape(x,y,radius,wid+0.012,radius*1.22,radius*1.22,2,[10,6][lod],wheel=True)
+            if bike:
+                lean=0.54 if name=="sport" else 0.10 if name=="cruiser" else 0.24
+                shape(0,-0.18,0.52,0.42,1.03,0.37,5,taper=0.74)
+                shape(0,-0.25,0.74,0.39,0.86,0.11,0)
+                shape(0,0.49,0.59,0.27,0.14,0.78,2,angle=0.26)
+                shape(0,0.41,0.91,0.4,0.26,0.19,12)
+                if kind=="scooter":
+                    shape(0,0.36,0.6,0.47,0.21,0.68,5,angle=0.22)
+                    shape(0,0.18,0.32,0.44,0.66,0.10,0)
+                else:
+                    shape(0,0.16,0.74,0.44,0.52,0.34,5,n=8 if lod<2 else 4,taper=0.64)
+                shape(0,0,1.05,0.44,0.31,0.61,8,angle=-lean,taper=1.13)
+                shape(0,lean*0.57,1.48,0.34,0.36,0.34,0,n=8 if lod<2 else 4,taper=0.72)
+                if lod<2:
+                    shape(0,0.38,0.98,w,0.055,0.055,1)
+                    shape(0,lean*0.57+0.151,1.48,0.3,0.08,0.13,3)
+                    shape(0.22,-0.35,0.30,0.10,0.69,0.12,2)
+                    shape(0,-0.68,0.65,0.25,0.055,0.10,13)
+                    for side in [-1,1]:
+                        shape(side*0.22,0.19,1.1,0.12,0.50,0.13,8,angle=-0.65)
+                        shape(side*0.21,0.01,0.55,0.15,0.23,0.55,1,angle=0.25)
+                    if name=="sport": shape(0,0.41,1.05,0.44,0.22,0.27,3,angle=0.52)
+                    if name=="cruiser": shape(0,-0.6,0.89,0.36,0.1,0.33,0)
+                    if name=="vintage": shape(0,-0.62,0.76,0.44,0.37,0.13,15)
+                    if name=="city_scooter": shape(0,-0.61,0.91,0.42,0.32,0.29,1)
+            elif name=="cycle_rickshaw":
+                shape(0,-0.47,0.60,w,0.88,0.34,6)
+                shape(0,-0.83,0.92,w,0.12,0.62,13)
+                shape(0,-0.5,1.54,w,0.98,0.10,11)
+                shape(0,0.31,0.38,0.12,1.22,0.12,1)
+                shape(0,0.67,0.64,0.10,0.10,0.85,2,angle=0.15)
+                shape(0,0.31,1.04,0.38,0.28,0.62,8,angle=-0.34)
+                shape(0,0.44,1.48,0.27,0.25,0.31,10)
+                for side in [-1,1]:
+                    shape(side*0.43,-0.8,1.20,0.046,0.05,0.68,1)
+                    shape(side*0.13,0.29,0.59,0.12,0.16,0.46,0,angle=0.35)
+                    if lod<2:
+                        shape(side*0.18,0.52,1.15,0.11,0.47,0.11,8,angle=-0.45)
+            elif name=="e_rickshaw":
+                shape(0,0,0.45,w,length,0.26,5)
+                shape(0,0,1.69,w,length,0.10,7)
+                shape(0,0.94,1.11,w,0.08,1.12,3,angle=0.12)
+                shape(0,-1.04,0.91,w,0.15,0.84,5)
+                for side in [-1,1]:
+                    for y in [-1.06,0.34]:
+                        shape(side*0.47,y,1.05,0.05,0.06,1.2,2)
+                    if lod<2:
+                        shape(side*0.38,-0.38,0.70,0.26,1.21,0.15,0)
+                        shape(side*0.31,1.07,0.62,0.19,0.13,0.13,12)
+            else:
+                tall=three or kind in ("bus","truck")
+                roof=length*(0.96 if tall else 0.54 if name=="sedan" else 0.72)
+                shape(0,0,h*0.39,w,length,h*0.39,6 if three else 5,taper=0.96)
+                shape(0,-length*0.06,h*0.745,w*0.94,roof,h*0.40,3,taper=0.93 if tall else 0.71)
+                shape(0,-length*0.06,h*0.955,w*(0.98 if tall else 0.74),roof*(1 if tall else 0.78),h*0.09,4 if three else 5)
+                if lod<2:
+                    for side in [-1,1]:
+                        shape(side*w*0.33,length*0.5,h*0.43,w*0.22,0.08,0.13,12)
+                        shape(side*w*0.35,-length*0.5,h*0.43,w*0.18,0.08,0.15,13)
+                        for i in range(6 if kind=="bus" else 1):
+                            shape(side*w*0.42,-roof*0.39+i*roof/7 if kind=="bus" else -0.09,h*0.73,w*0.09,0.085,h*0.42,1)
+                    shape(0,length/2,h*0.36,w*0.44,0.05,h*0.17,0)
+                    shape(0,-length/2,h*0.31,0.42,0.05,0.15,4)
+                    if kind=="truck": shape(0,-length*0.15,h*0.73,w,length*0.73,h*0.65,15)
+                    if kind=="cycle": shape(0,0.49,1.33,0.37,0.24,0.66,8)
+                    if lod==0:
+                        for i in range(4):
+                            shape(0,length/2+0.03,h*0.31+i*0.04,w*0.4,0.02,0.012,2)
+            mesh=bpy.data.meshes.new(name)
+            mesh.from_pydata(verts,[],faces)
+            mesh.update()
+            uv=mesh.uv_layers.new()
+            for poly,col in zip(mesh.polygons,paint):
+                for i in poly.loop_indices:
+                    uv.data[i].uv=((col+0.5)/16,0.5)
+            mesh.calc_loop_triangles()
+            count=len(mesh.loop_triangles)
+            assert count <= [5000,1200,200][lod], (name,lod,count)
+            obj=bpy.data.objects.new(name,mesh)
+            bpy.context.collection.objects.link(obj)
+            bpy.ops.object.select_all(action="DESELECT")
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active=obj
+            path=os.path.join(output, f"{name}_{lod}.glb")
+            bpy.ops.export_scene.gltf(filepath=path,use_selection=True,export_format="GLB",export_materials="NONE")
+            print("FLEET", name,lod,count)
+            bpy.data.objects.remove(obj,do_unlink=True)
+
+
+if __name__ == "__main__":
+    if "--fleet" in sys.argv:
+        build_fleet()
+    else:
+        build_auto_rickshaw()
+        build_e_rickshaw()
+        build_indian_car()
+        build_indian_truck()
+        build_indian_bus()
+        build_parked_scooter()

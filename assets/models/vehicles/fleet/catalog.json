@@ -1,0 +1,247 @@
+{
+  "commuter": {
+    "kind": "moto",
+    "model": "commuter",
+    "size": [
+      0.65,
+      1.68,
+      1.9
+    ],
+    "speed": 8.0,
+    "turn_radius": 2.0,
+    "weight": 14,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "sport": {
+    "kind": "moto",
+    "model": "sport",
+    "size": [
+      0.68,
+      1.65,
+      2.0
+    ],
+    "speed": 10.0,
+    "turn_radius": 2.4,
+    "weight": 5,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "cruiser": {
+    "kind": "moto",
+    "model": "cruiser",
+    "size": [
+      0.76,
+      1.7,
+      2.2
+    ],
+    "speed": 8.0,
+    "turn_radius": 2.6,
+    "weight": 4,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "vintage": {
+    "kind": "moto",
+    "model": "vintage",
+    "size": [
+      0.7,
+      1.7,
+      2.0
+    ],
+    "speed": 7.0,
+    "turn_radius": 2.2,
+    "weight": 5,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "city_scooter": {
+    "kind": "scooter",
+    "model": "city_scooter",
+    "size": [
+      0.65,
+      1.65,
+      1.75
+    ],
+    "speed": 7.0,
+    "turn_radius": 1.6,
+    "weight": 12,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "classic_scooter": {
+    "kind": "scooter",
+    "model": "classic_scooter",
+    "size": [
+      0.65,
+      1.65,
+      1.8
+    ],
+    "speed": 6.0,
+    "turn_radius": 1.6,
+    "weight": 8,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "auto_rickshaw": {
+    "kind": "auto",
+    "model": "auto_rickshaw",
+    "size": [
+      1.28,
+      1.7,
+      2.55
+    ],
+    "speed": 6.0,
+    "turn_radius": 2.5,
+    "weight": 16,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "e_rickshaw": {
+    "kind": "auto",
+    "model": "e_rickshaw",
+    "size": [
+      1.05,
+      1.75,
+      2.4
+    ],
+    "speed": 5.0,
+    "turn_radius": 2.5,
+    "weight": 12,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "cycle_rickshaw": {
+    "kind": "cycle",
+    "model": "cycle_rickshaw",
+    "size": [
+      1.02,
+      1.72,
+      2.15
+    ],
+    "speed": 3.4,
+    "turn_radius": 2.0,
+    "weight": 6,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali",
+      "tight_gali"
+    ]
+  },
+  "hatch": {
+    "kind": "car",
+    "model": "hatch",
+    "size": [
+      1.55,
+      1.48,
+      3.4
+    ],
+    "speed": 9.0,
+    "turn_radius": 4.0,
+    "weight": 10,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali"
+    ]
+  },
+  "sedan": {
+    "kind": "car",
+    "model": "sedan",
+    "size": [
+      1.7,
+      1.45,
+      3.8
+    ],
+    "speed": 10.0,
+    "turn_radius": 4.5,
+    "weight": 7,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali"
+    ]
+  },
+  "suv": {
+    "kind": "car",
+    "model": "suv",
+    "size": [
+      1.85,
+      1.78,
+      4.25
+    ],
+    "speed": 9.0,
+    "turn_radius": 5.0,
+    "weight": 6,
+    "tiers": [
+      "arterial",
+      "market",
+      "gali"
+    ]
+  },
+  "indian_bus": {
+    "kind": "bus",
+    "model": "indian_bus",
+    "size": [
+      2.4,
+      2.8,
+      8.8
+    ],
+    "speed": 7.0,
+    "turn_radius": 8.0,
+    "weight": 3,
+    "tiers": [
+      "arterial",
+      "market"
+    ]
+  },
+  "indian_truck": {
+    "kind": "truck",
+    "model": "indian_truck",
+    "size": [
+      2.3,
+      2.8,
+      7.6
+    ],
+    "speed": 7.0,
+    "turn_radius": 7.0,
+    "weight": 3,
+    "tiers": [
+      "arterial",
+      "market"
+    ]
+  }
+}

@@ -83,6 +83,7 @@ struct Car {
     length: f32,
     width: f32,
     clock: f64,
+    radius: f32,
 }
 
 #[godot_api]
@@ -186,7 +187,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn enter(&mut self, id: i64, lane: i32, pos: Vector2, length: f32, width: f32) {
+    fn enter(&mut self, id: i64, lane: i32, pos: Vector2, length: f32, width: f32, radius: f32) {
         self.leave(id);
         let a = &mut self.lanes[lane as usize];
         a.visits += 1;
@@ -198,6 +199,7 @@ impl LaneNetwork {
                 dir: (a.end - a.start).normalized(),
                 length,
                 width,
+                radius,
                 ..Default::default()
             },
         );
@@ -312,7 +314,11 @@ impl LaneNetwork {
                     let dest = &self.lanes[*j];
                     let blocked =
                         dest.width < 4.2 && self.cars.values().any(|o| o.lane == (*j ^ 1));
-                    let sharp = (dest.end - dest.start).normalized().dot(c.dir) < -0.7;
+                    let turn = c.dir.angle_to((dest.end - dest.start).normalized()).abs();
+                    let sharp = c.radius * (turn * 0.5).tan()
+                        > (a.end - a.center)
+                            .length()
+                            .min((dest.start - a.center).length());
                     self.lanes[*j].visits
                         + if blocked {
                             100000
@@ -322,7 +328,7 @@ impl LaneNetwork {
                             0
                         }
                 });
-            if let Some((ix, (j, _))) = exit {
+            if let Some((ix, (j, path))) = exit {
                 let dest = &self.lanes[*j];
                 let narrow = dest.width < 4.2
                     && self
@@ -330,10 +336,20 @@ impl LaneNetwork {
                         .values()
                         .any(|o| o.lane == (*j ^ 1) && (o.pos - dest.start).length() > 8.0);
                 let held = (a.ring == 0.
-                    && self
-                        .cars
-                        .values()
-                        .any(|o| o.turn.is_some() && self.lanes[o.lane].to == a.to))
+                    && self.cars.values().any(|o| {
+                        let Some(other_ix) = o.turn else { return false };
+                        let incoming = &self.lanes[o.lane];
+                        if incoming.to != a.to {
+                            return false;
+                        }
+                        let remaining = &incoming.exits[other_ix].1[o.index..];
+                        let clearance = c.width + o.width + 0.7;
+                        path.iter().any(|p| {
+                            remaining
+                                .iter()
+                                .any(|q| (*p - *q).length_squared() < clearance * clearance)
+                        })
+                    }))
                     || self
                         .locks
                         .get(&a.to)

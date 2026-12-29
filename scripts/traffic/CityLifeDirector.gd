@@ -46,6 +46,7 @@ var _ped_models: Array[String] = [
 ]
 
 
+var fleet_counts := {}
 var network: RefCounted
 var weights := PackedFloat32Array()
 var overlay: MeshInstance3D
@@ -245,6 +246,7 @@ func _populate_initial_traffic() -> void:
 		ag.global_position = start_p
 		if network != null:
 			ag.bind_lane(network, spec.lane)
+			fleet_counts[ag.vehicle_type] = true
 		ag.capture_start_state()
 		if _dusk_mode:
 			ag.set_dusk_lights(true)
@@ -278,7 +280,7 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 		if cand.is_empty():
 			continue
 		var start_p: Vector3 = cand["start_p"]
-		if not _is_spot_clear_of_traffic(start_p, 4.2):
+		if not _is_spot_clear_of_traffic(start_p, 9.0 if network != null else 4.2):
 			continue
 		if not prefer_respawn_band:
 			if bike_ref == null or not is_instance_valid(bike_ref) or start_p.distance_to(bpos) >= 9.5:
@@ -337,17 +339,10 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 		lane_off_abs = clampf(e.width * 0.24, 0.87, 2.5)
 		wps = [Vector3(ends.x, world_origin.y, ends.y), Vector3(ends.z, world_origin.y, ends.w)]
 		var roll := _rng.randf()
-		if tier == PatnaRoadGraph.TIER_ARTERIAL:
-			if roll < 0.30: model_path = "vehicles/indian_car.glb"; v_type = "indian_car"; speed_mps = _rng.randf_range(8.5, 12.5)
-			elif roll < 0.55: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(6.0, 8.5)
-			elif roll < 0.78: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(7.0, 10.5)
-			elif roll < 0.90: model_path = "vehicles/indian_bus.glb"; v_type = "indian_bus"; speed_mps = _rng.randf_range(6.5, 9.0)
-			else: model_path = "vehicles/e_rickshaw.glb"; v_type = "e_rickshaw"; speed_mps = _rng.randf_range(4.5, 6.2)
-		else:
-			if roll < 0.34: model_path = "vehicles/e_rickshaw.glb"; v_type = "e_rickshaw"; speed_mps = _rng.randf_range(4.0, 5.8)
-			elif roll < 0.62: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(5.5, 8.2)
-			elif roll < 0.84: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(5.2, 7.2)
-			else: model_path = "vehicles/cycle_rickshaw.glb"; v_type = "cycle_rickshaw"; speed_mps = _rng.randf_range(2.8, 3.8)
+		v_type = Fleet.pick(tier, fleet_counts, roll)
+		var spec: Dictionary = Fleet.catalog[v_type]
+		model_path = "vehicles/fleet/" + spec.model + "_0.glb"
+		speed_mps = spec.speed * _rng.randf_range(0.9, 1.1)
 
 	elif city_mode == "marine_drive":
 		var edges := MarineDriveRoadGraph.EDGES
@@ -475,7 +470,7 @@ func _recycle_far_vehicles() -> void:
 		if network != null:
 			var candidate := _vehicle_pool.back() as TrafficAgent
 			var road: Dictionary = PatnaRoadGraph.EDGES[int(spec.lane) >> 1]
-			if (candidate.is_heavy_vehicle() and road.width < 7.0) or (candidate.get_half_width() > 0.75 and road.width < 4.2):
+			if not road.tier in Fleet.catalog[candidate.vehicle_type].tiers:
 				break
 			var camera := get_viewport().get_camera_3d()
 			if camera != null and camera.is_position_in_frustum(start_p):
@@ -488,7 +483,7 @@ func _recycle_far_vehicles() -> void:
 		var wps: Array[Vector3] = spec["wps"]
 		ag.lane_offset_from_center = float(spec.get("lane_off", 1.0))
 		ag.loop_path = bool(spec.get("loop_path", true))
-		ag.reconfigure_for_pool(wps, float(spec["speed_mps"]), start_p, bool(spec["wrong_side"]))
+		ag.reconfigure_for_pool(wps, ag.cruise_speed_mps if network != null else float(spec["speed_mps"]), start_p, bool(spec["wrong_side"]))
 		if network != null:
 			ag.bind_lane(network, spec.lane)
 		ag.set_dusk_lights(_dusk_mode)

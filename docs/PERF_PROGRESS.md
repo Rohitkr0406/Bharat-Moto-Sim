@@ -14,7 +14,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N5a | UI mockups for owner approval | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
 | N5b | Riding HUD and split ignition controls | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
 | N5c | Settings and menus | DONE (owner NOT VERIFIED) | Add five 2400x1080 mockups, shared menu scenes and six settings tabs. Split start controls, migrate three layouts, lower dash and fade side coach. Ten tests pass, PC Vulkan settings and editor verified. Release installed 61.70 MiB. Phone touch and approval NOT VERIFIED (owner). |
-| N6 | Vehicle variety | pending | |
+| N6 | Vehicle variety | DONE | Generate 14 original Patna types via Blender --fleet, one atlas with paint variants and 3 LODs (maximum 684 / 444 / 180 triangles). Ten tests pass. All types spawned. Disjoint junction reservations and turning radius preferences reduce longest stop 17.73 to 9.90s, 0 overlaps. Vulkan preview checked. Release 62.06 MiB installed. |
 | N7 | Map in chunks (test street, then full map) | pending | |
 | N8 | Port remaining gameplay to Rust | pending | |
 | N9 | Realism | pending | |

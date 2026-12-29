@@ -141,7 +141,7 @@ var lane_time := 0.0
 func bind_lane(graph: RefCounted, lane: int) -> void:
 	network = graph
 	lane_id = lane
-	network.enter(get_instance_id(), lane, Vector2(global_position.x, global_position.z), _half_length, _half_width)
+	network.enter(get_instance_id(), lane, Vector2(global_position.x, global_position.z), _half_length, _half_width, Fleet.catalog[vehicle_type].turn_radius)
 	look_at(waypoints[1], Vector3.UP)
 
 func reset_to_start() -> void:
@@ -273,7 +273,7 @@ func is_heavy_vehicle() -> bool:
 
 
 func is_two_wheeler() -> bool:
-	return wrong_side or vehicle_type in ["wrong_side_scooter", "two_wheeler", "scooter"]
+	return wrong_side or Fleet.catalog.get(vehicle_type, {}).get("kind","") in ["moto","scooter"] or vehicle_type in ["wrong_side_scooter", "two_wheeler", "scooter"]
 
 
 func get_forward_dir() -> Vector3:
@@ -321,7 +321,9 @@ func setup_vehicle(model_scene: PackedScene, p_type: String, p_waypoints: Array[
 	col.position = Vector3(0.0, box_size.y * 0.5, 0.0)
 	add_child(col)
 
-	if model_scene != null:
+	if model_scene != null and Fleet.catalog.has(p_type) and model_scene.resource_path.begins_with(Fleet.DIR):
+		Fleet.add_models(self, p_type, model_scene)
+	elif model_scene != null:
 		var inst := model_scene.instantiate() as Node3D
 		add_child(inst)
 		_cache_model_headlights(inst)
@@ -343,6 +345,9 @@ func setup_vehicle(model_scene: PackedScene, p_type: String, p_waypoints: Array[
 
 
 func _compute_box_size(p_type: String) -> Vector3:
+	if Fleet.catalog.has(p_type):
+		var size: Array = Fleet.catalog[p_type].size
+		return Vector3(size[0], size[1], size[2])
 	match p_type:
 		"indian_truck":
 			return Vector3(2.3, 2.8, 7.6)
