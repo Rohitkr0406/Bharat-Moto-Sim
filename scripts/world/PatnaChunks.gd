@@ -120,7 +120,11 @@ func _process(_delta: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 		task = -1
 		if center(pending).distance_to(focus)<=EVICT:
+			var begin := Time.get_ticks_usec()
 			_attach(pending)
+			var elapsed := Time.get_ticks_usec() - begin
+			if elapsed >= 4000:
+				print("PERF chunk cell=%s attach_us=%d" % [pending, elapsed])
 		else:
 			prepared = {}
 	if not queue.is_empty():

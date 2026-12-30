@@ -4,7 +4,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 
 | Step | Title | Status | Notes |
 |---|---|---|---|
-| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Remove hazard rings, exclude two BENCH setup samples, log hitches and 10-frame load. Eight tests pass, release 60.49 MiB. Wireless adb reconnected. Spawn 39.9 FPS, worst 28.2ms, physics 2.77ms, 704 draws, 650137 triangles. Load smooth10 10292ms FAIL, restart 230ms. 10 minute ride NOT VERIFIED (owner). |
+| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Removed hazard rings and BENCH setup artifact. Ride Now 16.02 to 2.81 s after install and 1.59 s warm. Owner USB ride mean 56.39 FPS, 2 of 296 samples below 30 during owner pause and Android interruption. See measured ride below. |
 | N2 | Camera: stable TPP, swipe look, head movement | DONE (owner ride NOT VERIFIED) | Decouple chase camera, add wall ray, swipe look, rider gaze and live settings. Nine tests pass. Release installed, TPP and FPP side views confirmed. Moving multi-touch NOT VERIFIED (owner). |
 | N3 | Rust toolchain spike (Windows + Android arm64) | DONE | Build godot-rust for Windows GNU and Android NDK r27d. Nine tests pass. Release 60.49 to 61.59 MiB, phone log Bharat Rust ready on aarch64. Sizes in rust/README.md. |
 | N4a | Traffic: lane graph | DONE (owner NOT VERIFIED) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
@@ -18,6 +18,18 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N7 | Map in chunks (test street, then full map) | BLOCKED (performance gate) | Stream Patna frontage and rooftop props in 64m cells. Vulkan tools/bake_recipes.gd emits 103 cells per graph. 209m PC pilot 8/8. Node cycle 5629 to 6 to 5629. After worker teardown fix PC Vulkan building 4652 to 801ms, load smooth10 11394 to 4076ms, sampled draws 630 to 711, tris 554k to 610k. Misses 250 draws. Prior 44 resources at exit still reported. Other districts and street props still static. 11 tests pass, installed 62.53 MiB. Phone dozing. |
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
+
+## N1 owner ride on 22101320I, 2026-12-30
+
+Release 6dbb3bd, Daldali free roam via Rajendra Path and Dariyapur Gola Road. Warm Ride Now 1.589 s. The earlier first ride after install was 2.811 s. Both are below 5 s. No change to graphics, population, GDScript handling or controls.
+
+[Game-only log](owner-ride-1230.txt) from overlapping USB snapshots, deduplicated. Run `python tools/phone_perf.py docs/owner-ride-1230.txt --start 12:00:58.902`. Exit 2 is expected. The 600.94 s span includes an Android interruption. Mean of 296 window rates 56.39 FPS, final minute 53.11, 294 windows at least 35.4 FPS. Mean draws 560, triangles 264735. Four windows above 8 ms physics, maximum 10.74 ms. Gate 2 remains open.
+
+- 12:04:20 recorded 28.2 FPS and 1154.58 ms between updates. Owner confirmed pausing at that time. 12:05:47 recorded 63.92 ms.
+- 12:10:32 to 12:10:41 recorded 16 more frames above 50 ms including the 6183.41 ms gap and a 15.7 FPS window. Android logged focus loss at 12:10:32.708, activity pause at 12:10:33.570 and resume at 12:10:39.536. Some spikes precede focus loss. No samples removed.
+- Follow-up APK adds pause and foreground markers and logs streamed cell attachments taking at least 4 ms. Raw timings and thresholds unchanged. 14 tests pass, signed release 65.91 MiB built. Phone still on the measured build.
+
+The other 294 samples averaged 56.62 FPS with a minimum of 35.4. Restart 165.6 ms. Medium 0.75 BENCH after Restart, baseline 59.2 FPS, worst 25.2 ms, physics 2.93 ms, 537 draws and 350805 triangles. Traffic off 58.5, glow off 57.8, shadows off 58.9, mirrors off 62.8, scale 0.7 60.2 FPS. Settings restored. Minimap showed Loha Singh Gali during the benchmark, so exact Daldali spawn comparison is unverified.
 
 ## N1 and N7 USB retest, 2026-12-30
 

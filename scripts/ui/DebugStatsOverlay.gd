@@ -348,6 +348,22 @@ static func gather_stats(tree: SceneTree) -> Dictionary:
 	}
 
 
+func _notification(what: int) -> void:
+	# Keep the raw wall clock intact. Mark interruptions so a pause can be
+	# distinguished from a stalled renderer in the same logcat capture.
+	if not session_active or not overlay_enabled:
+		return
+	match what:
+		NOTIFICATION_PAUSED:
+			print("PERF event tree_paused")
+		NOTIFICATION_UNPAUSED:
+			print("PERF event tree_resumed")
+		NOTIFICATION_APPLICATION_PAUSED:
+			print("PERF event app_background")
+		NOTIFICATION_APPLICATION_RESUMED:
+			print("PERF event app_foreground")
+
+
 func _process(delta: float) -> void:
 	if overlay_enabled:
 		_timer += delta
