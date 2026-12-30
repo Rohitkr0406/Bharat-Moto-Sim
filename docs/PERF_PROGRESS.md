@@ -4,7 +4,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 
 | Step | Title | Status | Notes |
 |---|---|---|---|
-| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Removed hazard rings and BENCH setup artifact. Ride Now 16.02 to 2.81 s after install and 1.59 s warm. Owner USB ride mean 56.39 FPS, Follow-up 600.86 s owner ride 57.82 mean, minimum 36.7 FPS, six hitches over 50 ms. See measured ride below. |
+| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Removed hazard rings and BENCH setup artifact. Ride Now 16.02 to 2.81 s after install and 1.59 s warm. Initial owner USB ride mean 56.39 FPS. Follow-up 600.86 s owner ride 57.82 mean, minimum 36.7 FPS, six hitches over 50 ms. See measured ride below. |
 | N2 | Camera: stable TPP, swipe look, head movement | DONE (owner ride NOT VERIFIED) | Decouple chase camera, add wall ray, swipe look, rider gaze and live settings. Nine tests pass. Release installed, TPP and FPP side views confirmed. Moving multi-touch NOT VERIFIED (owner). |
 | N3 | Rust toolchain spike (Windows + Android arm64) | DONE | Build godot-rust for Windows GNU and Android NDK r27d. Nine tests pass. Release 60.49 to 61.59 MiB, phone log Bharat Rust ready on aarch64. Sizes in rust/README.md. |
 | N4a | Traffic: lane graph | DONE (owner NOT VERIFIED) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
@@ -18,6 +18,16 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N7 | Map in chunks (test street, then full map) | BLOCKED (performance gate) | Stream Patna frontage and rooftop props in 64m cells. Vulkan tools/bake_recipes.gd emits 103 cells per graph. 209m PC pilot 8/8. Node cycle 5629 to 6 to 5629. After worker teardown fix PC Vulkan building 4652 to 801ms, load smooth10 11394 to 4076ms, sampled draws 630 to 711, tris 554k to 610k. Misses 250 draws. Prior 44 resources at exit still reported. Other districts and street props still static. 11 tests pass, installed 62.53 MiB. Phone dozing. |
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
+
+## N7 split mesh upload, collision construction and publication, 2026-12-30
+
+[Moving follow-up on f7ead7b](traffic-ride-1230.txt). Android reported two Vulkan surface changes during setup. There were six frames over 50 ms around those changes followed by a 10.8 s user pause. From the first full window after resume (`--start 17:09:29.147 --seconds 160`), 80 samples averaged 54.99 FPS, minimum 37.2. Eight hitches, peak 76.63 ms. A 12.348 ms cell upload preceded the peak. Other spikes occurred with no logged upload. Traffic counters account for only part of the elapsed time.
+
+The latest build limits mesh uploads to eight LOD groups or a 1 ms soft time budget per frame. It prepares up to 12 collision boxes per subsequent frame and registers the complete cell separately. A single group or scene registration can still exceed the target. Nearby initial cells remain synchronous. The test checks box counts and forced cancellation of an unfinished cell on warp.
+
+PC Vulkan streamed peak 5.29 ms before, 1.385 and 1.708 ms after, 41 cells and 5629 nodes on return. These are observed slices, not total frame times. The parallel headless test peaked at 10.718 ms under load. 15 Godot checks, three analyzer tests and asset budgets passed. Installed release 65.93 MiB. No reduction in renderer quality or traffic. Further Rust migration waits for moving verification.
+
+[Latest Daldali spawn check](splitcell-spawn-1230.txt) on 22101320I. Ride Now 3386.5 ms. Use `--start 17:15:45.238 --seconds 60` after the first tick containing setup frames. 60.37 s mean 40.65 FPS, minimum 37.8, worst 40.9 ms. No logged upload over 4 ms and no hitches during that stationary interval. Full moving pass on this build NOT VERIFIED (owner).
 
 ## N1 continuous owner ride, 2026-12-30 afternoon
 

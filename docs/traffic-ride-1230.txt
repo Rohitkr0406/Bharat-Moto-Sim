@@ -1,0 +1,212 @@
+12-30 17:09:07.938  7618  7731 I godot   : PERF SPLIT pf=120 fr=87 | veh=0.31ms/t (t=3600 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1080) td=0.18ms/f cld=0.76ms/f (walk=0.72 rec=0.04)
+12-30 17:09:07.938  7618  7731 I godot   : PERF tick fps=43.4 worst_ms=27.6 physics_ms=2.37 process_ms=23.28 draw_calls=743 tris=485872
+12-30 17:09:09.949  7618  7731 I godot   : PERF SPLIT pf=121 fr=87 | veh=0.31ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.18ms/f cld=0.76ms/f (walk=0.73 rec=0.04)
+12-30 17:09:09.949  7618  7731 I godot   : PERF tick fps=43.3 worst_ms=28.1 physics_ms=2.43 process_ms=23.63 draw_calls=757 tris=528446
+12-30 17:09:11.988  7618  7731 I godot   : PERF cost vehicles_us=900 hazards_us=138 director_us=167 city_us=783
+12-30 17:09:11.989  7618  7731 I godot   : PERF SPLIT pf=121 fr=87 | veh=0.30ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.18ms/f cld=0.76ms/f (walk=0.72 rec=0.04)
+12-30 17:09:11.989  7618  7731 I godot   : PERF hitch t_ms=177355 wall_ms=54.70
+12-30 17:09:11.989  7618  7731 I godot   : PERF tick fps=42.7 worst_ms=54.7 physics_ms=2.39 process_ms=23.34 draw_calls=756 tris=488564
+12-30 17:09:12.128  7618  7618 V VkSurfaceView: On surface changed [4]: 2400 x 1080
+12-30 17:09:12.206  7618  7731 I godot   : PERF cost vehicles_us=1225 hazards_us=193 director_us=168 city_us=717
+12-30 17:09:12.206  7618  7731 I godot   : PERF hitch t_ms=177573 wall_ms=193.68
+12-30 17:09:12.325  7618  7731 I godot   : PERF cost vehicles_us=1346 hazards_us=205 director_us=192 city_us=764
+12-30 17:09:12.325  7618  7731 I godot   : PERF hitch t_ms=177692 wall_ms=118.94
+12-30 17:09:13.995  7618  7731 I godot   : PERF SPLIT pf=111 fr=73 | veh=0.31ms/t (t=3330 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=999) td=0.19ms/f cld=0.78ms/f (walk=0.72 rec=0.06)
+12-30 17:09:13.995  7618  7731 I godot   : PERF tick fps=36.4 worst_ms=193.7 physics_ms=3.51 process_ms=96.26 draw_calls=607 tris=355136
+12-30 17:09:15.663  7618  7618 V VkSurfaceView: On surface changed [4]: 2400 x 1080
+12-30 17:09:15.666  7618  7731 I godot   : PERF cost vehicles_us=1250 hazards_us=193 director_us=184 city_us=701
+12-30 17:09:15.666  7618  7731 I godot   : PERF hitch t_ms=181033 wall_ms=65.88
+12-30 17:09:15.732  7618  7731 I godot   : PERF cost vehicles_us=1114 hazards_us=174 director_us=422 city_us=704
+12-30 17:09:15.732  7618  7731 I godot   : PERF hitch t_ms=181099 wall_ms=66.28
+12-30 17:09:15.803  7618  7731 I godot   : PERF cost vehicles_us=1050 hazards_us=166 director_us=159 city_us=634
+12-30 17:09:15.803  7618  7731 I godot   : PERF hitch t_ms=181169 wall_ms=70.46
+12-30 17:09:16.025  7618  7731 I godot   : PERF SPLIT pf=122 fr=81 | veh=0.29ms/t (t=3629 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1098) td=0.18ms/f cld=0.74ms/f (walk=0.70 rec=0.05)
+12-30 17:09:16.025  7618  7731 I godot   : PERF tick fps=39.9 worst_ms=70.5 physics_ms=2.92 process_ms=29.07 draw_calls=618 tris=358683
+12-30 17:09:18.035  7618  7731 I godot   : PERF SPLIT pf=120 fr=86 | veh=0.29ms/t (t=3600 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1080) td=0.18ms/f cld=0.74ms/f (walk=0.70 rec=0.03)
+12-30 17:09:18.035  7618  7731 I godot   : PERF tick fps=42.8 worst_ms=30.7 physics_ms=4.03 process_ms=53.02 draw_calls=767 tris=506858
+12-30 17:09:18.313  7618  7731 I godot   : PERF event tree_paused
+12-30 17:09:29.131  7618  7731 I godot   : PERF event tree_resumed
+12-30 17:09:29.145  7618  7731 I godot   : PERF cost vehicles_us=569 hazards_us=88 director_us=153 city_us=705
+12-30 17:09:29.146  7618  7731 I godot   : PERF SPLIT pf=666 fr=12 | veh=0.01ms/t (t=510 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.00ms/t (t=153) td=0.17ms/f cld=0.69ms/f (walk=0.69 rec=0.00)
+12-30 17:09:29.146  7618  7731 I godot   : PERF hitch t_ms=194512 wall_ms=10854.48
+12-30 17:09:29.146  7618  7731 I godot   : PERF tick fps=5.3 worst_ms=10854.5 physics_ms=2.04 process_ms=24.83 draw_calls=510 tris=343557
+12-30 17:09:31.162  7618  7731 I godot   : PERF SPLIT pf=121 fr=88 | veh=0.29ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.18ms/f cld=0.73ms/f (walk=0.69 rec=0.03)
+12-30 17:09:31.162  7618  7731 I godot   : PERF tick fps=43.6 worst_ms=28.8 physics_ms=4.81 process_ms=25.08 draw_calls=586 tris=338225
+12-30 17:09:33.184  7618  7731 I godot   : PERF SPLIT pf=122 fr=89 | veh=0.29ms/t (t=3660 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1098) td=0.18ms/f cld=0.73ms/f (walk=0.69 rec=0.03)
+12-30 17:09:33.184  7618  7731 I godot   : PERF tick fps=44.0 worst_ms=28.2 physics_ms=4.07 process_ms=23.94 draw_calls=737 tris=528625
+12-30 17:09:35.204  7618  7731 I godot   : PERF SPLIT pf=121 fr=89 | veh=0.29ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.17ms/f cld=0.71ms/f (walk=0.68 rec=0.03)
+12-30 17:09:35.204  7618  7731 I godot   : PERF tick fps=44.0 worst_ms=36.1 physics_ms=2.27 process_ms=26.06 draw_calls=584 tris=337897
+12-30 17:09:37.222  7618  7731 I godot   : PERF SPLIT pf=121 fr=89 | veh=0.31ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.19ms/f cld=0.75ms/f (walk=0.72 rec=0.03)
+12-30 17:09:37.222  7618  7731 I godot   : PERF tick fps=44.1 worst_ms=27.6 physics_ms=2.40 process_ms=25.61 draw_calls=586 tris=338039
+12-30 17:09:39.235  7618  7731 I godot   : PERF SPLIT pf=121 fr=89 | veh=0.31ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.18ms/f cld=0.76ms/f (walk=0.72 rec=0.04)
+12-30 17:09:39.235  7618  7731 I godot   : PERF tick fps=44.2 worst_ms=27.6 physics_ms=2.64 process_ms=23.57 draw_calls=727 tris=483255
+12-30 17:09:41.251  7618  7731 I godot   : PERF SPLIT pf=121 fr=90 | veh=0.31ms/t (t=3630 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1089) td=0.18ms/f cld=0.75ms/f (walk=0.72 rec=0.04)
+12-30 17:09:41.251  7618  7731 I godot   : PERF tick fps=44.6 worst_ms=27.3 physics_ms=2.46 process_ms=23.73 draw_calls=727 tris=483255
+12-30 17:09:43.263  7618  7731 I godot   : PERF tick fps=44.2 worst_ms=29.5 physics_ms=3.47 process_ms=23.63 draw_calls=631 tris=349728
+12-30 17:09:43.264  7618  7731 I godot   : PERF SPLIT pf=120 fr=89 | veh=0.30ms/t (t=3600 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=1080) td=0.18ms/f cld=0.75ms/f (walk=0.72 rec=0.02)
+12-30 17:09:45.282  7618  7731 I godot   : PERF SPLIT pf=121 fr=83 | veh=0.30ms/t (t=3714 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.09ms/t (t=1089) td=0.18ms/f cld=0.77ms/f (walk=0.73 rec=0.05)
+12-30 17:09:45.282  7618  7731 I godot   : PERF tick fps=41.1 worst_ms=31.4 physics_ms=3.43 process_ms=26.45 draw_calls=665 tris=458634
+12-30 17:09:47.287  7618  7731 I godot   : PERF tick fps=39.4 worst_ms=31.5 physics_ms=3.19 process_ms=26.59 draw_calls=725 tris=572257
+12-30 17:09:47.288  7618  7731 I godot   : PERF SPLIT pf=120 fr=79 | veh=0.33ms/t (t=4098 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.09ms/t (t=1048) td=0.19ms/f cld=0.76ms/f (walk=0.72 rec=0.05)
+12-30 17:09:49.299  7618  7731 I godot   : PERF SPLIT pf=121 fr=76 | veh=0.35ms/t (t=4473 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=968) td=0.20ms/f cld=0.79ms/f (walk=0.72 rec=0.07)
+12-30 17:09:49.299  7618  7731 I godot   : PERF tick fps=37.8 worst_ms=32.7 physics_ms=2.73 process_ms=27.64 draw_calls=861 tris=737011
+12-30 17:09:51.312  7618  7731 I godot   : PERF SPLIT pf=121 fr=108 | veh=0.38ms/t (t=4881 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=968) td=0.20ms/f cld=0.78ms/f (walk=0.73 rec=0.05)
+12-30 17:09:51.312  7618  7731 I godot   : PERF tick fps=53.6 worst_ms=30.6 physics_ms=2.46 process_ms=25.05 draw_calls=718 tris=437937
+12-30 17:09:53.326  7618  7731 I godot   : PERF SPLIT pf=121 fr=114 | veh=0.37ms/t (t=4901 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=968) td=0.19ms/f cld=0.76ms/f (walk=0.72 rec=0.04)
+12-30 17:09:53.326  7618  7731 I godot   : PERF tick fps=56.6 worst_ms=22.7 physics_ms=2.63 process_ms=18.25 draw_calls=731 tris=505901
+12-30 17:09:55.339  7618  7731 I godot   : PERF SPLIT pf=121 fr=109 | veh=0.36ms/t (t=4719 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=968) td=0.19ms/f cld=0.78ms/f (walk=0.73 rec=0.05)
+12-30 17:09:55.339  7618  7731 I godot   : PERF tick fps=54.2 worst_ms=25.9 physics_ms=2.45 process_ms=20.11 draw_calls=518 tris=186743
+12-30 17:09:57.351  7618  7731 I godot   : PERF SPLIT pf=120 fr=112 | veh=0.37ms/t (t=4810 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=960) td=0.19ms/f cld=0.78ms/f (walk=0.73 rec=0.05)
+12-30 17:09:57.351  7618  7731 I godot   : PERF tick fps=55.7 worst_ms=29.1 physics_ms=4.64 process_ms=21.39 draw_calls=549 tris=211632
+12-30 17:09:59.364  7618  7731 I godot   : PERF SPLIT pf=122 fr=112 | veh=0.37ms/t (t=5002 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=976) td=0.20ms/f cld=0.78ms/f (walk=0.72 rec=0.05)
+12-30 17:09:59.364  7618  7731 I godot   : PERF tick fps=55.6 worst_ms=34.3 physics_ms=3.30 process_ms=22.39 draw_calls=680 tris=371305
+12-30 17:10:01.368  7618  7731 I godot   : PERF SPLIT pf=120 fr=124 | veh=0.39ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=960) td=0.20ms/f cld=0.80ms/f (walk=0.75 rec=0.05)
+12-30 17:10:01.368  7618  7731 I godot   : PERF tick fps=61.9 worst_ms=24.5 physics_ms=3.18 process_ms=25.75 draw_calls=497 tris=162654
+12-30 17:10:03.372  7618  7731 I godot   : PERF SPLIT pf=120 fr=120 | veh=0.37ms/t (t=4805 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=960) td=0.20ms/f cld=0.80ms/f (walk=0.75 rec=0.05)
+12-30 17:10:03.372  7618  7731 I godot   : PERF tick fps=59.9 worst_ms=24.8 physics_ms=3.01 process_ms=20.28 draw_calls=516 tris=241486
+12-30 17:10:05.376  7618  7731 I godot   : PERF SPLIT pf=120 fr=123 | veh=0.37ms/t (t=4730 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=960) td=0.19ms/f cld=0.79ms/f (walk=0.74 rec=0.05)
+12-30 17:10:05.376  7618  7731 I godot   : PERF tick fps=61.4 worst_ms=27.7 physics_ms=2.65 process_ms=20.11 draw_calls=521 tris=253344
+12-30 17:10:07.392  7618  7731 I godot   : PERF SPLIT pf=121 fr=116 | veh=0.37ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=968) td=0.19ms/f cld=0.77ms/f (walk=0.73 rec=0.05)
+12-30 17:10:07.392  7618  7731 I godot   : PERF tick fps=57.5 worst_ms=25.3 physics_ms=4.39 process_ms=22.36 draw_calls=661 tris=374765
+12-30 17:10:09.409  7618  7731 I godot   : PERF SPLIT pf=121 fr=115 | veh=0.38ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=968) td=0.20ms/f cld=0.76ms/f (walk=0.72 rec=0.04)
+12-30 17:10:09.409  7618  7731 I godot   : PERF tick fps=57.0 worst_ms=26.1 physics_ms=2.59 process_ms=18.26 draw_calls=530 tris=263589
+12-30 17:10:11.425  7618  7731 I godot   : PERF SPLIT pf=121 fr=117 | veh=0.38ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=968) td=0.21ms/f cld=0.76ms/f (walk=0.72 rec=0.03)
+12-30 17:10:11.425  7618  7731 I godot   : PERF tick fps=58.0 worst_ms=24.1 physics_ms=2.80 process_ms=18.65 draw_calls=536 tris=232336
+12-30 17:10:13.438  7618  7731 I godot   : PERF SPLIT pf=122 fr=121 | veh=0.39ms/t (t=5002 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=976) td=0.19ms/f cld=0.76ms/f (walk=0.73 rec=0.03)
+12-30 17:10:13.438  7618  7731 I godot   : PERF tick fps=60.1 worst_ms=20.8 physics_ms=2.98 process_ms=19.32 draw_calls=498 tris=173961
+12-30 17:10:15.445  7618  7731 I godot   : PERF SPLIT pf=119 fr=120 | veh=0.38ms/t (t=4803 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=952) td=0.19ms/f cld=0.76ms/f (walk=0.72 rec=0.04)
+12-30 17:10:15.445  7618  7731 I godot   : PERF tick fps=59.8 worst_ms=20.2 physics_ms=2.45 process_ms=17.25 draw_calls=474 tris=224638
+12-30 17:10:17.445  7618  7731 I godot   : PERF SPLIT pf=120 fr=119 | veh=0.38ms/t (t=4772 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=860) td=0.19ms/f cld=0.78ms/f (walk=0.74 rec=0.04)
+12-30 17:10:17.445  7618  7731 I godot   : PERF tick fps=59.5 worst_ms=24.5 physics_ms=3.30 process_ms=20.66 draw_calls=461 tris=174522
+12-30 17:10:19.448  7618  7731 I godot   : PERF SPLIT pf=121 fr=117 | veh=0.39ms/t (t=4905 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=782) td=0.19ms/f cld=0.76ms/f (walk=0.73 rec=0.03)
+12-30 17:10:19.448  7618  7731 I godot   : PERF tick fps=58.4 worst_ms=21.4 physics_ms=2.85 process_ms=20.11 draw_calls=447 tris=176747
+12-30 17:10:21.458  7618  7731 I godot   : PERF SPLIT pf=120 fr=123 | veh=0.38ms/t (t=4593 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=720) td=0.19ms/f cld=0.78ms/f (walk=0.73 rec=0.05)
+12-30 17:10:21.458  7618  7731 I godot   : PERF tick fps=61.2 worst_ms=32.9 physics_ms=2.52 process_ms=21.93 draw_calls=420 tris=162678
+12-30 17:10:23.468  7618  7731 I godot   : PERF tick fps=64.2 worst_ms=24.7 physics_ms=2.68 process_ms=20.95 draw_calls=403 tris=177882
+12-30 17:10:23.469  7618  7731 I godot   : PERF SPLIT pf=121 fr=129 | veh=0.38ms/t (t=4774 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=700) td=0.19ms/f cld=0.84ms/f (walk=0.76 rec=0.08)
+12-30 17:10:25.473  7618  7731 I godot   : PERF tick fps=63.3 worst_ms=19.7 physics_ms=3.29 process_ms=17.30 draw_calls=482 tris=183302
+12-30 17:10:25.474  7618  7731 I godot   : PERF SPLIT pf=121 fr=127 | veh=0.38ms/t (t=4957 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=605) td=0.20ms/f cld=0.80ms/f (walk=0.76 rec=0.04)
+12-30 17:10:27.489  7618  7731 I godot   : PERF SPLIT pf=120 fr=119 | veh=0.40ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=600) td=0.22ms/f cld=0.85ms/f (walk=0.80 rec=0.04)
+12-30 17:10:27.489  7618  7731 I godot   : PERF tick fps=59.0 worst_ms=25.2 physics_ms=2.66 process_ms=17.51 draw_calls=490 tris=179062
+12-30 17:10:29.500  7618  7731 I godot   : PERF SPLIT pf=122 fr=115 | veh=0.42ms/t (t=5002 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=610) td=0.22ms/f cld=0.85ms/f (walk=0.81 rec=0.04)
+12-30 17:10:29.500  7618  7731 I godot   : PERF tick fps=57.2 worst_ms=27.7 physics_ms=3.81 process_ms=18.68 draw_calls=470 tris=143670
+12-30 17:10:31.506  7618  7731 I godot   : PERF SPLIT pf=120 fr=116 | veh=0.42ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=600) td=0.23ms/f cld=0.87ms/f (walk=0.82 rec=0.05)
+12-30 17:10:31.506  7618  7731 I godot   : PERF tick fps=57.8 worst_ms=21.9 physics_ms=3.00 process_ms=16.82 draw_calls=515 tris=175970
+12-30 17:10:33.513  7618  7731 I godot   : PERF SPLIT pf=120 fr=119 | veh=0.42ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=600) td=0.22ms/f cld=0.88ms/f (walk=0.82 rec=0.07)
+12-30 17:10:33.513  7618  7731 I godot   : PERF tick fps=59.3 worst_ms=25.9 physics_ms=2.70 process_ms=17.15 draw_calls=600 tris=273757
+12-30 17:10:35.529  7618  7731 I godot   : PERF SPLIT pf=121 fr=118 | veh=0.42ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=605) td=0.22ms/f cld=0.90ms/f (walk=0.83 rec=0.08)
+12-30 17:10:35.529  7618  7731 I godot   : PERF tick fps=58.5 worst_ms=28.5 physics_ms=3.93 process_ms=20.37 draw_calls=486 tris=148628
+12-30 17:10:37.535  7618  7731 I godot   : PERF SPLIT pf=121 fr=122 | veh=0.42ms/t (t=4840 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=583) td=0.22ms/f cld=0.88ms/f (walk=0.83 rec=0.05)
+12-30 17:10:37.535  7618  7731 I godot   : PERF tick fps=60.8 worst_ms=18.1 physics_ms=3.05 process_ms=19.59 draw_calls=573 tris=278931
+12-30 17:10:39.547  7618  7731 I godot   : PERF tick fps=60.1 worst_ms=23.9 physics_ms=3.73 process_ms=18.05 draw_calls=346 tris=118368
+12-30 17:10:39.548  7618  7731 I godot   : PERF SPLIT pf=120 fr=121 | veh=0.40ms/t (t=4673 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=360) td=0.22ms/f cld=0.92ms/f (walk=0.84 rec=0.08)
+12-30 17:10:41.558  7618  7731 I godot   : PERF SPLIT pf=121 fr=119 | veh=0.41ms/t (t=4910 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=363) td=0.22ms/f cld=0.92ms/f (walk=0.82 rec=0.10)
+12-30 17:10:41.558  7618  7731 I godot   : PERF tick fps=59.2 worst_ms=24.4 physics_ms=3.76 process_ms=18.74 draw_calls=525 tris=208297
+12-30 17:10:43.564  7618  7731 I godot   : PERF SPLIT pf=120 fr=131 | veh=0.40ms/t (t=4833 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=360) td=0.21ms/f cld=0.93ms/f (walk=0.81 rec=0.12)
+12-30 17:10:43.564  7618  7731 I godot   : PERF tick fps=65.3 worst_ms=20.9 physics_ms=3.47 process_ms=18.31 draw_calls=321 tris=79534
+12-30 17:10:45.570  7618  7731 I godot   : PERF SPLIT pf=120 fr=127 | veh=0.41ms/t (t=4844 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=360) td=0.21ms/f cld=0.90ms/f (walk=0.81 rec=0.09)
+12-30 17:10:45.570  7618  7731 I godot   : PERF tick fps=63.3 worst_ms=21.7 physics_ms=3.08 process_ms=17.97 draw_calls=478 tris=152376
+12-30 17:10:47.575  7618  7731 I godot   : PERF SPLIT pf=121 fr=121 | veh=0.42ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=363) td=0.21ms/f cld=0.85ms/f (walk=0.82 rec=0.03)
+12-30 17:10:47.575  7618  7731 I godot   : PERF tick fps=60.4 worst_ms=22.6 physics_ms=2.85 process_ms=17.71 draw_calls=421 tris=144461
+12-30 17:10:49.581  7618  7731 I godot   : PERF SPLIT pf=120 fr=121 | veh=0.43ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=360) td=0.22ms/f cld=0.86ms/f (walk=0.81 rec=0.04)
+12-30 17:10:49.581  7618  7731 I godot   : PERF tick fps=60.3 worst_ms=18.0 physics_ms=2.70 process_ms=15.60 draw_calls=402 tris=137020
+12-30 17:10:51.595  7618  7731 I godot   : PERF SPLIT pf=121 fr=122 | veh=0.44ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=363) td=0.22ms/f cld=0.84ms/f (walk=0.81 rec=0.03)
+12-30 17:10:51.595  7618  7731 I godot   : PERF tick fps=60.6 worst_ms=22.1 physics_ms=2.70 process_ms=15.72 draw_calls=420 tris=137785
+12-30 17:10:52.594  7618  7731 I godot   : PERF chunk cell=(3, 0) attach_us=4207
+12-30 17:10:53.606  7618  7731 I godot   : PERF SPLIT pf=120 fr=119 | veh=0.44ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=360) td=0.22ms/f cld=0.86ms/f (walk=0.83 rec=0.03)
+12-30 17:10:53.606  7618  7731 I godot   : PERF tick fps=59.2 worst_ms=28.1 physics_ms=2.86 process_ms=21.05 draw_calls=539 tris=214152
+12-30 17:10:55.620  7618  7731 I godot   : PERF SPLIT pf=121 fr=116 | veh=0.44ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=420) td=0.22ms/f cld=0.85ms/f (walk=0.82 rec=0.03)
+12-30 17:10:55.620  7618  7731 I godot   : PERF tick fps=57.6 worst_ms=26.4 physics_ms=3.18 process_ms=22.63 draw_calls=423 tris=137157
+12-30 17:10:57.631  7618  7731 I godot   : PERF SPLIT pf=121 fr=103 | veh=0.46ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=484) td=0.23ms/f cld=0.86ms/f (walk=0.83 rec=0.03)
+12-30 17:10:57.631  7618  7731 I godot   : PERF tick fps=51.2 worst_ms=36.9 physics_ms=4.05 process_ms=20.87 draw_calls=576 tris=240471
+12-30 17:10:59.631  7618  7731 I godot   : PERF SPLIT pf=120 fr=109 | veh=0.45ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=480) td=0.22ms/f cld=0.86ms/f (walk=0.82 rec=0.03)
+12-30 17:10:59.631  7618  7731 I godot   : PERF tick fps=54.5 worst_ms=32.7 physics_ms=3.76 process_ms=25.24 draw_calls=459 tris=167369
+12-30 17:11:01.634  7618  7731 I godot   : PERF SPLIT pf=120 fr=112 | veh=0.44ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=556) td=0.22ms/f cld=0.86ms/f (walk=0.83 rec=0.03)
+12-30 17:11:01.634  7618  7731 I godot   : PERF tick fps=55.9 worst_ms=22.4 physics_ms=3.23 process_ms=22.23 draw_calls=500 tris=204613
+12-30 17:11:03.645  7618  7731 I godot   : PERF tick fps=47.2 worst_ms=48.7 physics_ms=3.35 process_ms=24.04 draw_calls=498 tris=173305
+12-30 17:11:03.646  7618  7731 I godot   : PERF SPLIT pf=120 fr=95 | veh=0.47ms/t (t=4879 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=600) td=0.25ms/f cld=1.01ms/f (walk=0.94 rec=0.07)
+12-30 17:11:03.656  7618  7731 I godot   : PERF chunk cell=(1, 1) attach_us=7633
+12-30 17:11:04.536  7618  7731 I godot   : PERF cost vehicles_us=1434 hazards_us=135 director_us=694 city_us=2827
+12-30 17:11:04.537  7618  7731 I godot   : PERF hitch t_ms=289903 wall_ms=54.55
+12-30 17:11:05.660  7618  7731 I godot   : PERF SPLIT pf=122 fr=75 | veh=0.52ms/t (t=4737 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=648) td=0.34ms/f cld=1.08ms/f (walk=0.93 rec=0.15)
+12-30 17:11:05.660  7618  7731 I godot   : PERF tick fps=37.2 worst_ms=54.5 physics_ms=10.04 process_ms=39.23 draw_calls=585 tris=224701
+12-30 17:11:06.331  7618  7731 I godot   : PERF cost vehicles_us=1161 hazards_us=153 director_us=296 city_us=489
+12-30 17:11:06.331  7618  7731 I godot   : PERF hitch t_ms=291698 wall_ms=55.41
+12-30 17:11:06.809  7618  7731 I godot   : PERF cost vehicles_us=2075 hazards_us=181 director_us=249 city_us=1813
+12-30 17:11:06.809  7618  7731 I godot   : PERF hitch t_ms=292176 wall_ms=53.98
+12-30 17:11:07.567  7618  7731 I godot   : PERF cost vehicles_us=3724 hazards_us=268 director_us=1991 city_us=2629
+12-30 17:11:07.567  7618  7731 I godot   : PERF hitch t_ms=292934 wall_ms=62.83
+12-30 17:11:07.678  7618  7731 I godot   : PERF SPLIT pf=121 fr=76 | veh=0.51ms/t (t=4295 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=726) td=0.32ms/f cld=0.80ms/f (walk=0.70 rec=0.10)
+12-30 17:11:07.678  7618  7731 I godot   : PERF tick fps=37.7 worst_ms=62.8 physics_ms=7.63 process_ms=33.63 draw_calls=367 tris=125033
+12-30 17:11:08.452  7618  7731 I godot   : PERF cost vehicles_us=1228 hazards_us=129 director_us=567 city_us=477
+12-30 17:11:08.452  7618  7731 I godot   : PERF hitch t_ms=293819 wall_ms=62.46
+12-30 17:11:08.551  7618  7731 I godot   : PERF cost vehicles_us=3384 hazards_us=223 director_us=247 city_us=894
+12-30 17:11:08.551  7618  7731 I godot   : PERF hitch t_ms=293917 wall_ms=67.83
+12-30 17:11:09.683  7618  7731 I godot   : PERF SPLIT pf=120 fr=86 | veh=0.57ms/t (t=4870 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.06ms/t (t=720) td=0.32ms/f cld=0.69ms/f (walk=0.58 rec=0.10)
+12-30 17:11:09.683  7618  7731 I godot   : PERF tick fps=42.9 worst_ms=67.8 physics_ms=8.41 process_ms=48.65 draw_calls=357 tris=174665
+12-30 17:11:11.375  7618  7731 I godot   : PERF cost vehicles_us=3798 hazards_us=744 director_us=571 city_us=4615
+12-30 17:11:11.375  7618  7731 I godot   : PERF hitch t_ms=296741 wall_ms=57.74
+12-30 17:11:11.706  7618  7731 I godot   : PERF tick fps=41.0 worst_ms=57.7 physics_ms=5.56 process_ms=23.77 draw_calls=422 tris=250100
+12-30 17:11:11.707  7618  7731 I godot   : PERF SPLIT pf=122 fr=83 | veh=0.58ms/t (t=5002 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.07ms/t (t=802) td=0.35ms/f cld=0.76ms/f (walk=0.70 rec=0.05)
+12-30 17:11:13.707  7618  7731 I godot   : PERF SPLIT pf=119 fr=89 | veh=0.54ms/t (t=4849 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=833) td=0.31ms/f cld=0.63ms/f (walk=0.60 rec=0.04)
+12-30 17:11:13.707  7618  7731 I godot   : PERF tick fps=44.5 worst_ms=40.5 physics_ms=8.20 process_ms=31.94 draw_calls=431 tris=129092
+12-30 17:11:14.936  7618  7731 I godot   : PERF chunk cell=(0, 2) attach_us=12348
+12-30 17:11:14.996  7618  7731 I godot   : PERF cost vehicles_us=1807 hazards_us=215 director_us=208 city_us=483
+12-30 17:11:14.996  7618  7731 I godot   : PERF hitch t_ms=300363 wall_ms=76.63
+12-30 17:11:15.076  7618  7731 I godot   : PERF chunk cell=(0, 2) attach_us=7158
+12-30 17:11:15.724  7618  7731 I godot   : PERF SPLIT pf=122 fr=90 | veh=0.48ms/t (t=5002 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.06ms/t (t=854) td=0.29ms/f cld=0.53ms/f (walk=0.51 rec=0.02)
+12-30 17:11:15.724  7618  7731 I godot   : PERF tick fps=44.6 worst_ms=76.6 physics_ms=5.22 process_ms=30.63 draw_calls=495 tris=187469
+12-30 17:11:17.740  7618  7731 I godot   : PERF SPLIT pf=120 fr=102 | veh=0.47ms/t (t=4909 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.06ms/t (t=943) td=0.27ms/f cld=0.50ms/f (walk=0.49 rec=0.01)
+12-30 17:11:17.740  7618  7731 I godot   : PERF tick fps=50.6 worst_ms=31.9 physics_ms=7.68 process_ms=38.50 draw_calls=457 tris=118828
+12-30 17:11:19.746  7618  7731 I godot   : PERF SPLIT pf=120 fr=107 | veh=0.46ms/t (t=4913 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=960) td=0.24ms/f cld=0.48ms/f (walk=0.47 rec=0.01)
+12-30 17:11:19.746  7618  7731 I godot   : PERF tick fps=53.3 worst_ms=50.3 physics_ms=3.93 process_ms=28.90 draw_calls=477 tris=135776
+12-30 17:11:21.759  7618  7731 I godot   : PERF SPLIT pf=121 fr=105 | veh=0.47ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=968) td=0.25ms/f cld=0.50ms/f (walk=0.49 rec=0.01)
+12-30 17:11:21.759  7618  7731 I godot   : PERF tick fps=52.2 worst_ms=28.5 physics_ms=4.06 process_ms=21.88 draw_calls=471 tris=128396
+12-30 17:11:23.776  7618  7731 I godot   : PERF SPLIT pf=122 fr=105 | veh=0.47ms/t (t=5002 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.06ms/t (t=976) td=0.26ms/f cld=0.54ms/f (walk=0.52 rec=0.02)
+12-30 17:11:23.776  7618  7731 I godot   : PERF tick fps=52.0 worst_ms=45.8 physics_ms=5.40 process_ms=30.41 draw_calls=479 tris=147809
+12-30 17:11:25.784  7618  7731 I godot   : PERF SPLIT pf=120 fr=113 | veh=0.45ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.09ms/t (t=960) td=0.23ms/f cld=0.48ms/f (walk=0.46 rec=0.01)
+12-30 17:11:25.784  7618  7731 I godot   : PERF tick fps=56.3 worst_ms=38.3 physics_ms=4.21 process_ms=19.37 draw_calls=678 tris=286660
+12-30 17:11:27.786  7618  7731 I godot   : PERF SPLIT pf=121 fr=107 | veh=0.45ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.12ms/t (t=968) td=0.23ms/f cld=0.46ms/f (walk=0.45 rec=0.01)
+12-30 17:11:27.786  7618  7731 I godot   : PERF tick fps=53.5 worst_ms=29.2 physics_ms=6.42 process_ms=25.97 draw_calls=587 tris=200366
+12-30 17:11:29.798  7618  7731 I godot   : PERF SPLIT pf=120 fr=112 | veh=0.44ms/t (t=4829 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.06ms/t (t=949) td=0.22ms/f cld=0.50ms/f (walk=0.45 rec=0.04)
+12-30 17:11:29.798  7618  7731 I godot   : PERF tick fps=55.7 worst_ms=24.6 physics_ms=3.41 process_ms=21.75 draw_calls=623 tris=324808
+12-30 17:11:31.803  7618  7731 I godot   : PERF SPLIT pf=120 fr=117 | veh=0.45ms/t (t=4890 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=840) td=0.23ms/f cld=0.50ms/f (walk=0.45 rec=0.04)
+12-30 17:11:31.803  7618  7731 I godot   : PERF tick fps=58.3 worst_ms=28.0 physics_ms=2.91 process_ms=17.59 draw_calls=589 tris=262041
+12-30 17:11:33.820  7618  7731 I godot   : PERF SPLIT pf=121 fr=120 | veh=0.43ms/t (t=4931 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=847) td=0.22ms/f cld=0.48ms/f (walk=0.45 rec=0.03)
+12-30 17:11:33.820  7618  7731 I godot   : PERF tick fps=59.5 worst_ms=25.2 physics_ms=3.08 process_ms=22.15 draw_calls=569 tris=233202
+12-30 17:11:35.830  7618  7731 I godot   : PERF SPLIT pf=121 fr=123 | veh=0.43ms/t (t=4900 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=847) td=0.22ms/f cld=0.49ms/f (walk=0.45 rec=0.04)
+12-30 17:11:35.830  7618  7731 I godot   : PERF tick fps=61.2 worst_ms=19.1 physics_ms=2.85 process_ms=21.32 draw_calls=570 tris=257195
+12-30 17:11:37.835  7618  7731 I godot   : PERF SPLIT pf=120 fr=118 | veh=0.39ms/t (t=4368 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=840) td=0.22ms/f cld=0.54ms/f (walk=0.46 rec=0.08)
+12-30 17:11:37.835  7618  7731 I godot   : PERF tick fps=58.9 worst_ms=30.0 physics_ms=3.24 process_ms=21.62 draw_calls=451 tris=176774
+12-30 17:11:39.845  7618  7731 I godot   : PERF SPLIT pf=121 fr=118 | veh=0.40ms/t (t=4664 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=847) td=0.22ms/f cld=0.52ms/f (walk=0.46 rec=0.07)
+12-30 17:11:39.845  7618  7731 I godot   : PERF tick fps=58.7 worst_ms=24.9 physics_ms=2.93 process_ms=17.97 draw_calls=487 tris=215263
+12-30 17:11:41.853  7618  7731 I godot   : PERF SPLIT pf=121 fr=110 | veh=0.42ms/t (t=4719 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=847) td=0.24ms/f cld=0.53ms/f (walk=0.47 rec=0.06)
+12-30 17:11:41.853  7618  7731 I godot   : PERF tick fps=54.8 worst_ms=30.6 physics_ms=3.29 process_ms=18.78 draw_calls=511 tris=203341
+12-30 17:11:43.864  7618  7731 I godot   : PERF SPLIT pf=120 fr=118 | veh=0.43ms/t (t=4824 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=840) td=0.24ms/f cld=0.50ms/f (walk=0.45 rec=0.05)
+12-30 17:11:43.864  7618  7731 I godot   : PERF tick fps=58.7 worst_ms=27.3 physics_ms=3.65 process_ms=20.87 draw_calls=450 tris=174423
+12-30 17:11:45.868  7618  7731 I godot   : PERF SPLIT pf=120 fr=119 | veh=0.44ms/t (t=4850 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.05ms/t (t=840) td=0.23ms/f cld=0.48ms/f (walk=0.45 rec=0.03)
+12-30 17:11:45.868  7618  7731 I godot   : PERF tick fps=59.4 worst_ms=23.7 physics_ms=3.84 process_ms=20.84 draw_calls=471 tris=227781
+12-30 17:11:47.874  7618  7731 I godot   : PERF SPLIT pf=121 fr=119 | veh=0.42ms/t (t=4961 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.07ms/t (t=847) td=0.23ms/f cld=0.47ms/f (walk=0.45 rec=0.02)
+12-30 17:11:47.874  7618  7731 I godot   : PERF tick fps=59.3 worst_ms=21.3 physics_ms=3.00 process_ms=16.42 draw_calls=599 tris=378238
+12-30 17:11:49.883  7618  7731 I godot   : PERF SPLIT pf=120 fr=124 | veh=0.43ms/t (t=4920 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.07ms/t (t=756) td=0.22ms/f cld=0.45ms/f (walk=0.44 rec=0.01)
+12-30 17:11:49.883  7618  7731 I godot   : PERF tick fps=61.7 worst_ms=25.2 physics_ms=3.05 process_ms=17.07 draw_calls=442 tris=163210
+12-30 17:11:51.886  7618  7731 I godot   : PERF SPLIT pf=120 fr=120 | veh=0.43ms/t (t=4866 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=720) td=0.22ms/f cld=0.51ms/f (walk=0.46 rec=0.05)
+12-30 17:11:51.886  7618  7731 I godot   : PERF tick fps=59.9 worst_ms=23.0 physics_ms=3.44 process_ms=20.09 draw_calls=435 tris=185978
+12-30 17:11:53.893  7618  7731 I godot   : PERF SPLIT pf=121 fr=123 | veh=0.38ms/t (t=4241 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=682) td=0.20ms/f cld=0.51ms/f (walk=0.45 rec=0.06)
+12-30 17:11:53.893  7618  7731 I godot   : PERF tick fps=61.3 worst_ms=21.6 physics_ms=3.51 process_ms=16.57 draw_calls=426 tris=170432
+12-30 17:11:55.893  7618  7731 I godot   : PERF SPLIT pf=120 fr=124 | veh=0.38ms/t (t=4432 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=600) td=0.20ms/f cld=0.50ms/f (walk=0.45 rec=0.05)
+12-30 17:11:55.893  7618  7731 I godot   : PERF tick fps=62.0 worst_ms=26.6 physics_ms=2.97 process_ms=21.30 draw_calls=431 tris=154562
+12-30 17:11:57.894  7618  7731 I godot   : PERF SPLIT pf=119 fr=122 | veh=0.38ms/t (t=4284 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=528) td=0.21ms/f cld=0.52ms/f (walk=0.46 rec=0.06)
+12-30 17:11:57.894  7618  7731 I godot   : PERF tick fps=61.0 worst_ms=22.5 physics_ms=2.85 process_ms=17.54 draw_calls=549 tris=174670
+12-30 17:11:59.905  7618  7731 I godot   : PERF SPLIT pf=122 fr=120 | veh=0.37ms/t (t=4402 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=488) td=0.21ms/f cld=0.51ms/f (walk=0.45 rec=0.06)
+12-30 17:11:59.905  7618  7731 I godot   : PERF tick fps=59.7 worst_ms=24.6 physics_ms=3.07 process_ms=17.90 draw_calls=583 tris=165365
+12-30 17:12:01.910  7618  7731 I godot   : PERF SPLIT pf=120 fr=122 | veh=0.38ms/t (t=4366 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=480) td=0.20ms/f cld=0.50ms/f (walk=0.45 rec=0.05)
+12-30 17:12:01.910  7618  7731 I godot   : PERF tick fps=60.8 worst_ms=18.8 physics_ms=3.48 process_ms=17.93 draw_calls=705 tris=212018
+12-30 17:12:03.920  7618  7731 I godot   : PERF SPLIT pf=120 fr=117 | veh=0.35ms/t (t=3958 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=480) td=0.18ms/f cld=0.72ms/f (walk=0.62 rec=0.10)
+12-30 17:12:03.920  7618  7731 I godot   : PERF tick fps=58.2 worst_ms=25.0 physics_ms=3.06 process_ms=19.53 draw_calls=790 tris=205894
+12-30 17:12:05.935  7618  7731 I godot   : PERF SPLIT pf=121 fr=110 | veh=0.37ms/t (t=4085 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=388) td=0.19ms/f cld=0.84ms/f (walk=0.71 rec=0.13)
+12-30 17:12:05.935  7618  7731 I godot   : PERF tick fps=54.6 worst_ms=29.9 physics_ms=4.09 process_ms=21.79 draw_calls=699 tris=125496
+12-30 17:12:07.941  7618  7731 I godot   : PERF SPLIT pf=121 fr=116 | veh=0.33ms/t (t=3590 aw=0.00 lat=0.00 mv=0.00 sep=0.00) haz=0.03ms/t (t=379) td=0.16ms/f cld=0.77ms/f (walk=0.68 rec=0.10)
+12-30 17:12:07.941  7618  7731 I godot   : PERF tick fps=57.8 worst_ms=22.8 physics_ms=3.89 process_ms=19.17 draw_calls=645 tris=139407
+12-30 17:12:09.946  7618  7731 I godot   : PERF tick fps=59.8 worst_ms=27.8 physics_ms=2.73 process_ms=19.51 draw_calls=638 tris=120816
+12-30 17:12:09.947  7618  7731 I godot   : PERF SPLIT pf=120 fr=120 | veh=0.41ms/t (t=3723 aw=0.01 lat=0.00 mv=0.00 sep=0.00) haz=0.04ms/t (t=673) td=0.16ms/f cld=0.78ms/f (walk=0.68 rec=0.10)

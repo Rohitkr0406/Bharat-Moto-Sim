@@ -12,7 +12,12 @@ var prepared := {}
 var last := Vector2.INF
 # Upload whole LOD groups together. Budget only the work beyond the startup
 # ring. A group already in progress always finishes, even on a slow device.
-const UPLOAD_US := 1400
+const UPLOAD_US := 1000
+const MAX_GROUPS := 8
+const MAX_BOXES := 12
+var box_cursor := 0
+var pending_body: StaticBody3D
+var peak_groups := 0
 var attaching: Node3D
 var groups: Array = []
 var peak_attach_us := 0
@@ -103,19 +108,25 @@ func _attach(key: Vector2i) -> void:
 	var branch := _new_cell(key)
 	PatnaModularKit.commit_chunks(branch,{key:prepared})
 	prepared = {}
-	_finish_cell(key, branch)
+	var body := _new_body(branch)
+	_add_boxes(branch, body, records[key].boxes, 0, records[key].boxes.size())
+	_publish(key, branch)
 
 func _new_cell(key: Vector2i) -> Node3D:
 	var branch := Node3D.new()
 	branch.name = "Patna_%d_%d" % [key.x,key.y]
 	return branch
 
-func _finish_cell(key: Vector2i, branch: Node3D) -> void:
-	var rec: Dictionary = records[key]
+func _new_body(branch: Node3D) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "PatnaModBuildingColliders"
 	body.add_to_group("world_obstacle")
-	for box in rec.boxes:
+	branch.add_child(body)
+	return body
+
+func _add_boxes(branch: Node3D, body: StaticBody3D, boxes: Array, first: int, end: int) -> void:
+	for i in range(first, end):
+		var box = boxes[i]
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = box[1]
@@ -135,7 +146,8 @@ func _finish_cell(key: Vector2i, branch: Node3D) -> void:
 			occ.position.y -= 0.225
 			occ.position -= col.basis.z*(2.85-shape.size.z*0.5)
 			branch.add_child(occ)
-	branch.add_child(body)
+
+func _publish(key: Vector2i, branch: Node3D) -> void:
 	active[key] = branch
 	add_child(branch)
 
@@ -153,25 +165,44 @@ func _process(_delta: float) -> void:
 		task = -1
 		attaching = _new_cell(pending)
 		groups = prepared.keys()
+		box_cursor = 0
+		pending_body = null
 	if attaching != null:
 		if center(pending).distance_to(focus)>EVICT:
 			attaching.free()
 			groups.clear()
 		else:
 			var begin := Time.get_ticks_usec()
-			while not groups.is_empty():
-				var id: String = groups.pop_back()
-				PatnaModularKit.commit_chunks(attaching, {pending: {id: prepared[id]}})
-				if Time.get_ticks_usec() - begin >= UPLOAD_US:
-					break
-			if groups.is_empty():
-				_finish_cell(pending, attaching)
+			# Finish the current stage before yielding. Keep colliders, meshes
+			# and occluders detached until the entire recipe is ready.
+			var stage := "publish"
+			if not groups.is_empty():
+				stage = "meshes"
+				var count := 0
+				while not groups.is_empty() and count < MAX_GROUPS:
+					var id: String = groups.pop_back()
+					PatnaModularKit.commit_chunks(attaching, {pending: {id: prepared[id]}})
+					count += 1
+					if Time.get_ticks_usec() - begin >= UPLOAD_US:
+						break
+				peak_groups = maxi(peak_groups, count)
+			elif pending_body == null or box_cursor < records[pending].boxes.size():
+				stage = "boxes"
+				if pending_body == null:
+					pending_body = _new_body(attaching)
+				var boxes: Array = records[pending].boxes
+				var end := mini(box_cursor + MAX_BOXES, boxes.size())
+				_add_boxes(attaching, pending_body, boxes, box_cursor, end)
+				box_cursor = end
+			else:
+				_publish(pending, attaching)
 			var elapsed := Time.get_ticks_usec() - begin
 			peak_attach_us = maxi(peak_attach_us, elapsed)
 			if elapsed >= 4000:
-				print("PERF chunk cell=%s attach_us=%d" % [pending, elapsed])
-			if not groups.is_empty():
+				print("PERF chunk cell=%s stage=%s attach_us=%d" % [pending, stage, elapsed])
+			if stage != "publish":
 				return
+		pending_body = null
 		attaching = null
 		prepared = {}
 	if not queue.is_empty():
