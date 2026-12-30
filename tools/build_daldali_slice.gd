@@ -609,6 +609,10 @@ func _run() -> void:
 				if p_scene == null:
 					continue
 				var ped := p_scene.instantiate() as Node3D
+				# _set_owner_recursive packs the rig and its autoplay settings.
+				# Keeping the GLB scene link as well spawns a second skeleton
+				# and AnimationPlayer with identical node paths on every load.
+				ped.scene_file_path = ""
 				ped.name = "RiggedPed_%d_%d" % [chunk_idx, pi]
 				var side_p := -1.0 if pi % 2 == 0 else 1.0
 				var pd := d0 + 6.0 + float(pi) * 11.0

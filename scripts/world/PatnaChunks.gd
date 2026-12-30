@@ -94,10 +94,14 @@ func _attach(key: Vector2i) -> void:
 		if shape.size.y > 5.0 and shape.size.z>2.0:
 			var occ := OccluderInstance3D.new()
 			var volume := BoxOccluder3D.new()
-			volume.size = Vector3(shape.size.x*0.84,shape.size.y-4.0,shape.size.z*0.55)
+			# All occupied modules have a solid rear core from depth
+			# 1.90 m to at least 3.75 m. Leave the open shop and roof clear.
+			# A floating occluder starting 3.4 m up missed street-level rays.
+			volume.size = Vector3(shape.size.x*0.96,shape.size.y-0.55,1.4)
 			occ.occluder = volume
 			occ.transform = col.transform
-			occ.position.y += 1.4
+			occ.position.y -= 0.225
+			occ.position -= col.basis.z*(2.85-shape.size.z*0.5)
 			branch.add_child(occ)
 	branch.add_child(body)
 	active[key] = branch

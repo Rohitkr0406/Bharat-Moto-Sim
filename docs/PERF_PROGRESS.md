@@ -19,6 +19,50 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
 
+## N1 and N7 USB retest, 2026-12-30
+
+Current release installed on 22101320I. Load target met, sustained ride and draw budgets still open. The 16-second results below are historical.
+
+| Build | Ride Now smooth10 | Contiguous active sample | Mean FPS | Lowest 2 s FPS | Worst frame |
+|---|---:|---:|---:|---:|---:|
+| Baked, automatic pacing | 2.33 s | 557 s | 33.12 | 29.9 | 48 ms |
+| VSync, no automatic pacing | 2.82 s | 141 s | 40.54 | 36.8 | 90 ms |
+| Same plus single rig per actor | 2.81 s | 209 s | 42.69 | 33.3 | 104 ms |
+
+The table uses all complete two-second log intervals from the first full interval after leaving Settings to the final interval before the game went into the background. These are different length runs, not matched riding routes. There was one 2.42-second Settings pause before the last run. The 104 ms hitch coincided with an adb memory sample. The 99.3 ms hitch was near backgrounding. Both remain in the reported result. An additional 62.27 ms frame followed the last full tick at backgrounding. Peak window-average physics 8.87 ms. Continuous ten-minute ride NOT VERIFIED (owner).
+
+The previous settings produced 39.9 FPS initially but settled at 29.9. In 557 seconds of continuous post-settings samples, 182 of 278 two-second windows were below 30. There was a gap after the token limit, so this is not a complete ten-minute baseline.
+
+The new release uses VSync with automatic Android frame pacing disabled. The engine, mobile renderer, graphics scale, shadows, mirrors, density and bike defaults are unchanged. Building occluders now cover the opaque lower storey behind shop interiors. Do not infer a GPU-only gain from two changes tested together. A broader merge of adjacent buildings reduced PC draw count by about 30 while increasing GPU work in some views, so that experiment was discarded.
+
+The Daldali scene contained both GLB references and embedded rig children. It instantiated 24 skeletons for 12 pedestrians and leaked 48 nodes per load. Rebuilt on Vulkan with embedded rigs only. Test results after three loads and unloads were 12 actors, 12 skeletons, 264 MultiMesh batches, no new orphan nodes. Full-game PC Vulkan shutdown no longer reports the 44 leaked resources. All 14 headless entry points passed. The scene and chunk tests also ran on Vulkan. Release 65.91 MiB with 59 baked shader caches, installed via USB on 22101320I. 2.81 seconds to ten smooth frames.
+
+Run the new tests with the following commands in the repository. The last command expects an adb logcat capture from one session. Start immediately after dismissing settings. Keep the raw log to inspect pauses separately.
+
+```powershell
+& $godot --path . -s res://tests/test_slice.gd
+& $godot --path . --resolution 1600x720 -s res://tools/profile_patna_roads.gd
+python tools/phone_perf.py build/rig10.log --start 11:54:08.780
+```
+
+### PC Vulkan cockpit samples
+
+120 frames after streaming settled at each location. These samples are separate from Android measurements. The harness writes the screenshots under build/roads. Static draw count still exceeds 250.
+
+| Road | FPS | Draw calls | Triangles |
+|---|---:|---:|---:|
+| Daldali Rd | 71.2 | 597 | 368528 |
+| Kabiraj D N Roy Rd | 90.0 | 575 | 332428 |
+| S Gandhi Maidan Rd | 89.5 | 477 | 157036 |
+| Bakarganj Rd | 95.2 | 472 | 191083 |
+| Exhibition Rd | 143.6 | 398 | 104204 |
+| Dariyapur Gola Rd | 147.6 | 406 | 151627 |
+| Janak Kishore Rd | 128.3 | 592 | 348092 |
+| Chudi Gali | 124.8 | 621 | 309713 |
+| Subhash Park Link | 125.8 | 506 | 143758 |
+| Gali No 1 | 143.9 | 430 | 82297 |
+| Chura Gali | 144.4 | 365 | 169525 |
+
 ## N1 follow-up on USB, shader baking
 
 On 22101320I, release Medium 0.75, Daldali Ride Now to 10 consecutive frames at or below 50 ms. Stopwatch and thresholds unchanged. Fresh process measurements, no data reset.
