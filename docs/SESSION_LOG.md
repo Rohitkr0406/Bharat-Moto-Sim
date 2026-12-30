@@ -71,3 +71,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 
 - 2026-12-30 | N1 | Owner USB ride on 6dbb3bd. Warm load 1.589 s, 600.94 s span, 56.39 FPS window mean and 53.11 final minute. 18 frames above 50 ms across 4 windows. Android background confirmed during 6.18 s gap. Continuous Gate 2 BLOCKED. Saved docs/owner-ride-1230.txt and added pause, app lifecycle and slow chunk attachment logging. 14 tests pass, release 65.91 MiB built, phone unchanged during ride. Further Rust migration held.
 - Owner confirmed pause at 12:04. Outside the two interrupted windows, minimum 35.4 and mean 56.62 FPS. Restart 165.6 ms, BENCH baseline 59.2 FPS, six phases complete and settings restored. Exact spawn unverified.
+
+- 2026-12-30 | N7 | Recovered staged upload changes from e0e9723. Peak PC Vulkan slice 22.48 to 5.29 ms. Fourteen checks and 65.91 MiB release passed. Previous BENCH interrupted after 18 s. Added deduplicated USB capture, three analyzer tests and an imported asset budget check. All 42 fleet models passed. Deliberately over-budget prop example rejected.
