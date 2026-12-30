@@ -4,7 +4,7 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 
 | Step | Title | Status | Notes |
 |---|---|---|---|
-| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Removed hazard rings and BENCH setup artifact. Ride Now 16.02 to 2.81 s after install and 1.59 s warm. Owner USB ride mean 56.39 FPS, 2 of 296 samples below 30 during owner pause and Android interruption. See measured ride below. |
+| N1 | Quick fixes (hint ring, BENCH artifact) and Gate 2 check | BLOCKED (Gate 2) | Removed hazard rings and BENCH setup artifact. Ride Now 16.02 to 2.81 s after install and 1.59 s warm. Owner USB ride mean 56.39 FPS, Follow-up 600.86 s owner ride 57.82 mean, minimum 36.7 FPS, six hitches over 50 ms. See measured ride below. |
 | N2 | Camera: stable TPP, swipe look, head movement | DONE (owner ride NOT VERIFIED) | Decouple chase camera, add wall ray, swipe look, rider gaze and live settings. Nine tests pass. Release installed, TPP and FPP side views confirmed. Moving multi-touch NOT VERIFIED (owner). |
 | N3 | Rust toolchain spike (Windows + Android arm64) | DONE | Build godot-rust for Windows GNU and Android NDK r27d. Nine tests pass. Release 60.49 to 61.59 MiB, phone log Bharat Rust ready on aarch64. Sizes in rust/README.md. |
 | N4a | Traffic: lane graph | DONE (owner NOT VERIFIED) | Route all 41 Patna vehicles on Rust lanes with F7 overlay, IDM and reservations. 300s seed 918273 at 30Hz covers 74 edges and 2 rings, 0 overlap, max stop 219.67 to 17.73s, heading error under 0.01 deg. Keep left 0.30%. Ten tests pass, 61.69 MiB installed. Follow-up N8 phone baseline physics 2.26 ms. Strict type turning radii outstanding. Other districts retain legacy separation. |
@@ -18,6 +18,16 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N7 | Map in chunks (test street, then full map) | BLOCKED (performance gate) | Stream Patna frontage and rooftop props in 64m cells. Vulkan tools/bake_recipes.gd emits 103 cells per graph. 209m PC pilot 8/8. Node cycle 5629 to 6 to 5629. After worker teardown fix PC Vulkan building 4652 to 801ms, load smooth10 11394 to 4076ms, sampled draws 630 to 711, tris 554k to 610k. Misses 250 draws. Prior 44 resources at exit still reported. Other districts and street props still static. 11 tests pass, installed 62.53 MiB. Phone dozing. |
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
+
+## N1 continuous owner ride, 2026-12-30 afternoon
+
+[USB log](ride-staged-1230.txt) on the staged upload build, before f7ead7b. Use `python tools/phone_perf.py docs/ride-staged-1230.txt --start 16:55:47.422`. The setup window includes a pause from 16:55:43.512 to 16:55:47.400. The measured interval starts just after its trailing tick. No interruptions or BENCH in the following 600.856 seconds. Ride Now 2737.5 ms, warm 1460.1 ms.
+
+- All 299 windows at or above 36.7 FPS. Mean 57.82 FPS, last minute 53.70 FPS. Load and sustained FPS targets met.
+- Six frames over 50 ms (51.02, 62.95, 59.29, 79.32, 84.86, 51.99). No slow cell upload coincided with these timestamps. Five logged upload slices at least 4 ms, peak 5.711 ms. Gate 2 remains blocked.
+- Physics window mean 3.10 ms, peak 17.72 ms, four windows over 8 ms. Draw calls mean 531 and peak 881. Triangles mean 202520 and peak 810692. This limits headroom for heavier assets. No population or quality change.
+
+Installed f7ead7b after that ride. Daldali stationary spot check, 120.67 s after the initial loading tick, 60 samples, mean 43.99 FPS, minimum 41.4, worst frame 33.3 ms, physics peak 7.18 ms. No wall hitches in that window. Load 3369.4 ms including four startup hitches. [Stationary log](spawn-traffic-1230.txt) starts measuring at 17:06:47.188 with `--seconds 120`. Vehicle, hazard and recycling times now appear in release. Moving verification on this build still needed.
 
 ## N4 traffic recycling costs, 2026-12-30
 
