@@ -30,19 +30,32 @@ def summarize(text, start, seconds):
     ticks = []
     loads = []
     bench = False
+    interruptions = []
+    uploads = []
+    hitches = []
     outside = []
     pids = set()
     # Repeated snapshots from the same adb buffer can overlap.
     for line in dict.fromkeys(text.splitlines()):
         if "PERF load start smooth10_ms=" in line:
             loads.append(float(line.split("smooth10_ms=")[1]))
-        if "PERF tick " not in line and "PERF BENCH" not in line:
+        if not any(token in line for token in (
+                "PERF tick ", "PERF BENCH", "PERF event ", "PERF chunk ", "PERF hitch ")):
             continue
         fields = line.split()
         moment = timestamp(fields[1])
         if moment < start:
             if "PERF tick " in line:
                 outside.append(line)
+            continue
+        if "PERF event " in line:
+            interruptions.append((fields[1], fields[-1]))
+            continue
+        if "PERF chunk " in line:
+            uploads.append(int(line.split("attach_us=")[1]))
+            continue
+        if "PERF hitch " in line:
+            hitches.append((fields[1], float(line.split("wall_ms=")[1])))
             continue
         if "PERF BENCH" in line:
             bench = True
@@ -71,10 +84,14 @@ def summarize(text, start, seconds):
           f"frames over 50ms in {sum(t.worst > 50 for t in ticks)} windows")
     print(f"Mean draws {fmean(t.draws for t in ticks):.1f}, "
           f"mean triangles {fmean(t.triangles for t in ticks):.0f}")
-    if elapsed < seconds or max(gaps) > 3.0 or bench:
+    print(f"Logged slow uploads {len(uploads)}, peak {max(uploads, default=0)} us")
+    print(f"Wall hitches {len(hitches)}, peak {max((ms for _, ms in hitches), default=0)} ms")
+    if interruptions:
+        print("Interruptions", interruptions)
+    if elapsed < seconds or max(gaps) > 3.0 or bench or interruptions:
         print("Incomplete or mixed benchmark capture")
         return 2
-    return int(any(t.fps < 30 or t.worst > 50 or t.physics > 8 for t in ticks))
+    return int(any(ms > 50 for _, ms in hitches) or any(t.fps < 30 or t.worst > 50 or t.physics > 8 for t in ticks))
 
 
 if __name__ == "__main__":

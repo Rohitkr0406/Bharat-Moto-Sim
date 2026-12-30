@@ -11,6 +11,7 @@ func check() -> void:
 	var chunks := preload("res://scripts/world/PatnaChunks.gd").new()
 	root.add_child(chunks)
 	chunks.setup(false,bike)
+	var primed := PatnaModularKit._variant_cache.size()
 	var peak := 0
 	var tints := {}
 	var expected := -1
@@ -19,7 +20,7 @@ func check() -> void:
 		bike.global_position = pos
 		await process_frame
 		var deadline := Time.get_ticks_msec()+30000
-		while (chunks.task!=-1 or not chunks.queue.is_empty()) and Time.get_ticks_msec()<deadline:
+		while (chunks.attaching!=null or chunks.task!=-1 or not chunks.queue.is_empty()) and Time.get_ticks_msec()<deadline:
 			await process_frame
 		await process_frame
 		var count := chunks.active.size()
@@ -33,11 +34,20 @@ func check() -> void:
 			ok = ok and count==0
 		else:
 			ok = ok and count>0
-		ok = ok and chunks.task==-1 and chunks.queue.is_empty()
+		ok = ok and chunks.attaching==null and chunks.task==-1 and chunks.queue.is_empty()
 		for key in chunks.active:
 			ok = ok and chunks.active[key].get_child_count()>1 and chunks.active[key].get_child(0) is MultiMeshInstance3D
 			ok = ok and chunks.center(key).distance_to(Vector2(pos.x,pos.z))<=chunks.EVICT
+			var recipe: Dictionary = chunks.records[key]
+			var expected_meshes := 0
+			var modules: Dictionary = recipe.modules.duplicate()
+			modules.merge(recipe.props)
+			for id: String in modules:
+				expected_meshes += 3 if id.begins_with("patna_shopfront") or id.begins_with("patna_narrow_shop") else 2
+			var actual_meshes := 0
 			for child in chunks.active[key].get_children():
+				if child is MultiMeshInstance3D:
+					actual_meshes += 1
 				if child is MultiMeshInstance3D and DisplayServer.get_name() != "headless":
 					var mm: MultiMesh = child.multimesh
 					ok = ok and mm.use_custom_data and mm.use_colors and mm.instance_count > 0
@@ -48,6 +58,7 @@ func check() -> void:
 						tints[tint] = true
 						ok = ok and tint>=0 and tint<PatnaModularKit.PLASTER_TINTS.size()
 						ok = ok and data.r>=0 and data.r<1.0
+			ok = ok and actual_meshes == expected_meshes
 	# The dummy renderer does not persist MultiMesh buffers. Check CPU data
 	# before upload for every recipe in both headless and rendered tests.
 	var cpu_tints := {}
@@ -66,5 +77,7 @@ func check() -> void:
 	ok = ok and cpu_tints.size()==PatnaModularKit.PLASTER_TINTS.size()
 	if DisplayServer.get_name() != "headless":
 		ok = ok and tints.size()==PatnaModularKit.PLASTER_TINTS.size()
+	print("CHUNKS primed=",primed," peak attach us=",chunks.peak_attach_us)
+	ok = ok and primed>0 and PatnaModularKit._variant_cache.size()==primed
 	print("CHUNKS streamed tint indices CPU ",cpu_tints.keys()," GPU ",tints.keys())
 	quit(0 if ok and peak<chunks.records.size() else 1)

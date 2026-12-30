@@ -19,6 +19,12 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
 
+## N7 staged cell uploads, 2026-12-30
+
+PC Vulkan test_chunks on RTX 2050. Original peak streamed attachment 22.48 ms. Resolving the 60 shared variants before riding reduced the measured peak to 11.71 ms. Uploading whole LOD groups in slices targeting 1.4 ms gave 4.76 and 5.29 ms peak per slice. A single group and final registration can overrun the slice. The test cycles through 41, 15, 0 and 41 cells, restoring all 5629 nodes. It checks instance data, complete LOD counts and no new cached variants as the route changes. Keep the same display distances, population, renderer and controls.
+
+All 14 headless tests and real Vulkan readback passed. 65.91 MiB signed release installed on 22101320I. Ride Now 2485.8 ms. The earlier 63.92 ms phone frame has no per-stage trace. PC timings alone cannot establish its cause.
+
 ## N1 owner ride on 22101320I, 2026-12-30
 
 Release 6dbb3bd, Daldali free roam via Rajendra Path and Dariyapur Gola Road. Warm Ride Now 1.589 s. The earlier first ride after install was 2.811 s. Both are below 5 s. No change to graphics, population, GDScript handling or controls.

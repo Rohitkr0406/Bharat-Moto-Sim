@@ -46,7 +46,7 @@ func _run() -> void:
 		for i in 16:
 			await process_frame
 		var deadline := Time.get_ticks_msec()+30000
-		while chunks.task!=-1 or not chunks.queue.is_empty():
+		while chunks.attaching!=null or chunks.task!=-1 or not chunks.queue.is_empty():
 			if Time.get_ticks_msec()>=deadline:
 				push_error("Chunk stream timeout")
 				quit(1)
