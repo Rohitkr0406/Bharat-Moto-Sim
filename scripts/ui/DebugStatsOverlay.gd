@@ -45,6 +45,7 @@ var _log_worst_ms: float = 0.0
 var _log_phys_sum_ms: float = 0.0
 var _log_proc_sum_ms: float = 0.0
 var _log_start_phys_frames: int = 0
+var _last_traffic_us := Vector4i.ZERO
 var _prev_frame_usec: int = 0
 
 # BENCH state machine
@@ -176,6 +177,7 @@ func _tools_visible() -> bool:
 
 func set_session_active(active: bool) -> void:
 	session_active = active
+	TrafficDirector.profile_ride = active and overlay_enabled
 	if not active and _bench_running:
 		cancel_bench()
 	_reset_log_window()
@@ -189,6 +191,7 @@ func set_session_active(active: bool) -> void:
 
 func set_overlay_enabled(on: bool) -> void:
 	overlay_enabled = on
+	TrafficDirector.profile_ride = on and session_active
 	if _panel != null:
 		_panel.visible = on
 	if _bench_btn != null:
@@ -348,6 +351,10 @@ static func gather_stats(tree: SceneTree) -> Dictionary:
 	}
 
 
+func _exit_tree() -> void:
+	TrafficDirector.profile_ride = false
+
+
 func _notification(what: int) -> void:
 	# Keep the raw wall clock intact. Mark interruptions so a pause can be
 	# distinguished from a stalled renderer in the same logcat capture.
@@ -379,8 +386,14 @@ func _process(delta: float) -> void:
 	var wall_dt_ms := float(now_usec - _prev_frame_usec) / 1000.0 if _prev_frame_usec > 0 else delta * 1000.0
 	_prev_frame_usec = now_usec
 	var frame_ms := maxf(delta * 1000.0, wall_dt_ms)
+	var totals := Vector4i(TrafficDirector.prof_veh_us, TrafficDirector.prof_haz_us,
+		TrafficDirector.prof_td_us, TrafficDirector.prof_cld_us)
 	if wall_dt_ms > 50.0 and not _bench_running:
+		var spent := totals - _last_traffic_us
+		print("PERF cost vehicles_us=%d hazards_us=%d director_us=%d city_us=%d" % [
+			spent.x, spent.y, spent.z, spent.w])
 		print("PERF hitch t_ms=%d wall_ms=%.2f" % [Time.get_ticks_msec(), wall_dt_ms])
+	_last_traffic_us = totals
 	var wall_dt_s := clampf(wall_dt_ms / 1000.0, 0.0, 2.0)
 
 	var paused := is_inside_tree() and get_tree().paused
@@ -422,6 +435,7 @@ func _process(delta: float) -> void:
 			float(TrafficDirector.prof_recycle_us) * inv_fr,
 		])
 		TrafficDirector.reset_prof_counters()
+		_last_traffic_us = Vector4i.ZERO
 		_log_start_phys_frames = Engine.get_physics_frames()
 		_log_elapsed_s = 0.0
 		_log_frames = 0

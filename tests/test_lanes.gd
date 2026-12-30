@@ -9,6 +9,7 @@ func run() -> void:
 	root.add_child(world)
 	world.add_child(life)
 	life.setup(world, "patna", Vector3.ZERO, null, null, Callable())
+	TrafficDirector.reset_prof_counters()
 	var cars := life._all_vehicles
 	print("Fleet ", life.fleet_counts.keys())
 	var worst := 0.0
@@ -42,7 +43,7 @@ func run() -> void:
 					contacts += 1
 	var edges: int = life.network.used_edges()
 	print("5min cars=%d edges=%d rings=%d contact_ticks=%d max_stop=%.2f angle=%.2f" % [cars.size(),edges,rings.size(),contacts,worst,angle])
-	quit(0 if life.fleet_counts.size() == Fleet.catalog.size() and edges == PatnaRoadGraph.EDGES.size() and rings.size() == 2 and contacts == 0 and angle <= 10 and worst <= 20 else 1)
+	quit(0 if TrafficDirector.prof_veh_ticks > 0 and TrafficDirector.prof_veh_us > 0 and life.fleet_counts.size() == Fleet.catalog.size() and edges == PatnaRoadGraph.EDGES.size() and rings.size() == 2 and contacts == 0 and angle <= 10 and worst <= 20 else 1)
 
 func overlap(a: TrafficAgent,b: TrafficAgent) -> bool:
 	var d := a.position-b.position

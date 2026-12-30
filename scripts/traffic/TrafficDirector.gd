@@ -42,7 +42,8 @@ var _sleep_check_timer: float = 0.0
 var _overtake_candidate: TrafficAgent = null
 var _overtake_signaled: bool = false
 
-# Debug-only CPU profiler accumulators (reset every 2 s by DebugStatsOverlay)
+# Enable in release only during a recorded ride.
+static var profile_ride := false
 static var prof_veh_us: int = 0
 static var prof_veh_ticks: int = 0
 static var prof_veh_aware_us: int = 0
@@ -360,7 +361,7 @@ func check_overtaking_clearance(from_pos: Vector3, forward_dir: Vector3, overtak
 func _process(delta: float) -> void:
 	if bike_body == null:
 		return
-	var _pt0 := Time.get_ticks_usec() if OS.is_debug_build() else 0
+	var _pt0 := Time.get_ticks_usec() if profile_ride or OS.is_debug_build() else 0
 
 	_horn_cooldown = maxf(0.0, _horn_cooldown - delta)
 	_beam_cooldown = maxf(0.0, _beam_cooldown - delta)
@@ -403,7 +404,7 @@ func _process(delta: float) -> void:
 				a.notify_player_signal(bike_pos, bike_fwd, false, true)
 
 	_monitor_traffic_safety(bike_pos, bike_fwd, bike_right, now)
-	if OS.is_debug_build():
+	if profile_ride or OS.is_debug_build():
 		prof_td_us += Time.get_ticks_usec() - _pt0
 		prof_td_frames += 1
 

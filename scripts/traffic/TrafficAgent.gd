@@ -558,6 +558,8 @@ func get_blindspot_zone_for(world_pos: Vector3) -> String:
 func _physics_process(delta: float) -> void:
 	if is_sleeping or waypoints.size() < 2 or vehicle_type == "parked_scooter":
 		return
+	var _prof := TrafficDirector.profile_ride or OS.is_debug_build()
+	var _pt0 := Time.get_ticks_usec() if _prof else 0
 	if network != null:
 		lane_time += delta
 		var p := bike_ref.global_position if bike_ref != null else Vector3.ONE * 1e5
@@ -571,9 +573,10 @@ func _physics_process(delta: float) -> void:
 			for lamp in _tail_mats:
 				lamp.emission_energy_multiplier = 4.2 if pose.w < velocity.length() - 0.025 else 1.1
 		velocity = -global_basis.z * pose.w
+		if _prof:
+			TrafficDirector.prof_veh_us += Time.get_ticks_usec() - _pt0
+			TrafficDirector.prof_veh_ticks += 1
 		return
-	var _prof := OS.is_debug_build()
-	var _pt0 := Time.get_ticks_usec() if _prof else 0
 
 	# Hysteresis switch between simple plain-transform far mode (>55m) and full simulation (<45m)
 	var bike_dist_sq := -1.0

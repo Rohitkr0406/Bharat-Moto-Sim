@@ -19,6 +19,12 @@ Plan: [PERF_PLAN.md](../PERF_PLAN.md). Do the first step that is not DONE.
 | N8 | Port remaining gameplay to Rust | BLOCKED (partial port, owner parity) | Native instance buffers, lesson and violation calculations, optional clutch, torque, steering, lateral grip and yaw. Shared GDScript events, suspension, longitudinal forces and braking remain. Gameplay switch resets off at app start. |
 | N9 | Realism | BLOCKED (owner photos) | Four road-adjacent parks clipped with solid rail boundaries and entrances. Street furniture on 74/74 Patna segments. Blender side windows and shop vertex AO. Optional 6-minute cycle with headlight and visual rain. No identifiable owner Patna originals in project, so no photo trim sheet. Eight-road visual acceptance NOT VERIFIED (owner). |
 
+## N4 traffic recycling costs, 2026-12-30
+
+A single recycling pass can pick four lanes with up to 80 attempts each. Pooled Patna vehicles retain their model and cruise speed, so skip unused catalog searches and keep the random draws. Score and reject candidates before scanning car positions. No changes to density, clearance, allowed tiers, view checks or draw distances.
+
+PC headless `tests/test_respawn_cost.gd` uses 41 vehicles and 400 groups of four picks. Exact pre-change lane sequence hash 943845712 preserved across 1600 choices. Median 1018 to 300–510 μs, p95 6625 to 1060–1775 μs, max 13377 to 1564–2465 μs in local runs. This is an isolated measurement. Release debug overlay now samples the native lane path as well as legacy traffic. The next phone log can compare PERF cost with PERF hitch and PERF chunk records. Attribution of earlier phone spikes is still open.
+
 ## N7 capture and asset checks, 2026-12-30
 
 - Record with `python tools/capture_ride.py build/ride.log --adb $adb` using a fresh output name and the SDK adb path. Enable Show Debug Perf Stats in Gameplay and leave BENCH alone during the ride. Use `python tools/phone_perf.py build/ride.log --start HH:MM:SS.mmm` with the first complete interval after setup. A pause, background event or BENCH invalidates a continuous run. Keep the original log including any interrupted attempts.

@@ -197,7 +197,7 @@ func _process(delta: float) -> void:
 		return
 	if not _is_district_within_range(TrafficDirector.SLEEP_DIST_M):
 		return
-	var _prof := OS.is_debug_build()
+	var _prof := TrafficDirector.profile_ride or OS.is_debug_build()
 	var _pt0 := Time.get_ticks_usec() if _prof else 0
 	# Animate sidewalk walkers smoothly every frame (zero physics cost!)
 	_step_walkers(delta)
@@ -276,13 +276,13 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 	var attempts := 80 if network != null else (24 if prefer_respawn_band else 4)
 
 	for attempt: int in range(attempts):
-		var cand := _sample_random_edge_spec(seed_idx + attempt * 13)
+		var cand := _sample_random_edge_spec(seed_idx + attempt * 13, prefer_respawn_band)
 		if cand.is_empty():
 			continue
 		var start_p: Vector3 = cand["start_p"]
-		if not _is_spot_clear_of_traffic(start_p, 9.0 if network != null else 4.2):
-			continue
 		if not prefer_respawn_band:
+			if not _is_spot_clear_of_traffic(start_p, 9.0 if network != null else 4.2):
+				continue
 			if bike_ref == null or not is_instance_valid(bike_ref) or start_p.distance_to(bpos) >= 9.5:
 				return cand
 			best_spec = cand
@@ -308,7 +308,11 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 			score += 30.0
 		# Prefer closer side of band (80-150m) so streets stay lively
 		score -= absf(dist - 115.0) * 0.1
+		# Only a better score can change the result. Reject inferior
+		# candidates before scanning the traffic registry. Keep every RNG draw.
 		if score > best_score:
+			if not _is_spot_clear_of_traffic(start_p, 9.0 if network != null else 4.2):
+				continue
 			best_score = score
 			best_spec = cand
 			if in_band and not in_view:
@@ -317,7 +321,7 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 	return best_spec
 
 
-func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
+func _sample_random_edge_spec(seed_idx: int, recycling: bool) -> Dictionary:
 	var wps: Array[Vector3] = []
 	var model_path := "vehicles/auto_rickshaw.glb"
 	var v_type := "auto_rickshaw"
@@ -339,10 +343,14 @@ func _sample_random_edge_spec(seed_idx: int) -> Dictionary:
 		lane_off_abs = clampf(e.width * 0.24, 0.87, 2.5)
 		wps = [Vector3(ends.x, world_origin.y, ends.y), Vector3(ends.z, world_origin.y, ends.w)]
 		var roll := _rng.randf()
-		v_type = Fleet.pick(tier, fleet_counts, roll)
-		var spec: Dictionary = Fleet.catalog[v_type]
-		model_path = "vehicles/fleet/" + spec.model + "_0.glb"
-		speed_mps = spec.speed * _rng.randf_range(0.9, 1.1)
+		# Patna pool agents retain their existing model and cruise speed.
+		# Consume the same speed draw so start positions stay deterministic.
+		var speed_factor := _rng.randf_range(0.9, 1.1)
+		if not recycling:
+			v_type = Fleet.pick(tier, fleet_counts, roll)
+			var spec: Dictionary = Fleet.catalog[v_type]
+			model_path = "vehicles/fleet/" + spec.model + "_0.glb"
+			speed_mps = spec.speed * speed_factor
 
 	elif city_mode == "marine_drive":
 		var edges := MarineDriveRoadGraph.EDGES
@@ -446,10 +454,10 @@ func _recycle_far_vehicles() -> void:
 		return
 	var bpos := bike_ref.global_position
 	var alive: Array[TrafficAgent] = []
+	var camera := get_viewport().get_camera_3d()
 	for ag: TrafficAgent in _spawned_vehicles:
 		if not is_instance_valid(ag):
 			continue
-		var camera := get_viewport().get_camera_3d()
 		var seen := camera != null and camera.is_position_in_frustum(ag.global_position)
 		if (ag.reached_path_end or ag.global_position.distance_to(bpos) > CULL_DIST_M) and (network == null or (not seen and ag.global_position.distance_to(bpos) > 60.0)):
 			if traffic_director != null:
@@ -472,7 +480,6 @@ func _recycle_far_vehicles() -> void:
 			var road: Dictionary = PatnaRoadGraph.EDGES[int(spec.lane) >> 1]
 			if not road.tier in Fleet.catalog[candidate.vehicle_type].tiers:
 				break
-			var camera := get_viewport().get_camera_3d()
 			if camera != null and camera.is_position_in_frustum(start_p):
 				break
 		if start_p.distance_to(bpos) > CULL_DIST_M - 10.0:

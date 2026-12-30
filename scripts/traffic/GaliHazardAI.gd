@@ -226,7 +226,7 @@ func notify_horn(bike_pos: Vector3) -> bool:
 func _physics_process(delta: float) -> void:
 	if is_sleeping or bike_ref == null or completed:
 		return
-	var _prof := OS.is_debug_build()
+	var _prof := TrafficDirector.profile_ride or OS.is_debug_build()
 	var _pt0 := Time.get_ticks_usec() if _prof else 0
 	_physics_process_impl(delta)
 	if _prof:
