@@ -77,8 +77,8 @@ fn sanitized(old: &VarDictionary, x: f64, y: f64, size: f64, alpha: f64) -> VarD
     let mut row = widget(
         x.clamp(0.04, 0.96),
         y.clamp(0.06, 0.94),
-        size.clamp(0.60, 1.80),
-        alpha.clamp(0.30, 1.),
+        size.clamp(RideLayout::min_scale(), RideLayout::max_scale()),
+        alpha.clamp(RideLayout::min_opacity(), RideLayout::max_opacity()),
     );
     row.set(
         "hidden",
@@ -90,6 +90,26 @@ fn sanitized(old: &VarDictionary, x: f64, y: f64, size: f64, alpha: f64) -> VarD
 }
 #[godot_api]
 impl RideLayout {
+    #[func]
+    fn min_scale() -> f64 {
+        0.60
+    }
+    #[func]
+    fn max_scale() -> f64 {
+        1.80
+    }
+    #[func]
+    fn min_opacity() -> f64 {
+        0.30
+    }
+    #[func]
+    fn max_opacity() -> f64 {
+        1.00
+    }
+    #[func]
+    fn grid_step() -> f64 {
+        0.025
+    }
     #[func]
     fn preset(mode: i32) -> VarDictionary {
         let mut result = VarDictionary::new();
@@ -105,7 +125,7 @@ impl RideLayout {
     }
     #[func]
     fn snap(v: f64) -> f64 {
-        (v / 0.025 + 0.5).floor() * 0.025
+        (v / Self::grid_step() + 0.5).floor() * Self::grid_step()
     }
     #[func]
     fn responsive(view: Vector2) -> f64 {
@@ -179,10 +199,13 @@ impl RideLayout {
                 continue;
             };
             let row = cfg.to::<VarDictionary>();
-            let scale = (value(&row, "scale", 1.).clamp(0.6, 1.8) * responsive).clamp(0.45, 2.25);
+            let scale = (value(&row, "scale", 1.).clamp(Self::min_scale(), Self::max_scale())
+                * responsive)
+                .clamp(0.45, 2.25);
             control.set("scale", &(Vector2::ONE * (scale as f32)).to_variant());
             let mut tint = control.get("modulate").to::<Color>();
-            tint.a = value(&row, "opacity", 0.92).clamp(0.3, 1.) as f32;
+            tint.a =
+                value(&row, "opacity", 0.92).clamp(Self::min_opacity(), Self::max_opacity()) as f32;
             control.set("modulate", &tint.to_variant());
             let size = control.get("size").to::<Vector2>();
             let min = control.get("custom_minimum_size").to::<Vector2>();

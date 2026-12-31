@@ -101,3 +101,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Port RTO tracking, lesson progression and coaching to Rust. Signed APK B0A6609F3247840C4957E7715643919DC36E8F6DF0F8D0BEF75CB3E4B0AEABAB arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Move ride controls to Rust and isolate steering reference from APK. Signed APK D530B497938001F433064F5F9084594C801A112B72ECDC9926935D658C879FD5 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Port minimap interaction and layout settings to Rust. Signed APK B82C0355E95A39F395CF38E8160DBFC3E2C4FABA610A738C0B68885A9EBD3F02 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

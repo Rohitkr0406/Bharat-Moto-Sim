@@ -38,7 +38,7 @@ const COL_BLUE := Color("#4bbdff")
 @export var bike_body: MotorcycleBody
 @export var input_ctrl: RideInput
 
-var customizer: HUDCustomizer = HUDCustomizer.new()
+var customizer: RideLayout = RideLayout.new()
 var widgets: Dictionary = {} # widget_id -> Control
 var edit_mode: bool = false
 const EXTRAS := {"Route": Vector2(246,72),"Map":Vector2(168,126),"Warp":Vector2(104,44),"Bench":Vector2(82,40)}
@@ -86,7 +86,8 @@ var _free_roam_zone_id: String = "CityArterial"
 var _zone_warp_btn: Button
 var _zone_warp_drawer: PanelContainer
 var _zone_warp_buttons: Dictionary = {} # zone_id -> Button
-var _minimap: MiniMapWidget
+var _minimap: PanelContainer
+var _navigator: RideNavigator
 
 var _fps_panel: PanelContainer
 var _fps_lbl: Label
@@ -190,7 +191,7 @@ func _ready() -> void:
 	_ensure_input_signals()
 
 	for mode: int in [RideInput.TILT_GYRO, RideInput.DUAL_THUMB, RideInput.CLAW_4F]:
-		customizer.load_mode(mode)
+		customizer.load_layout(mode, "")
 
 	get_viewport().size_changed.connect(_apply_current_layout)
 	visibility_changed.connect(func():
@@ -541,10 +542,11 @@ func _build_top_cluster_and_coach() -> void:
 		_zone_warp_buttons[zid] = zb
 
 	# 2b. Live Patna Kadamkuan / Daldali 2D Vector MiniMap (tap to expand full map)
-	_minimap = MiniMapWidget.new()
+	_minimap = preload("res://scenes/ui/StreetNavigator.tscn").instantiate() as PanelContainer
+	_navigator = _minimap.get_node("Navigator") as RideNavigator
 	_minimap.name = "PatnaMiniMap"
 	_minimap.visible = false
-	_minimap.landmark_warp_requested.connect(func(_nid: String, wpos: Vector3):
+	_navigator.landmark_warp_requested.connect(func(_nid: String, wpos: Vector3):
 		if bike_body != null and _free_roam_active:
 			bike_body.reset_bike(Transform3D(bike_body.global_transform.basis, wpos))
 	)
@@ -1213,8 +1215,8 @@ func _build_editor_bar() -> void:
 	_apply_lbl_font(sz_lbl, 13, COL_MUTED, true)
 	sliders.add_child(sz_lbl)
 	_editor_scale_slider = HSlider.new()
-	_editor_scale_slider.min_value = HUDCustomizer.MIN_SCALE
-	_editor_scale_slider.max_value = HUDCustomizer.MAX_SCALE
+	_editor_scale_slider.min_value = RideLayout.min_scale()
+	_editor_scale_slider.max_value = RideLayout.max_scale()
 	_editor_scale_slider.step = 0.05
 	_editor_scale_slider.custom_minimum_size = Vector2(140, 24)
 	_editor_scale_slider.value_changed.connect(_on_editor_scale_changed)
@@ -1225,8 +1227,8 @@ func _build_editor_bar() -> void:
 	_apply_lbl_font(op_lbl, 13, COL_MUTED, true)
 	sliders.add_child(op_lbl)
 	_editor_opacity_slider = HSlider.new()
-	_editor_opacity_slider.min_value = HUDCustomizer.MIN_OPACITY
-	_editor_opacity_slider.max_value = HUDCustomizer.MAX_OPACITY
+	_editor_opacity_slider.min_value = RideLayout.min_opacity()
+	_editor_opacity_slider.max_value = RideLayout.max_opacity()
 	_editor_opacity_slider.step = 0.05
 	_editor_opacity_slider.custom_minimum_size = Vector2(140, 24)
 	_editor_opacity_slider.value_changed.connect(_on_editor_opacity_changed)
@@ -1306,7 +1308,7 @@ func _draw_editor_grid() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.x <= 10.0 or vp.y <= 10.0:
 		return
-	var step := HUDCustomizer.GRID_STEP_NORM
+	var step := RideLayout.grid_step()
 	var steps_count := int(roundf(1.0 / step))
 	var snap_on := customizer.grid_snap_enabled
 	for i: int in range(1, steps_count):
@@ -1390,7 +1392,7 @@ func set_edit_mode(enabled: bool) -> void:
 		_editor_snap_btn.set_pressed_no_signal(customizer.grid_snap_enabled)
 		_editor_grid_overlay.queue_redraw()
 	else:
-		customizer.save_mode(_current_mode())
+		customizer.save_layout(_current_mode(), "")
 	for wid: String in widgets.keys():
 		var ctrl := widgets[wid] as Control
 		ctrl.visible = _is_widget_visible(wid)
@@ -1437,7 +1439,7 @@ func _current_mode() -> int:
 
 
 func _layout_top_chrome(vp_size: Vector2) -> void:
-	var ui_scale := HUDCustomizer.compute_responsive_scale(vp_size)
+	var ui_scale := RideLayout.responsive(vp_size)
 	var margin := clampf(minf(vp_size.x, vp_size.y) * 0.012, 8.0, 20.0)
 
 	if _dash_panel != null:
@@ -1500,7 +1502,7 @@ func _apply_current_layout() -> void:
 		if rc != null:
 			var cfg: Dictionary = customizer.get_mode_layout(mode).get("RecenterTiltBtn", {"ny": 0.22, "scale": 0.92})
 			if float(cfg.get("ny", 0.22)) > 0.50:
-				var resp := HUDCustomizer.compute_responsive_scale(vp_size)
+				var resp := RideLayout.responsive(vp_size)
 				var eff_sc := clampf(float(cfg.get("scale", 0.92)) * resp, 0.45, 2.25)
 				var bw := maxf(rc.size.x, rc.custom_minimum_size.x) * eff_sc
 				var bh := maxf(rc.size.y, rc.custom_minimum_size.y) * eff_sc
@@ -1981,7 +1983,7 @@ func _sync_extras() -> void:
 				active = _free_roam_active
 			"Map":
 				actual = _minimap
-				active = _minimap.map_active
+				active = _navigator.map_active
 			"Bench":
 				actual = bench_control
 				if is_instance_valid(actual):
@@ -2086,9 +2088,9 @@ func _process(delta: float) -> void:
 				map_origin = Vector3.ZERO
 				show_mm = true
 				m_mode = "patna"
-		if _minimap.bike_body != bike_body:
-			_minimap.bike_body = bike_body
-		if _minimap.map_active != show_mm or _minimap.map_origin != map_origin or _minimap.map_mode != m_mode:
-			_minimap.set_map_context(map_origin, show_mm, _free_roam_active, m_mode)
+		if _navigator.bike_body != bike_body:
+			_navigator.bike_body = bike_body
+		if _navigator.map_active != show_mm or _navigator.map_origin != map_origin or _navigator.map_mode != m_mode or _navigator.allow_warp != _free_roam_active:
+			_navigator.set_map_context(map_origin, show_mm, _free_roam_active, m_mode, MarineDriveRoadGraph.streets if m_mode == "marine_drive" else PatnaRoadGraph.streets)
 
 	RideLayout.dashboard(self, bike_body, dt, COL_GREEN, COL_SAFFRON, COL_RED, COL_BLUE)

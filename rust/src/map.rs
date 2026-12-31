@@ -484,3 +484,198 @@ impl Canvas {
         );
     }
 }
+
+// The full-screen overlay lives under the HUD so map zoom is independent of
+// the layout editor's mini-map scale. Packed scene connections survive reparenting.
+struct MapControls {
+    panel: Gd<Node>,
+    mini: Gd<Node>,
+    street: Gd<Node>,
+    overlay: Gd<Node>,
+    full: Gd<Node>,
+    title: Gd<Node>,
+    bold: Variant,
+    semi: Variant,
+}
+#[derive(GodotClass)]
+#[class(base=Node,init)]
+struct RideNavigator {
+    base: Base<Node>,
+    #[var]
+    bike_body: Option<Gd<Node3D>>,
+    #[var]
+    map_active: bool,
+    #[var]
+    allow_warp: bool,
+    #[var]
+    map_mode: GString,
+    #[var]
+    map_origin: Vector3,
+    streets: Option<Gd<StreetMap>>,
+    controls: Option<MapControls>,
+    last: GString,
+}
+#[godot_api]
+impl INode for RideNavigator {
+    fn ready(&mut self) {
+        let panel = self.base().get_parent().unwrap();
+        let overlay = self.base().get_node_as::<Node>("FullPatnaMapOverlay");
+        let column = overlay.get_node_as::<Node>("Frame/Column");
+        let title = column.get_node_as::<Node>("Header/Title");
+        let legend = column.get_node_as::<Node>("Header/Legend");
+        let mini = panel.get_node_as::<Node>("Column/Canvas");
+        let street = panel.get_node_as::<Node>("Column/Street");
+        let full = column.get_node_as::<Node>("Canvas");
+        let bold = title.get("theme_override_fonts/font");
+        let semi = legend.get("theme_override_fonts/font");
+        self.controls = Some(MapControls {
+            panel,
+            mini,
+            street,
+            overlay,
+            full,
+            title,
+            bold,
+            semi,
+        });
+        self.base_mut().call_deferred("attach_overlay", &[]);
+    }
+    fn process(&mut self, _delta: f64) {
+        if !self.map_active {
+            return;
+        }
+        let (Some(b), Some(map), Some(c)) = (&self.bike_body, &self.streets, &mut self.controls)
+        else {
+            return;
+        };
+        if !b.is_instance_valid() {
+            return;
+        }
+        let p = b.get_global_position() - self.map_origin;
+        let row = map.bind().street(Vector2::new(p.x, p.z));
+        let name = row
+            .get("street_name")
+            .map(|v| v.stringify())
+            .unwrap_or_else(|| {
+                if self.map_mode == "marine_drive" {
+                    "Marine Drive".into()
+                } else {
+                    "Daldali Rd".into()
+                }
+            });
+        if self.last != name {
+            c.street.set("text", &name.to_variant());
+            self.last = name;
+        }
+        c.mini.call("queue_redraw", &[]);
+        if c.overlay.get("visible").to::<bool>() {
+            c.full.call("queue_redraw", &[]);
+        }
+    }
+}
+#[godot_api]
+impl RideNavigator {
+    #[signal]
+    fn landmark_warp_requested(id: GString, position: Vector3);
+    #[func]
+    fn attach_overlay(&mut self) {
+        if let Some(c) = &mut self.controls {
+            if let Some(root) = c.panel.get_parent() {
+                c.overlay
+                    .call("reparent", &[root.to_variant(), false.to_variant()]);
+            }
+        }
+    }
+    #[func]
+    fn set_map_context(
+        &mut self,
+        origin: Vector3,
+        active: bool,
+        warp: bool,
+        mode: GString,
+        map: Gd<StreetMap>,
+    ) {
+        self.map_origin = origin;
+        self.map_active = active;
+        self.allow_warp = warp;
+        self.map_mode = mode;
+        self.streets = Some(map);
+        if let Some(c) = &mut self.controls {
+            c.panel.set("visible", &active.to_variant());
+            let title = if self.map_mode == "marine_drive" {
+                "MARINE DRIVE · JP SETU · ATAL PATH"
+            } else {
+                "PATNA KADAMKUAN / DALDALI ROAD MAP"
+            };
+            c.title.set("text", &title.to_variant());
+            if !active {
+                c.overlay.set("visible", &false.to_variant());
+            }
+        }
+    }
+    #[func]
+    fn expand_map(&mut self) {
+        if let Some(c) = &mut self.controls {
+            c.overlay.set("visible", &true.to_variant());
+            c.full.call("queue_redraw", &[]);
+        }
+    }
+    #[func]
+    fn close_map(&mut self) {
+        if let Some(c) = &mut self.controls {
+            c.overlay.set("visible", &false.to_variant());
+        }
+    }
+    fn paint_map(&self, full: bool) {
+        if let (Some(c), Some(map)) = (&self.controls, &self.streets) {
+            let canvas = if full { &c.full } else { &c.mini };
+            map.bind().paint(
+                canvas.clone(),
+                self.bike_body.clone().filter(|b| b.is_instance_valid()),
+                self.map_origin,
+                full,
+                c.bold.clone(),
+                c.semi.clone(),
+            );
+        }
+    }
+    #[func]
+    fn draw_mini(&self) {
+        self.paint_map(false);
+    }
+    #[func]
+    fn draw_full(&self) {
+        self.paint_map(true);
+    }
+    #[func]
+    fn map_input(&mut self, event: Gd<godot::classes::InputEvent>) {
+        if !self.allow_warp
+            || !event.is_class("InputEventMouseButton")
+            || !event.is_pressed()
+            || event.get("button_index").to::<i32>() != 1
+        {
+            return;
+        }
+        let (Some(c), Some(map)) = (&self.controls, &self.streets) else {
+            return;
+        };
+        let (id, position) = {
+            let m = map.bind();
+            let (scale, offset) = m.projection(c.full.get("size").to());
+            let point = (event.get("position").to::<Vector2>() - offset) / scale.max(0.001) as f32;
+            let id = m.nearest(point);
+            let p = m.point(id.clone());
+            let y = if self.map_mode == "marine_drive" {
+                m.height(id.clone())
+            } else {
+                0.
+            };
+            (id, self.map_origin + Vector3::new(p.x, y + 0.35, p.y))
+        };
+        self.base_mut().emit_signal(
+            "landmark_warp_requested",
+            &[id.to_variant(), position.to_variant()],
+        );
+        self.close_map();
+    }
+}

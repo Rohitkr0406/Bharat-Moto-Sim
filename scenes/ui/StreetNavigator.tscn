@@ -1,0 +1,125 @@
+[gd_scene format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf" id="1"]
+[ext_resource type="FontFile" path="res://assets/fonts/race-Barlow-SemiBold.ttf" id="2"]
+
+[sub_resource type="StyleBoxFlat" id="Mini"]
+bg_color = Color(0.055,0.063,0.078,0.86)
+border_color = Color(0.204,0.282,0.420,1)
+border_width_left = 1
+border_width_right = 1
+border_width_top = 2
+border_width_bottom = 1
+content_margin_left = 4.0
+content_margin_right = 4.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="Frame"]
+bg_color = Color(0.071,0.078,0.094,0.98)
+border_color = Color(0.271,0.961,0.824,1)
+border_width_left = 1
+border_width_right = 1
+border_width_top = 4
+border_width_bottom = 1
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 12.0
+content_margin_bottom = 12.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="Close"]
+bg_color = Color(0.271,0.961,0.824,1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[node name="PatnaMiniMap" type="PanelContainer"]
+custom_minimum_size = Vector2(168,126)
+theme_override_styles/panel = SubResource("Mini")
+
+[node name="Column" type="VBoxContainer" parent="."]
+theme_override_constants/separation = 2
+
+[node name="Canvas" type="Control" parent="Column"]
+clip_contents = true
+custom_minimum_size = Vector2(158,92)
+mouse_filter = 2
+
+[node name="Street" type="Label" parent="Column"]
+text = "Daldali Rd"
+horizontal_alignment = 1
+clip_text = true
+theme_override_fonts/font = ExtResource("1")
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.271,0.961,0.824,1)
+
+[node name="Expand" type="Button" parent="."]
+flat = true
+focus_mode = 0
+
+[node name="Navigator" type="RideNavigator" parent="."]
+
+[node name="FullPatnaMapOverlay" type="Control" parent="Navigator"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+z_index = 40
+
+[node name="Dim" type="ColorRect" parent="Navigator/FullPatnaMapOverlay"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03,0.04,0.06,0.88)
+
+[node name="Frame" type="PanelContainer" parent="Navigator/FullPatnaMapOverlay"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 36.0
+offset_right = -36.0
+offset_top = 64.0
+offset_bottom = -24.0
+theme_override_styles/panel = SubResource("Frame")
+
+[node name="Column" type="VBoxContainer" parent="Navigator/FullPatnaMapOverlay/Frame"]
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Navigator/FullPatnaMapOverlay/Frame/Column"]
+
+[node name="Title" type="Label" parent="Navigator/FullPatnaMapOverlay/Frame/Column/Header"]
+text = "PATNA KADAMKUAN / DALDALI ROAD MAP"
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("1")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.973,0.980,0.988,1)
+
+[node name="Legend" type="Label" parent="Navigator/FullPatnaMapOverlay/Frame/Column/Header"]
+text = "■ Arterial  ■ Market  ■ Narrow Gali  ■ Dead-End  ■ Park"
+theme_override_fonts/font = ExtResource("2")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.675,0.737,0.855,1)
+
+[node name="Close" type="Button" parent="Navigator/FullPatnaMapOverlay/Frame/Column/Header"]
+text = "CLOSE"
+custom_minimum_size = Vector2(96,36)
+focus_mode = 0
+theme_override_fonts/font = ExtResource("1")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("Close")
+theme_override_colors/font_color = Color(0.06,0.07,0.09,1)
+
+[node name="Canvas" type="Control" parent="Navigator/FullPatnaMapOverlay/Frame/Column"]
+size_flags_vertical = 3
+
+[connection signal="draw" from="Column/Canvas" to="Navigator" method="draw_mini"]
+[connection signal="pressed" from="Expand" to="Navigator" method="expand_map"]
+[connection signal="pressed" from="Navigator/FullPatnaMapOverlay/Frame/Column/Header/Close" to="Navigator" method="close_map"]
+[connection signal="draw" from="Navigator/FullPatnaMapOverlay/Frame/Column/Canvas" to="Navigator" method="draw_full"]
+[connection signal="gui_input" from="Navigator/FullPatnaMapOverlay/Frame/Column/Canvas" to="Navigator" method="map_input"]
