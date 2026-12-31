@@ -24,7 +24,7 @@ use godot::{
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct BuildingKit {
+pub(crate) struct BuildingKit {
     base: Base<RefCounted>,
 }
 const DIR: &str = "res://assets/models/modular/";
@@ -75,7 +75,7 @@ impl BuildingKit {
         keys
     }
     #[func]
-    fn ensure_loaded() {
+    pub(crate) fn ensure_loaded() {
         let mut d = store();
         if d.contains_key("trim") {
             return;
@@ -145,7 +145,7 @@ impl BuildingKit {
         }
     }
     #[func]
-    fn set_dusk_mode(dusk: bool) {
+    pub(crate) fn set_dusk_mode(dusk: bool) {
         Self::ensure_loaded();
         store().at("glass").to::<Gd<Resource>>().set(
             "emission_energy_multiplier",
@@ -153,7 +153,7 @@ impl BuildingKit {
         );
     }
     #[func]
-    fn get_variant_mesh(key: GString, tint: i32, sign: i32) -> Option<Gd<Resource>> {
+    pub(crate) fn get_variant_mesh(key: GString, tint: i32, sign: i32) -> Option<Gd<Resource>> {
         Self::ensure_loaded();
         let d = store();
         let mut cache = d.at("variants").to::<VarDictionary>();

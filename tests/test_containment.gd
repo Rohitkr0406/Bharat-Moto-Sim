@@ -115,7 +115,7 @@ func _run() -> void:
 	var p_res: Dictionary = PatnaMapBuilder.build(patna_holder, Vector3.ZERO, Callable(), null, null, false)
 	await _wait_phys(4)
 	var patna_root := patna_holder.get_node("PatnaDaldaliWorld")
-	var drivable: PatnaDrivable = patna_root.get_meta("patna_drivable") as PatnaDrivable
+	var drivable: RoadBoundary = patna_root.get_meta("patna_drivable") as RoadBoundary
 	var p_spawn: Vector3 = (p_res["spawn"] as Transform3D).origin
 	var space := patna_holder.get_world_3d().direct_space_state
 	var ok_p := _flood_check(

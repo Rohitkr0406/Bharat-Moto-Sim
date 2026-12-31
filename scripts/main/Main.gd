@@ -253,7 +253,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		var prefetch := RidePrefetch.new()
 		prefetch.configure(BuildingKit.mesh_keys(), BuildingKit.directory(),
-			BuildingKit.ensure_loaded, BuildingKit.get_variant_mesh, PatnaMapBuilder._create_materials,
+			BuildingKit.ensure_loaded, BuildingKit.get_variant_mesh, RideWorld.street_materials,
 			_patna_map.default_spawn(Vector3.ZERO).origin)
 		add_child(prefetch)
 

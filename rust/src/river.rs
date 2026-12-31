@@ -110,27 +110,7 @@ pub(crate) fn assemble(
         water(&root);
     }
     parent.add_child(&root);
-    for row in root
-        .get_meta("river_labels")
-        .to::<Array<VarDictionary>>()
-        .iter_shared()
-    {
-        let mut holder = root.get_node_as::<Node3D>(&row.at("parent").to::<NodePath>());
-        let mut label = ClassDb::singleton()
-            .instantiate("Label3D")
-            .to::<Gd<Node3D>>();
-        holder.add_child(&label);
-        for field in [
-            "text",
-            "font_size",
-            "pixel_size",
-            "modulate",
-            "transform",
-            "billboard",
-        ] {
-            label.set(field, &row.at(field));
-        }
-    }
+    attach_labels(&root, "river_labels");
     let mut director = traffic.try_to::<Gd<Node>>().ok();
     let graph = StreetMap::marine();
     let map = graph.bind();
@@ -247,5 +227,29 @@ pub(crate) fn asset(model: &Callable, name: GString) -> Variant {
         loader.load(&path).to_variant()
     } else {
         Variant::nil()
+    }
+}
+
+pub(crate) fn attach_labels(root: &Gd<Node3D>, key: &str) {
+    for row in root
+        .get_meta(key)
+        .to::<Array<VarDictionary>>()
+        .iter_shared()
+    {
+        let mut holder = root.get_node_as::<Node3D>(&row.at("parent").to::<NodePath>());
+        let mut label = ClassDb::singleton()
+            .instantiate("Label3D")
+            .to::<Gd<Node3D>>();
+        holder.add_child(&label);
+        for field in [
+            "text",
+            "font_size",
+            "pixel_size",
+            "modulate",
+            "transform",
+            "billboard",
+        ] {
+            label.set(field, &row.at(field));
+        }
     }
 }

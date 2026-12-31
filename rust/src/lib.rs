@@ -3,7 +3,17 @@ use godot::prelude::*;
 struct Bharat;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for Bharat {}
+unsafe impl ExtensionLibrary for Bharat {
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            // Release GPU resources while RenderingServer still exists.
+            let mut engine = godot::classes::Engine::singleton();
+            for key in ["_bharat_mesh_cache", "_bharat_building_kit", "_bharat_curriculum", "_bharat_patna", "_bharat_marine"] {
+                if engine.has_meta(key) { engine.remove_meta(key); }
+            }
+        }
+    }
+}
 
 #[derive(GodotClass)]
 #[class(base=Node, init)]
@@ -45,5 +55,6 @@ mod input;
 mod chunks;
 mod kit;
 mod river;
+mod patna;
 mod course;
 mod city;

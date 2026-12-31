@@ -159,7 +159,7 @@ impl StreetMap {
         Self::district(true)
     }
     #[func]
-    fn patna() -> Gd<Self> {
+    pub(crate) fn patna() -> Gd<Self> {
         Self::district(false)
     }
     #[func]
@@ -258,7 +258,7 @@ impl StreetMap {
         map
     }
     #[func]
-    fn point(&self, id: GString) -> Vector2 {
+    pub(crate) fn point(&self, id: GString) -> Vector2 {
         self.pos(&id.to_string())
     }
     #[func]

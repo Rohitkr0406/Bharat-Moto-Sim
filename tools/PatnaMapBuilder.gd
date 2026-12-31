@@ -65,126 +65,43 @@ const PALETTE_FASCIAS: Array[Color] = [
 ]
 
 
-static func build(
-	parent: Node3D,
-	origin: Vector3,
-	load_model_cb: Callable,
-	bike: MotorcycleBody,
-	traffic_dir: TrafficDirector,
-	is_free_roam: bool = false,
-	spawn_hint := Vector3.INF
-) -> Dictionary:
-	var root := Node3D.new()
-	root.name = "PatnaDaldaliWorld" if not is_free_roam else "DaldaliGaliBranch"
-	root.position = origin
-	parent.add_child(root)
+static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, bike: MotorcycleBody, traffic_dir: TrafficDirector, is_free_roam := false, spawn_hint := Vector3.INF) -> Dictionary:
+	return RideWorld.patna(parent, origin, load_model_cb, bike, traffic_dir, is_free_roam, spawn_hint, WorldBuilder.get_density_scale(), WorldBuilder.time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector])
 
-	var perf_t := Time.get_ticks_usec()
+
+static func author(root: Node3D, is_free_roam: bool) -> void:
+	var origin := Vector3.ZERO
 	var mats := _create_materials()
-	var edge_segments := _precompute_edge_segments()
-	perf_t = WorldBuilder.perf_mark("  daldali_materials_edges", perf_t)
-
-	# 1. Build single unified road union first (T4 bounds & <=25m road-serving filter)
-	var drivable := PatnaDrivable.build_from_graph(edge_segments, is_free_roam)
-	root.set_meta("patna_drivable", drivable)
-
-	# Unified invisible physics ground plane at Y=0.0 + visual dusty city base at Y=-0.08, shrunk to road_bounds + 28m
-	_build_base_terrain(root, mats, drivable)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_terrain", perf_t)
-
-	# 2. Road tiles, kerbs, footpaths/drains, golambars, markings & layer-3 kerb barriers
-	_build_roads_and_junctions(root, origin, mats, edge_segments, drivable)
-	_build_kerb_barriers(root, drivable, is_free_roam)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
-
-	# 4. Dense MultiMesh urban canyon along unified kerb outline (T4: NO off-road backrow!)
-	var chunks := PatnaStream.new()
-	chunks.name = "PatnaChunks"
-	root.add_child(chunks)
-	BuildingKit.ensure_loaded()
-	var spawn_local := spawn_hint - origin
-	var focus := Vector2(spawn_local.x, spawn_local.z) if spawn_local.is_finite() else _patna_map.point("daldali_park")
-	chunks.open_cells(is_free_roam, bike, false, focus, BuildingKit.get_variant_mesh)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
-
-	# 3. Road-touching parks only (isolated parks removed) & trees within <=25m of road
-	_build_parks_and_greenery(root, mats, edge_segments, drivable, chunks.records)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_parks", perf_t)
-
-	# 5. Perimeter boundary walls shrunk tightly around road_bounds + 28m
-	_build_perimeter_walls(root, mats, is_free_roam, drivable)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_walls", perf_t)
-
-	# 6. Hero close-up props along Daldali Rd, Janak Kishore Rd, Chudi Gali, Kadamkuan & Pirmohani
-	_build_street_details(root, load_model_cb, mats, edge_segments)
-	_build_street_furniture(root, edge_segments, drivable)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_street_props", perf_t)
-
-	# 7. Crisp green/white Indian street-name boards at major chaurahas & junctions
+	var edges := _precompute_edge_segments()
+	var road := PatnaDrivable.build_from_graph(edges, is_free_roam)
+	_build_base_terrain(root, mats, road)
+	_build_roads_and_junctions(root, origin, mats, edges, road)
+	_build_kerb_barriers(root, road, is_free_roam)
+	var file := FileAccess.open_compressed("res://assets/patna_%d.bin" % int(is_free_roam), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var recipe: Dictionary = file.get_var()
+	_build_parks_and_greenery(root, mats, edges, road, recipe.chunks)
+	_build_perimeter_walls(root, mats, is_free_roam, road)
+	_build_street_details(root, Callable(), mats, edges)
+	_build_street_furniture(root, edges, road)
 	_build_landmark_signboards(root, mats)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_signboards", perf_t)
-
-	# 8. Initial graph-driven traffic & blind-corner gali hazards
-	var graph_traffic := _populate_graph_traffic_and_hazards(root, load_model_cb, bike, traffic_dir)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_traffic", perf_t)
-
-	# 9. Dense living city assets within <=25m of road
-	_populate_living_patna_props(root, load_model_cb, edge_segments, drivable)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_living_props", perf_t)
-
-	# 10. GTA-style live proximity population streaming (34 vehicles + 30 animated walkers)
-	var life_dir := CityLifeDirector.new()
-	life_dir.name = "PatnaCityLifeDirector"
-	root.add_child(life_dir)
-	life_dir.setup(root, "patna", origin, bike, traffic_dir, load_model_cb, WorldBuilder.get_density_scale())
-	graph_traffic["agents"] = life_dir._all_vehicles
-	if WorldBuilder.time_of_day == "dusk":
-		life_dir.set_dusk_mode(true)
-
-	perf_t = WorldBuilder.perf_mark("  daldali_city_life", perf_t)
-
-	# 11. Pre-built Phase 1 Step 1B vertical slice (daldali_park -> daldali_loha, ~209m)
-	#     with chunked MultiMesh, LOD0/1/2, occluders, <=5 decals/chunk,
-	#     Poly Haven CC0 props, rigged 3-4k Indian pedestrians & dusk shop lights!
-	const SLICE_PATH := "res://scenes/worlds/daldali_slice.scn"
-	if ResourceLoader.exists(SLICE_PATH):
-		var slice_ps := load(SLICE_PATH) as PackedScene
-		if slice_ps != null:
-			var slice_inst := slice_ps.instantiate() as Node3D
-			slice_inst.name = "DaldaliVerticalSlice"
-			root.add_child(slice_inst)
-			var is_dusk := (WorldBuilder.time_of_day == "dusk")
-			BuildingKit.set_dusk_mode(is_dusk)
-			var d_lights := slice_inst.get_node_or_null("SliceDuskShopLights")
-			if d_lights != null:
-				d_lights.visible = is_dusk
-			for sn: Node in slice_inst.find_children("*", "MeshInstance3D", true, false):
-				var smi := sn as MeshInstance3D
-				# Hide slice's separate road strip so the unified PatnaDrivable road blends seamlessly with zero z-fighting.
-				if smi.name.begins_with("RoadMesh_"):
-					smi.visible = false
-					continue
-				if smi.material_override is ShaderMaterial:
-					(smi.material_override as ShaderMaterial).set_shader_parameter("dusk_lift", 1.0 if is_dusk else 0.0)
-			for mn: Node in slice_inst.find_children("*", "MultiMeshInstance3D", true, false):
-				var mmi := mn as MultiMeshInstance3D
-				if mmi.multimesh != null and mmi.multimesh.mesh != null:
-					for si: int in range(mmi.multimesh.mesh.get_surface_count()):
-						var mat := mmi.multimesh.mesh.surface_get_material(si)
-						if mat is StandardMaterial3D and mat.resource_name == "Mat_PatnaGlassSign":
-							(mat as StandardMaterial3D).emission_energy_multiplier = 1.35 if is_dusk else 0.08
-
-	perf_t = WorldBuilder.perf_mark("  daldali_slice_scene", perf_t)
-
+	_populate_living_patna_props(root, Callable(), edges, road)
+	var segments := PackedVector2Array()
+	for segment in road.kerb_segments:
+		segments.append(segment.a)
+		segments.append(segment.b)
+	root.set_meta("boundary", {"bounds": road.road_bounds, "outer": road.outer_rings, "holes": road.hole_rings, "segments": segments})
+	root.set_meta("materials", mats)
+	var hazard_specs: Array[Dictionary] = [
+		{"node": "daldali_kabiraj", "off": Vector2(-1.8, -4.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
+		{"node": "daldali_janak", "off": Vector2(1.9, 6.0), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.LEFT},
+		{"node": "daldali_loha", "off": Vector2(-1.8, -5.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
+		{"node": "janak_mid", "off": Vector2(0.0, -2.1), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.BACK},
+		{"node": "chudi_gali_mid", "off": Vector2(-1.5, 0.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
+		{"node": "kadamkuan_chauraha", "off": Vector2(-3.2, -2.5), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.RIGHT},
+		{"node": "pirmohani_chowk", "off": Vector2(3.0, -2.8), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.LEFT},
+		{"node": "park_mid", "off": Vector2(0.0, 2.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.FORWARD},
+		{"node": "lane2_s", "off": Vector2(-1.4, -4.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
+	]
 	var spawn := _patna_map.default_spawn(origin)
 	var checkpoints: Array[Vector3] = []
 	var turn_zones: Array[Dictionary] = []
@@ -197,12 +114,8 @@ static func build(
 		turn_zones.append({"pos": origin + Vector3(_patna_map.point("daldali_janak").x, 0.4, _patna_map.point("daldali_janak").y), "dir": "left", "checked": false})
 		turn_zones.append({"pos": origin + Vector3(_patna_map.point("rajendra_janak").x, 0.4, _patna_map.point("rajendra_janak").y), "dir": "right", "checked": false})
 
-	return {
-		"spawn": spawn,
-		"checkpoints": checkpoints,
-		"turn_zones": turn_zones,
-		"graph_traffic": graph_traffic,
-	}
+	root.set_meta("course_plan", {"spawn": spawn, "checkpoints": checkpoints, "turn_zones": turn_zones})
+	root.set_meta("hazards", hazard_specs)
 
 
 static func _precompute_edge_segments() -> Array[Dictionary]:
@@ -604,7 +517,7 @@ static func _build_roads_and_junctions(parent: Node3D, origin: Vector3, mats: Di
 		for mt: Transform3D in median_transforms:
 			var sb := StaticBody3D.new()
 			sb.collision_layer = 1
-			sb.add_to_group("world_obstacle")
+			sb.add_to_group("world_obstacle", true)
 			sb.position = mt.origin
 			var m_w := mt.basis.x.length()
 			var m_h := mt.basis.y.length()
@@ -655,7 +568,7 @@ static func _build_kerb_barriers(parent: Node3D, drivable: PatnaDrivable, is_fre
 			sb.collision_layer = 4 # layer 3 only: player mask includes it; traffic/camera ignore it
 			sb.collision_mask = 0
 			sb.physics_material_override = pm
-			sb.add_to_group("road_barrier")
+			sb.add_to_group("road_barrier", true)
 			tile_bodies[tid] = sb
 		var body := tile_bodies[tid] as StaticBody3D
 		var t_dir := ab / seg_len
@@ -691,7 +604,7 @@ static func _build_roundabout_island(parent: Node3D, mats: Dictionary, center: V
 	var sb := StaticBody3D.new()
 	sb.name = "PatnaRoundaboutCollider"
 	sb.collision_layer = 1
-	sb.add_to_group("world_obstacle")
+	sb.add_to_group("world_obstacle", true)
 	sb.position = Vector3(center.x, 0.35, center.y)
 	var cs := CollisionShape3D.new()
 	var sh := CylinderShape3D.new()
@@ -785,7 +698,7 @@ static func _subtract_lots(land: Array[PackedVector2Array], cuts: Array[PackedVe
 
 static func _park_border(parent: Node3D, poly: PackedVector2Array, walls: Array[Transform3D], rails: Array[Transform3D]) -> void:
 	var body := StaticBody3D.new()
-	body.add_to_group("world_obstacle")
+	body.add_to_group("world_obstacle", true)
 	parent.add_child(body)
 	var gate := false
 	for i in poly.size():
@@ -1245,7 +1158,7 @@ static func _make_wall(parent: Node3D, wname: String, pos: Vector3, sz: Vector3,
 	sb.name = wname
 	sb.position = pos
 	sb.collision_layer = 1
-	sb.add_to_group("world_obstacle")
+	sb.add_to_group("world_obstacle", true)
 	var col := CollisionShape3D.new()
 	var bx := BoxShape3D.new()
 	bx.size = sz
@@ -1258,38 +1171,6 @@ static func _make_wall(parent: Node3D, wname: String, pos: Vector3, sz: Vector3,
 	mi.mesh = bm
 	sb.add_child(mi)
 	parent.add_child(sb)
-
-
-static func _populate_graph_traffic_and_hazards(
-	parent: Node3D,
-	load_model_cb: Callable,
-	bike: MotorcycleBody,
-	traffic_dir: TrafficDirector
-) -> Dictionary:
-	# Seven former fixed-route agents now share the Patna pool.
-	var spawned_agents: Array[TrafficAgent] = []
-	# Blind-corner pedestrians, stray cows & stray dogs at key Patna gali junctions
-	var hazard_specs: Array[Dictionary] = [
-		{"node": "daldali_kabiraj", "off": Vector2(-1.8, -4.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
-		{"node": "daldali_janak", "off": Vector2(1.9, 6.0), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.LEFT},
-		{"node": "daldali_loha", "off": Vector2(-1.8, -5.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
-		{"node": "janak_mid", "off": Vector2(0.0, -2.1), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.BACK},
-		{"node": "chudi_gali_mid", "off": Vector2(-1.5, 0.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
-		{"node": "kadamkuan_chauraha", "off": Vector2(-3.2, -2.5), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.RIGHT},
-		{"node": "pirmohani_chowk", "off": Vector2(3.0, -2.8), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.LEFT},
-		{"node": "park_mid", "off": Vector2(0.0, 2.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.FORWARD},
-		{"node": "lane2_s", "off": Vector2(-1.4, -4.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
-	]
-	for hs: Dictionary in hazard_specs:
-		var np: Vector2 = _patna_map.point(str(hs["node"])) + (hs["off"] as Vector2)
-		var hz := GaliHazardAI.new()
-		hz.position = Vector3(np.x, 0.0, np.y)
-		parent.add_child(hz)
-		hz.setup_hazard(_load_scene(load_model_cb, str(hs["model"])), hs["kind"], hs["dir"] as Vector3, bike)
-		if traffic_dir != null:
-			traffic_dir.register_hazard(hz)
-
-	return {"agents": spawned_agents}
 
 
 static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable, segs: Array[Dictionary], drivable: PatnaDrivable) -> void:
@@ -1320,7 +1201,7 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 	deco_col_body.name = "PatnaDecoColliders"
 	deco_col_body.collision_layer = 1
 	deco_col_body.collision_mask = 0
-	deco_col_body.add_to_group("world_obstacle")
+	deco_col_body.add_to_group("world_obstacle", true)
 	var deco_box_chai := BoxShape3D.new(); deco_box_chai.size = Vector3(2.2, 2.1, 1.4)
 	var deco_box_chair := BoxShape3D.new(); deco_box_chair.size = Vector3(1.2, 0.85, 1.2)
 	var deco_box_scooter := BoxShape3D.new(); deco_box_scooter.size = Vector3(0.72, 1.15, 1.72)
@@ -1481,7 +1362,7 @@ static func _place_speed_breaker(parent: Node3D, load_model_cb: Callable, pos: V
 		holder.add_child(inst)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
-	sb.add_to_group("surface_speed_breaker")
+	sb.add_to_group("surface_speed_breaker", true)
 	var col := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = Vector3(width_m * 0.9, 0.12, 0.55)
@@ -1507,7 +1388,7 @@ static func _place_pothole(parent: Node3D, load_model_cb: Callable, pos: Vector3
 		holder.add_child(inst)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
-	sb.add_to_group("surface_pothole")
+	sb.add_to_group("surface_pothole", true)
 	var col := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = Vector3(1.25, 0.03, 1.25)
@@ -1538,7 +1419,7 @@ static func _place_obstacle_prop(parent: Node3D, load_model_cb: Callable, rel_pa
 	var sb := StaticBody3D.new()
 	sb.name = "PatnaObstacleProp"
 	sb.collision_layer = 1
-	sb.add_to_group("world_obstacle")
+	sb.add_to_group("world_obstacle", true)
 	var col := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = col_size

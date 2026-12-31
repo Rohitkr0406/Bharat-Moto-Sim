@@ -138,7 +138,7 @@ func build_world(
 	var origins := PackedVector3Array([Vector3.ZERO, FREE_ROAM_RTO_ORIGIN, FREE_ROAM_CITY_ORIGIN,
 		FREE_ROAM_DALDALI_ORIGIN, FREE_ROAM_MARINE_DRIVE_ORIGIN])
 	var parts: Array[Callable] = [RideWorld.yard, RideWorld.rto, RideWorld.city.bind(get_density_scale(), time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector]),
-		PatnaMapBuilder.build, RideWorld.marine.bind(get_density_scale(), time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector])]
+		RideWorld.patna.bind(get_density_scale(), time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector]), RideWorld.marine.bind(get_density_scale(), time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector])]
 	var hint := get_free_roam_spawn_for_zone(free_roam_spawn_zone).origin if world_name == "FreeRoamWorld" else Vector3.INF
 	return RideWorld.assemble(self, world_name, free_roam_spawn_zone, origins, hint, parts, bike, traffic_dir, lesson_mgr)
 
@@ -174,13 +174,13 @@ func _connect_free_roam_zones(root: Node3D) -> void:
 	stripe_mat.albedo_color = Color(0.95, 0.85, 0.18)
 	stripe_mat.roughness = 0.7
 
-	# 3. Seamless non-overlapping asphalt bridge between CityArterial east edge (X=+5.8) & PatnaDrivable.WEST_ENTRY_A
-	var bridge_end_x: float = FREE_ROAM_DALDALI_ORIGIN.x + PatnaDrivable.WEST_ENTRY_A.x
+	# 3. Seamless non-overlapping asphalt bridge between CityArterial east edge (X=+5.8) & RideWorld.west_entry()
+	var bridge_end_x: float = FREE_ROAM_DALDALI_ORIGIN.x + RideWorld.west_entry().x
 	var bridge_start_x: float = 5.8
 	var bridge_len: float = bridge_end_x - bridge_start_x
 	var bridge_cx: float = (bridge_start_x + bridge_end_x) * 0.5
-	var bridge_cz: float = FREE_ROAM_DALDALI_ORIGIN.z + PatnaDrivable.WEST_ENTRY_A.y
-	var bridge_w: float = PatnaDrivable.WEST_ENTRY_HALF_W * 2.0
+	var bridge_cz: float = FREE_ROAM_DALDALI_ORIGIN.z + RideWorld.west_entry().y
+	var bridge_w: float = RideWorld.west_half_width() * 2.0
 	var gali_bridge_mat: StandardMaterial3D = road_mat.duplicate() as StandardMaterial3D
 	gali_bridge_mat.uv1_scale = Vector3(12.0, 2.0, 1.0)
 	_make_connector_slab(root, "FreeRoamCityToDaldaliBridge", Vector3(bridge_len, 0.5, bridge_w), Vector3(bridge_cx, -0.25, bridge_cz), gali_bridge_mat)
@@ -189,7 +189,7 @@ func _connect_free_roam_zones(root: Node3D) -> void:
 	b_pm.friction = 0.02
 	b_pm.bounce = 0.0
 	for bside: Array in [["N", -1.0], ["S", 1.0]]:
-		var sz_off: float = float(bside[1]) * (PatnaDrivable.WEST_ENTRY_HALF_W + 0.18)
+		var sz_off: float = float(bside[1]) * (RideWorld.west_half_width() + 0.18)
 		var kerb_mi := MeshInstance3D.new()
 		kerb_mi.name = "FreeRoamWestBridgeKerb%s" % str(bside[0])
 		var kbm := BoxMesh.new()

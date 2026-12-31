@@ -165,7 +165,7 @@ func _check_west_corridor_containment(fr_root: Node3D, space: PhysicsDirectSpace
 			fails.append("Legacy curb node still exists: " + legacy_name)
 
 	var patna_root := fr_root.get_node_or_null("DaldaliGaliBranch") as Node3D
-	var drivable: PatnaDrivable = patna_root.get_meta("patna_drivable") as PatnaDrivable if patna_root != null else null
+	var drivable: RoadBoundary = patna_root.get_meta("patna_drivable") as RoadBoundary if patna_root != null else null
 	if drivable == null:
 		fails.append("Missing patna_drivable metadata on DaldaliGaliBranch")
 		return fails

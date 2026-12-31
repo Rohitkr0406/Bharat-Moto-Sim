@@ -1,5 +1,6 @@
 const PATHS: &[&str] = &[
     "res://scenes/worlds/daldali_slice.scn",
+    crate::patna::BRANCH,
     "res://assets/textures/modular/patna_glass_sign.png",
     "res://assets/textures/modular/patna_glass_sign_emit.png",
     "res://assets/textures/modular/patna_shutter_atlas.png",

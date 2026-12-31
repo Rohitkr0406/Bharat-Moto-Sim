@@ -10,6 +10,36 @@ struct RideWorld {
 #[godot_api]
 impl RideWorld {
     #[func]
+    fn patna(
+        parent: Gd<Node3D>,
+        origin: Vector3,
+        model: Callable,
+        bike: Variant,
+        traffic: Variant,
+        free: bool,
+        hint: Vector3,
+        density: f64,
+        dusk: bool,
+        actors: VarArray,
+    ) -> VarDictionary {
+        crate::patna::assemble(
+            parent, origin, model, bike, traffic, free, hint, density, dusk, actors,
+        )
+    }
+    #[func]
+    fn street_materials() -> VarDictionary {
+        crate::patna::materials()
+    }
+    #[func]
+    fn west_entry() -> Vector2 {
+        Vector2::new(-520., 100.)
+    }
+    #[func]
+    fn west_half_width() -> f32 {
+        6.5
+    }
+
+    #[func]
     fn city(
         parent: Gd<Node3D>,
         origin: Vector3,

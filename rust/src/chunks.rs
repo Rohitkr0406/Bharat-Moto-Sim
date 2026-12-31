@@ -98,7 +98,7 @@ impl CellJob {
 
 #[derive(GodotClass)]
 #[class(base=Node3D,init)]
-struct PatnaStream {
+pub(crate) struct PatnaStream {
     base: Base<Node3D>,
     #[var]
     records: VarDictionary,
@@ -144,13 +144,12 @@ impl PatnaStream {
         self.prepared = prepare(&self.records.at(key).to(), key);
     }
     #[func]
-    fn open_cells(
+    pub(crate) fn open_cells(
         &mut self,
         free: bool,
         target: Option<Gd<Node3D>>,
         street_only: bool,
         focus: Vector2,
-        variant: Callable,
     ) {
         self.bike = target;
         let path = format!("res://assets/patna_{}.bin", free as i32);
@@ -201,11 +200,8 @@ impl PatnaStream {
                         } else {
                             format!("{stem}_lod{level}")
                         };
-                        let mut args = VarArray::new();
-                        args.push(&key.to_variant());
-                        args.push(&(-1).to_variant());
-                        args.push(&sign.to_variant());
-                        levels.push((level, variant.callv(&args)));
+                        let mesh = crate::kit::BuildingKit::get_variant_mesh((&key).into(), -1, sign as i32);
+                        levels.push((level, mesh.to_variant()));
                     }
                     self.variants.insert(name, levels);
                 }
