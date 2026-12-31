@@ -66,7 +66,7 @@ const PALETTE_FASCIAS: Array[Color] = [
 
 
 static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, bike: MotorcycleBody, traffic_dir: TrafficDirector, is_free_roam := false, spawn_hint := Vector3.INF) -> Dictionary:
-	return RideWorld.patna(parent, origin, load_model_cb, bike, traffic_dir, is_free_roam, spawn_hint, WorldBuilder.get_density_scale(), WorldBuilder.time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector])
+	return RideWorld.patna(parent, origin, load_model_cb, bike, traffic_dir, is_free_roam, spawn_hint, WorldBuilder.get_density_scale(), WorldBuilder.time_of_day == "dusk", [TrafficAgent, CityLifeDirector])
 
 
 static func author(root: Node3D, is_free_roam: bool) -> void:
@@ -92,15 +92,15 @@ static func author(root: Node3D, is_free_roam: bool) -> void:
 	root.set_meta("boundary", {"bounds": road.road_bounds, "outer": road.outer_rings, "holes": road.hole_rings, "segments": segments})
 	root.set_meta("materials", mats)
 	var hazard_specs: Array[Dictionary] = [
-		{"node": "daldali_kabiraj", "off": Vector2(-1.8, -4.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
-		{"node": "daldali_janak", "off": Vector2(1.9, 6.0), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.LEFT},
-		{"node": "daldali_loha", "off": Vector2(-1.8, -5.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
-		{"node": "janak_mid", "off": Vector2(0.0, -2.1), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.BACK},
-		{"node": "chudi_gali_mid", "off": Vector2(-1.5, 0.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.RIGHT},
-		{"node": "kadamkuan_chauraha", "off": Vector2(-3.2, -2.5), "model": "props/stray_cow.glb", "kind": GaliHazardAI.HazardKind.STRAY_COW, "dir": Vector3.RIGHT},
-		{"node": "pirmohani_chowk", "off": Vector2(3.0, -2.8), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.LEFT},
-		{"node": "park_mid", "off": Vector2(0.0, 2.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.HazardKind.PEDESTRIAN, "dir": Vector3.FORWARD},
-		{"node": "lane2_s", "off": Vector2(-1.4, -4.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
+		{"node": "daldali_kabiraj", "off": Vector2(-1.8, -4.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.PEDESTRIAN, "dir": Vector3.RIGHT},
+		{"node": "daldali_janak", "off": Vector2(1.9, 6.0), "model": "props/stray_cow.glb", "kind": GaliHazardAI.STRAY_COW, "dir": Vector3.LEFT},
+		{"node": "daldali_loha", "off": Vector2(-1.8, -5.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.STRAY_DOG, "dir": Vector3.RIGHT},
+		{"node": "janak_mid", "off": Vector2(0.0, -2.1), "model": "props/pedestrian.glb", "kind": GaliHazardAI.PEDESTRIAN, "dir": Vector3.BACK},
+		{"node": "chudi_gali_mid", "off": Vector2(-1.5, 0.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.PEDESTRIAN, "dir": Vector3.RIGHT},
+		{"node": "kadamkuan_chauraha", "off": Vector2(-3.2, -2.5), "model": "props/stray_cow.glb", "kind": GaliHazardAI.STRAY_COW, "dir": Vector3.RIGHT},
+		{"node": "pirmohani_chowk", "off": Vector2(3.0, -2.8), "model": "props/stray_dog.glb", "kind": GaliHazardAI.STRAY_DOG, "dir": Vector3.LEFT},
+		{"node": "park_mid", "off": Vector2(0.0, 2.0), "model": "props/pedestrian.glb", "kind": GaliHazardAI.PEDESTRIAN, "dir": Vector3.FORWARD},
+		{"node": "lane2_s", "off": Vector2(-1.4, -4.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.STRAY_DOG, "dir": Vector3.RIGHT},
 	]
 	var spawn := _patna_map.default_spawn(origin)
 	var checkpoints: Array[Vector3] = []

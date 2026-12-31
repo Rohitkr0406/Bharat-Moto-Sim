@@ -182,11 +182,11 @@ static func build(
 	_spawn_traffic(gali_root, load_model_cb, "vehicles/auto_rickshaw.glb", "auto_rickshaw", auto_wps, 4.3, bike, traffic_dir)
 
 	# Blind-corner pop-out hazards emerging from alley gaps & reacting to horn
-	_spawn_hazard(gali_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.HazardKind.PEDESTRIAN, origin + Vector3(-2.35, 0.0, -48.0), Vector3.RIGHT, bike, traffic_dir)
-	_spawn_hazard(gali_root, load_model_cb, "props/stray_cow.glb", GaliHazardAI.HazardKind.STRAY_COW, origin + Vector3(2.25, 0.0, -96.0), Vector3.LEFT, bike, traffic_dir)
-	_spawn_hazard(gali_root, load_model_cb, "props/stray_dog.glb", GaliHazardAI.HazardKind.STRAY_DOG, origin + Vector3(-2.30, 0.0, -142.0), Vector3.RIGHT, bike, traffic_dir)
-	_spawn_hazard(gali_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.HazardKind.PEDESTRIAN, origin + Vector3(2.35, 0.0, -176.0), Vector3.LEFT, bike, traffic_dir)
-	_spawn_hazard(gali_root, load_model_cb, "props/stray_cow.glb", GaliHazardAI.HazardKind.STRAY_COW, origin + Vector3(-2.25, 0.0, -192.0), Vector3.RIGHT, bike, traffic_dir)
+	_spawn_hazard(gali_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.PEDESTRIAN, origin + Vector3(-2.35, 0.0, -48.0), Vector3.RIGHT, bike, traffic_dir)
+	_spawn_hazard(gali_root, load_model_cb, "props/stray_cow.glb", GaliHazardAI.STRAY_COW, origin + Vector3(2.25, 0.0, -96.0), Vector3.LEFT, bike, traffic_dir)
+	_spawn_hazard(gali_root, load_model_cb, "props/stray_dog.glb", GaliHazardAI.STRAY_DOG, origin + Vector3(-2.30, 0.0, -142.0), Vector3.RIGHT, bike, traffic_dir)
+	_spawn_hazard(gali_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.PEDESTRIAN, origin + Vector3(2.35, 0.0, -176.0), Vector3.LEFT, bike, traffic_dir)
+	_spawn_hazard(gali_root, load_model_cb, "props/stray_cow.glb", GaliHazardAI.STRAY_COW, origin + Vector3(-2.25, 0.0, -192.0), Vector3.RIGHT, bike, traffic_dir)
 
 	var spawn_pos := origin + Vector3(0.9, 0.35, 0.0)
 	var checkpoints: Array[Vector3] = []
@@ -538,7 +538,7 @@ static func _spawn_hazard(
 	parent: Node3D,
 	load_model_cb: Callable,
 	rel_model: String,
-	kind: GaliHazardAI.HazardKind,
+	kind: int,
 	pos: Vector3,
 	cross_dir: Vector3,
 	bike: MotorcycleBody,

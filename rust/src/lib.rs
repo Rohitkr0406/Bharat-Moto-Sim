@@ -37,6 +37,7 @@ mod powertrain;
 mod rules;
 mod traffic;
 mod population;
+mod hazard;
 mod sound;
 mod session;
 mod view;

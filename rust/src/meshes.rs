@@ -3,7 +3,7 @@ use godot::classes::{ClassDb, Engine, Node3D, PackedScene, ResourceLoader};
 use godot::prelude::*;
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct StaticMeshBatcher {
+pub(crate) struct StaticMeshBatcher {
     base: Base<RefCounted>,
 }
 
@@ -157,7 +157,7 @@ impl Batch {
 #[godot_api]
 impl StaticMeshBatcher {
     #[func]
-    fn merge_subtree_into_single_mesh(
+    pub(crate) fn merge_subtree_into_single_mesh(
         root: Option<Gd<Node3D>>,
         key: GString,
         shadow: bool,

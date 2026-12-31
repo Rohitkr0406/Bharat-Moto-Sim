@@ -92,19 +92,19 @@ static func build_city(
 	# City bus stop shelter & stopped city bus on player's lane (+X) with blind-spot pedestrian
 	_build_bus_shelter(city_root, origin + Vector3(6.8, 0.16, -112.0), mats)
 	_place_prop(city_root, load_model_cb, "vehicles/indian_bus.glb", origin + Vector3(4.2, 0.0, -114.0), 0.0, "world_obstacle")
-	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.HazardKind.PEDESTRIAN, origin + Vector3(4.9, 0.0, -119.5), Vector3.LEFT, bike, traffic_dir)
+	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.PEDESTRIAN, origin + Vector3(4.9, 0.0, -119.5), Vector3.LEFT, bike, traffic_dir)
 
 	# Opposite-lane stopped bus + blind-spot pedestrian
 	_place_prop(city_root, load_model_cb, "vehicles/indian_bus.glb", origin + Vector3(-3.6, 0.0, -128.0), 0.0, "world_obstacle")
-	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.HazardKind.PEDESTRIAN, origin + Vector3(-4.5, 0.0, -135.0), Vector3.RIGHT, bike, traffic_dir)
+	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.PEDESTRIAN, origin + Vector3(-4.5, 0.0, -135.0), Vector3.RIGHT, bike, traffic_dir)
 
 	# Sudden car-door opening hazards on both sides of the arterial
-	_spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.HazardKind.CAR_DOOR, origin + Vector3(-4.1, 0.0, -58.0), Vector3.RIGHT, bike, traffic_dir)
-	var right_door_hz: Node3D = _spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.HazardKind.CAR_DOOR, origin + Vector3(4.6, 0.0, -158.0), Vector3.LEFT, bike, traffic_dir)
+	_spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.CAR_DOOR, origin + Vector3(-4.1, 0.0, -58.0), Vector3.RIGHT, bike, traffic_dir)
+	var right_door_hz: Node3D = _spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.CAR_DOOR, origin + Vector3(4.6, 0.0, -158.0), Vector3.LEFT, bike, traffic_dir)
 	right_door_hz.rotation_degrees.y = 180.0
 
 	# Crosswalk pedestrian stepping off curb before Intersection 2
-	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.HazardKind.PEDESTRIAN, origin + Vector3(5.0, 0.0, -189.0), Vector3.LEFT, bike, traffic_dir)
+	_spawn_hazard(city_root, load_model_cb, "props/pedestrian.glb", GaliHazardAI.PEDESTRIAN, origin + Vector3(5.0, 0.0, -189.0), Vector3.LEFT, bike, traffic_dir)
 
 	# Moving city arterial traffic (2-way)
 	_spawn_traffic(city_root, load_model_cb, "vehicles/auto_rickshaw.glb", "auto_rickshaw", [origin + Vector3(-2.4, 0.0, -20.0), origin + Vector3(-2.4, 0.0, -245.0), origin + Vector3(2.4, 0.0, -245.0), origin + Vector3(2.4, 0.0, -20.0)], 7.2, bike, traffic_dir)
@@ -645,7 +645,7 @@ static func _spawn_hazard(
 	parent: Node3D,
 	load_model_cb: Callable,
 	rel_model: String,
-	kind: GaliHazardAI.HazardKind,
+	kind: int,
 	pos: Vector3,
 	cross_dir: Vector3,
 	bike: MotorcycleBody,

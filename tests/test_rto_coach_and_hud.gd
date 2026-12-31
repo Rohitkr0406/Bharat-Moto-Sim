@@ -178,54 +178,54 @@ static func run(tree: SceneTree) -> void:
 	var hz := GaliHazardAI.new()
 	holder.add_child(hz)
 	hz.global_position = Vector3(0, 0, -16.0)
-	hz.setup_hazard(null, GaliHazardAI.HazardKind.PEDESTRIAN, Vector3.RIGHT, bike)
+	hz.setup_hazard(null, GaliHazardAI.PEDESTRIAN, Vector3.RIGHT, bike)
 	var evaded := [false]
 	hz.hazard_evaded_safely.connect(func(_n: String) -> void: evaded[0] = true)
 
-	hz._physics_process(0.1) # <= 22m -> PEEKING
-	assert_true(hz.phase == GaliHazardAI.HazardPhase.PEEKING, "Pedestrian at 16m must enter PEEKING phase")
+	hz.advance_hazard(0.1) # <= 22m -> PEEKING
+	assert_true(hz.phase == GaliHazardAI.PEEKING, "Pedestrian at 16m must enter PEEKING phase")
 	var alerted := hz.notify_horn(bike.global_position)
-	assert_true(alerted and hz.alerted_by_horn and hz.phase == GaliHazardAI.HazardPhase.HOLDING,
+	assert_true(alerted and hz.alerted_by_horn and hz.phase == GaliHazardAI.HOLDING,
 		"Horn 16m away must alert blind-spot hazard into HOLDING")
 	hz.global_position = Vector3(0, 0, -10.0)
-	hz._physics_process(0.1)
+	hz.advance_hazard(0.1)
 	assert_true(evaded[0], "Alerted hazard at trigger distance must emit hazard_evaded_safely")
 
 	# 3b. Unalerted stray dog peek-then-dart
 	var dog := GaliHazardAI.new()
 	holder.add_child(dog)
 	dog.global_position = Vector3(0, 0, -18.0)
-	dog.setup_hazard(null, GaliHazardAI.HazardKind.STRAY_DOG, Vector3.LEFT, bike)
+	dog.setup_hazard(null, GaliHazardAI.STRAY_DOG, Vector3.LEFT, bike)
 	var surprised := [false]
 	dog.hazard_surprise_triggered.connect(func(_n: String) -> void: surprised[0] = true)
-	dog._physics_process(0.1)
-	assert_true(dog.phase == GaliHazardAI.HazardPhase.PEEKING, "Stray dog at 18m must enter PEEKING phase")
+	dog.advance_hazard(0.1)
+	assert_true(dog.phase == GaliHazardAI.PEEKING, "Stray dog at 18m must enter PEEKING phase")
 	dog.global_position = Vector3(0, 0, -10.0)
-	dog._physics_process(0.1)
-	assert_true(surprised[0] and dog.phase == GaliHazardAI.HazardPhase.DARTING,
+	dog.advance_hazard(0.1)
+	assert_true(surprised[0] and dog.phase == GaliHazardAI.DARTING,
 		"Unalerted stray dog at trigger distance must enter DARTING and emit hazard_surprise_triggered")
 
 	# 3c. Stubborn stray cow requires persistent horn (brief tap does not yield; sustained honk yields)
 	var cow := GaliHazardAI.new()
 	holder.add_child(cow)
 	cow.global_position = Vector3(0, 0, -18.0)
-	cow.setup_hazard(null, GaliHazardAI.HazardKind.STRAY_COW, Vector3.RIGHT, bike)
-	cow._physics_process(0.1)
-	assert_true(cow.phase == GaliHazardAI.HazardPhase.BLOCKING, "Stray cow at 18m must enter BLOCKING")
+	cow.setup_hazard(null, GaliHazardAI.STRAY_COW, Vector3.RIGHT, bike)
+	cow.advance_hazard(0.1)
+	assert_true(cow.phase == GaliHazardAI.BLOCKING, "Stray cow at 18m must enter BLOCKING")
 	var tap_yield := cow.notify_horn(bike.global_position)
-	cow._physics_process(0.1)
+	cow.advance_hazard(0.1)
 	assert_true(not tap_yield and not cow.alerted_by_horn and cow.horn_persistence_progress < 1.0,
 		"Brief single horn tap must NOT make stubborn cow yield")
 	bike.horn_pressed = true
 	for _i in range(24):
-		cow._physics_process(0.05) # 1.2s sustained horn > 0.95s threshold
+		cow.advance_hazard(0.05) # 1.2s sustained horn > 0.95s threshold
 	bike.horn_pressed = false
-	assert_true(cow.alerted_by_horn and cow.horn_persistence_progress >= 1.0 and (cow.phase == GaliHazardAI.HazardPhase.YIELDING or cow.phase == GaliHazardAI.HazardPhase.HOLDING),
+	assert_true(cow.alerted_by_horn and cow.horn_persistence_progress >= 1.0 and (cow.phase == GaliHazardAI.YIELDING or cow.phase == GaliHazardAI.HOLDING),
 		"Sustained horn >= 0.95s must make stubborn cow yield")
 
 	for enabled in [true, false]:
 		cow.set_beginner_coach_active(enabled)
-		cow._physics_process(0.05)
+		cow.advance_hazard(0.05)
 		assert_true(cow.find_child("CoachHintRing", true, false) == null, "Coach must never create hazard rings")
 	holder.queue_free()
 

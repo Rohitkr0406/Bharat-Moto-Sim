@@ -194,7 +194,7 @@ pub(crate) fn assemble(
         .to::<Array<VarDictionary>>()
         .iter_shared()
     {
-        let mut h = actor(&actors, 1);
+        let mut h = crate::hazard::GaliHazardAI::new_alloc();
         let p = map.point(spec.at("node").to()) + spec.at("off").to::<Vector2>();
         h.set("position", &Vector3::new(p.x, 0., p.y).to_variant());
         root.add_child(&h);
@@ -211,7 +211,7 @@ pub(crate) fn assemble(
             td.call("register_hazard", &[h.to_variant()]);
         }
     }
-    let mut life = actor(&actors, 2);
+    let mut life = actor(&actors, 1);
     life.set_name("PatnaCityLifeDirector");
     root.add_child(&life);
     life.call(

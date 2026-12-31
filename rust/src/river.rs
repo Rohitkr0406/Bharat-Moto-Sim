@@ -144,7 +144,7 @@ pub(crate) fn assemble(
         }
     }
     for id in ["kurji_park", "lct_ghat"] {
-        let mut h = actor(&actors, 1);
+        let mut h = crate::hazard::GaliHazardAI::new_alloc();
         h.set(
             "position",
             &(map.position_3d(id.into()) + Vector3::new(0., 0., 11.2)).to_variant(),
@@ -163,7 +163,7 @@ pub(crate) fn assemble(
             td.call("register_hazard", &[h.to_variant()]);
         }
     }
-    let mut life = actor(&actors, 2);
+    let mut life = actor(&actors, 1);
     life.set_name("MarineDriveCityLifeDirector");
     root.add_child(&life);
     life.call(

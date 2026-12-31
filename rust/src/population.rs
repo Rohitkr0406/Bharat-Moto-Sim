@@ -2,7 +2,7 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct Population {
+pub(crate) struct Population {
     base: Base<RefCounted>,
 }
 
@@ -212,7 +212,7 @@ impl Population {
     }
 
     #[func]
-    fn warning(distance: f64, cow: bool, yielded: bool, triggered: bool) -> i32 {
+    pub(crate) fn warning(distance: f64, cow: bool, yielded: bool, triggered: bool) -> i32 {
         if distance > 26. {
             return 0;
         }
@@ -225,7 +225,7 @@ impl Population {
     // Phase IDs mirror GaliHazardAI.HazardPhase. The second value is the
     // one-shot outcome: safe (+1), surprise (-1), or no trigger (0).
     #[func]
-    fn hazard(
+    pub(crate) fn hazard(
         mut phase: i32,
         cow: bool,
         door: bool,

@@ -212,7 +212,7 @@ pub(crate) fn build(
             }
         } else {
             let v = marker.get_meta("hazard").to::<VarArray>();
-            let mut h = actor(&actors, 1);
+            let mut h = crate::hazard::GaliHazardAI::new_alloc();
             h.set("position", &marker.get_position().to_variant());
             root.add_child(&h);
             h.call(
@@ -229,7 +229,7 @@ pub(crate) fn build(
         marker.free();
     }
     if !highway {
-        let mut life = actor(&actors, 2);
+        let mut life = actor(&actors, 1);
         life.set_name("CityArterialLifeDirector");
         root.add_child(&life);
         life.call(

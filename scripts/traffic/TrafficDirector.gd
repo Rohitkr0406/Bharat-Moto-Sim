@@ -42,15 +42,20 @@ var _overtake_candidate: TrafficAgent = null
 var _overtake_signaled: bool = false
 
 # Enable in release only during a recorded ride.
-static var profile_ride := false
+static var profile_ride := false:
+	set(value):
+		profile_ride = value
+		GaliHazardAI.profile(value)
 static var prof_veh_us: int = 0
 static var prof_veh_ticks: int = 0
 static var prof_veh_aware_us: int = 0
 static var prof_veh_lat_us: int = 0
 static var prof_veh_move_us: int = 0
 static var prof_veh_sep_us: int = 0
-static var prof_haz_us: int = 0
-static var prof_haz_ticks: int = 0
+static var prof_haz_us: int:
+	get: return GaliHazardAI.profile_us()
+static var prof_haz_ticks: int:
+	get: return GaliHazardAI.profile_ticks()
 static var prof_td_us: int = 0
 static var prof_td_frames: int = 0
 static var prof_cld_us: int = 0
@@ -66,8 +71,7 @@ static func reset_prof_counters() -> void:
 	prof_veh_lat_us = 0
 	prof_veh_move_us = 0
 	prof_veh_sep_us = 0
-	prof_haz_us = 0
-	prof_haz_ticks = 0
+	GaliHazardAI.reset_profile()
 	prof_td_us = 0
 	prof_td_frames = 0
 	prof_cld_us = 0

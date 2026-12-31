@@ -121,3 +121,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Assemble city and highway scenes with native lights, crossings and traffic. Signed APK BFA80821B6691C5811E56EC49596135EE0C59727617FE931297EA75C4E13ACF9 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Assemble packed Patna streets, boundary queries, labels and hazards in Rust. Signed APK E2879D2C59BBD3F1A7F10F207B8054000628757E73358569E87EF6F3CEA93205 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Port GaliHazardAI to native CharacterBody3D with selective Godot bindings. Signed APK ADA44CB822E86DDF20803B8CA23959F938C3AFE35C54C07E641264DD1674E035 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

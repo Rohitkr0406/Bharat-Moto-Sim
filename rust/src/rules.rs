@@ -105,7 +105,7 @@ impl RideRules {
     }
 
     #[func]
-    fn horn(feed: f64, held: f64, threshold: f64, dt: f64) -> PackedFloat64Array {
+    pub(crate) fn horn(feed: f64, held: f64, threshold: f64, dt: f64) -> PackedFloat64Array {
         let next = if feed > 0. {
             held + dt
         } else {
@@ -128,7 +128,7 @@ impl RideRules {
     // Return signed speed, progress and the next HazardPhase. Motion is applied
     // in Godot by CharacterBody3D so collision callbacks stay on the main thread.
     #[func]
-    fn crossing(
+    pub(crate) fn crossing(
         phase: i32,
         dog: bool,
         dt: f64,
@@ -236,7 +236,7 @@ impl RideRules {
     }
 
     #[func]
-    fn cow(
+    pub(crate) fn cow(
         phase: i32,
         dt: f64,
         dist: f64,
