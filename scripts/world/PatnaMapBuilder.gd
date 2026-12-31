@@ -101,10 +101,10 @@ static func build(
 	var chunks := PatnaStream.new()
 	chunks.name = "PatnaChunks"
 	root.add_child(chunks)
-	PatnaModularKit.ensure_loaded()
+	BuildingKit.ensure_loaded()
 	var spawn_local := spawn_hint - origin
 	var focus := Vector2(spawn_local.x, spawn_local.z) if spawn_local.is_finite() else PatnaRoadGraph.get_node_pos("daldali_park")
-	chunks.open_cells(is_free_roam, bike, false, focus, PatnaModularKit.get_variant_mesh)
+	chunks.open_cells(is_free_roam, bike, false, focus, BuildingKit.get_variant_mesh)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
 
@@ -161,7 +161,7 @@ static func build(
 			slice_inst.name = "DaldaliVerticalSlice"
 			root.add_child(slice_inst)
 			var is_dusk := (WorldBuilder.time_of_day == "dusk")
-			PatnaModularKit.set_dusk_mode(is_dusk)
+			BuildingKit.set_dusk_mode(is_dusk)
 			var d_lights := slice_inst.get_node_or_null("SliceDuskShopLights")
 			if d_lights != null:
 				d_lights.visible = is_dusk

@@ -250,3 +250,86 @@ impl StaticMeshBatcher {
         }
     }
 }
+
+#[derive(GodotClass)]
+#[class(base=RefCounted,init)]
+struct RideFleet {
+    base: Base<RefCounted>,
+}
+const FLEET: &str = "res://assets/models/vehicles/fleet/";
+#[godot_api]
+impl RideFleet {
+    #[func]
+    fn directory() -> GString {
+        FLEET.into()
+    }
+    #[func]
+    fn catalog() -> VarDictionary {
+        let mut d = cache();
+        if let Some(data) = d.get("_fleet_catalog") {
+            return data.to();
+        }
+        let data =
+            crate::storage::RideFiles::read_map(GString::from(&format!("{FLEET}catalog.json")));
+        if let Ok(c) = data.try_to::<VarDictionary>() {
+            d.set("_fleet_catalog", &c);
+            return c;
+        }
+        godot_error!("Vehicle catalog unavailable");
+        VarDictionary::new()
+    }
+    #[func]
+    fn add_models(agent: Gd<Node3D>, id: GString, base: Gd<PackedScene>) {
+        let model = Self::catalog()
+            .at(&id)
+            .to::<VarDictionary>()
+            .at("model")
+            .to::<GString>();
+        let index = agent.instance_id().to_i64().rem_euclid(5) as usize;
+        let mut data = cache();
+        if !data.contains_key("_paints") {
+            let shader = resource(
+                "Shader",
+                &[(
+                    "code",
+                    r#"
+shader_type spatial;
+uniform sampler2D palette : source_color, filter_nearest;
+uniform float paint_id;
+void fragment() {
+	float slot = floor(UV.x * 16.0);
+	if (slot == 5.0) { slot = paint_id; }
+	ALBEDO = texture(palette, vec2((slot+0.5)/16.0,0.5)).rgb;
+	ROUGHNESS = 0.55;
+}
+"#
+                    .to_variant(),
+                )],
+            );
+            let palette = ResourceLoader::singleton()
+                .load(&format!("{FLEET}palette.png"))
+                .to_variant();
+            let mut paints = VarArray::new();
+            for slot in [5., 7., 8., 14., 11.] {
+                let mut mat = resource("ShaderMaterial", &[("shader", shader.to_variant())]);
+                mat.call(
+                    "set_shader_parameter",
+                    &["palette".to_variant(), palette.clone()],
+                );
+                mat.call(
+                    "set_shader_parameter",
+                    &["paint_id".to_variant(), slot.to_variant()],
+                );
+                paints.push(&mat.to_variant());
+            }
+            data.set("_paints", &paints);
+        }
+        StaticMeshBatcher::fleet_models(
+            agent,
+            model,
+            base,
+            Self::directory(),
+            data.at("_paints").to::<VarArray>().at(index).to(),
+        );
+    }
+}

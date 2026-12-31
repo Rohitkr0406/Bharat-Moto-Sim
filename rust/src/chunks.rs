@@ -8,7 +8,7 @@ use godot::{
 };
 use std::collections::HashMap;
 
-const SIDE: f32 = 64.;
+const SIDE: f32 = PatnaStream::SIDE_METRES as f32;
 const RADIUS: f32 = 245.;
 const EVICT: f32 = 280.;
 const UPLOAD_US: u64 = 1000;
@@ -129,6 +129,8 @@ struct PatnaStream {
 
 #[godot_api]
 impl PatnaStream {
+    #[constant]
+    const SIDE_METRES: i32 = 64;
     #[constant]
     const MAX_GROUPS: i32 = 8;
     #[constant]

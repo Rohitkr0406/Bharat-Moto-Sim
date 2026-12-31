@@ -250,8 +250,8 @@ func _ready() -> void:
 	_refresh_menu_progress()
 	if DisplayServer.get_name() != "headless":
 		var prefetch := RidePrefetch.new()
-		prefetch.configure(PatnaModularKit.mesh_keys(), PatnaModularKit.MOD_DIR,
-			PatnaModularKit.ensure_loaded, PatnaModularKit.get_variant_mesh, PatnaMapBuilder._create_materials,
+		prefetch.configure(BuildingKit.mesh_keys(), BuildingKit.directory(),
+			BuildingKit.ensure_loaded, BuildingKit.get_variant_mesh, PatnaMapBuilder._create_materials,
 			PatnaRoadGraph.get_spawn_transform(Vector3.ZERO).origin)
 		add_child(prefetch)
 

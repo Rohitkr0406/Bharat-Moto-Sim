@@ -275,3 +275,5 @@ Remaining GDScript includes pool management and spawn validation, traffic event 
 - N8 | Port minimap interaction and layout settings to Rust. Signed APK B82C0355E95A39F395CF38E8160DBFC3E2C4FABA610A738C0B68885A9EBD3F02 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Stream Patna cells, colliders, occluders and mesh uploads in Rust. Signed APK 22C42BAC3BD6FA3BCE7EE291BC5BDA716829FF11D169AAFDF676F591BE863301 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Load modular buildings and fleet materials through native caches. Signed APK CE2FE36F4F4A9ADD9799B77A4DBD2319ADA2470E5C58DC535606C04B563D3A19 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

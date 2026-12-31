@@ -238,7 +238,7 @@ func update_sleep_states(force_immediate: bool = false) -> void:
 		var d_sq := a.global_position.distance_squared_to(bike_pos)
 		if is_instance_valid(a.stream):
 			var pos := a.position
-			var key := Vector2i(floori(pos.x / PatnaModularKit.CHUNK_SZ),floori(pos.z / PatnaModularKit.CHUNK_SZ))
+			var key := Vector2i(floori(pos.x / PatnaStream.SIDE_METRES),floori(pos.z / PatnaStream.SIDE_METRES))
 			if a.stream.records.has(key) and not a.stream.active.has(key):
 				a.set_sleeping(true)
 				continue

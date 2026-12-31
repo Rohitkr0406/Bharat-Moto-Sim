@@ -9,7 +9,7 @@ var peaks := [0,0,0]
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
-		var fleet := preload("res://scripts/traffic/Fleet.gd")
+		var fleet := preload("res://tools/Fleet.gd")
 		if fleet.catalog.is_empty():
 			quit(1)
 			return

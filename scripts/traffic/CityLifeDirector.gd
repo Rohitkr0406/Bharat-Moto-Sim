@@ -329,8 +329,8 @@ func _sample_random_edge_spec(seed_idx: int, recycling: bool) -> Dictionary:
 		# Consume the same speed draw so start positions stay deterministic.
 		var speed_factor := _rng.randf_range(0.9, 1.1)
 		if not recycling:
-			v_type = Fleet.pick(tier, fleet_counts, roll)
-			var spec: Dictionary = Fleet.catalog[v_type]
+			v_type = Population.fleet(RideFleet.catalog(), fleet_counts, tier, roll)
+			var spec: Dictionary = RideFleet.catalog()[v_type]
 			model_path = "vehicles/fleet/" + spec.model + "_0.glb"
 			speed_mps = spec.speed * speed_factor
 
@@ -410,7 +410,7 @@ func _recycle_far_vehicles() -> void:
 		if network != null:
 			var candidate := _vehicle_pool.back() as TrafficAgent
 			var road: Dictionary = PatnaRoadGraph.EDGES[int(spec.lane) >> 1]
-			if not road.tier in Fleet.catalog[candidate.vehicle_type].tiers:
+			if not road.tier in RideFleet.catalog()[candidate.vehicle_type].tiers:
 				break
 			if camera != null and camera.is_position_in_frustum(start_p):
 				break
