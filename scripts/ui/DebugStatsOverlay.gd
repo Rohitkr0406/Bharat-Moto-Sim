@@ -177,7 +177,7 @@ func _tools_visible() -> bool:
 
 func set_session_active(active: bool) -> void:
 	session_active = active
-	TrafficDirector.profile_ride = active and overlay_enabled
+	GaliHazardAI.profile(active and overlay_enabled)
 	if not active and _bench_running:
 		cancel_bench()
 	_reset_log_window()
@@ -191,7 +191,7 @@ func set_session_active(active: bool) -> void:
 
 func set_overlay_enabled(on: bool) -> void:
 	overlay_enabled = on
-	TrafficDirector.profile_ride = on and session_active
+	GaliHazardAI.profile(on and session_active)
 	if _panel != null:
 		_panel.visible = on
 	if _bench_btn != null:
@@ -352,7 +352,7 @@ static func gather_stats(tree: SceneTree) -> Dictionary:
 
 
 func _exit_tree() -> void:
-	TrafficDirector.profile_ride = false
+	GaliHazardAI.profile(false)
 
 
 func _notification(what: int) -> void:
@@ -386,8 +386,8 @@ func _process(delta: float) -> void:
 	var wall_dt_ms := float(now_usec - _prev_frame_usec) / 1000.0 if _prev_frame_usec > 0 else delta * 1000.0
 	_prev_frame_usec = now_usec
 	var frame_ms := maxf(delta * 1000.0, wall_dt_ms)
-	var totals := Vector4i(TrafficDirector.prof_veh_us, TrafficDirector.prof_haz_us,
-		TrafficDirector.prof_td_us, TrafficDirector.prof_cld_us)
+	var totals := Vector4i(TrafficAgent.counter(0), GaliHazardAI.profile_us(),
+		TrafficDirector.profile_us(), (CityLifeDirector.walkers_us() + CityLifeDirector.recycle_us()))
 	if wall_dt_ms > 50.0 and not _bench_running:
 		var spent := totals - _last_traffic_us
 		print("PERF cost vehicles_us=%d hazards_us=%d director_us=%d city_us=%d" % [
@@ -423,16 +423,16 @@ func _process(delta: float) -> void:
 		])
 		print("PERF SPLIT pf=%d fr=%d | veh=%.2fms/t (t=%d aw=%.2f lat=%.2f mv=%.2f sep=%.2f) haz=%.2fms/t (t=%d) td=%.2fms/f cld=%.2fms/f (walk=%.2f rec=%.2f)" % [
 			phys_frames, _log_frames,
-			float(TrafficDirector.prof_veh_us) * inv_pf, TrafficDirector.prof_veh_ticks,
-			float(TrafficDirector.prof_veh_aware_us) * inv_pf,
-			float(TrafficDirector.prof_veh_lat_us) * inv_pf,
-			float(TrafficDirector.prof_veh_move_us) * inv_pf,
-			float(TrafficDirector.prof_veh_sep_us) * inv_pf,
-			float(TrafficDirector.prof_haz_us) * inv_pf, TrafficDirector.prof_haz_ticks,
-			float(TrafficDirector.prof_td_us) * inv_fr,
-			float(TrafficDirector.prof_cld_us) * inv_fr,
-			float(TrafficDirector.prof_walkers_us) * inv_fr,
-			float(TrafficDirector.prof_recycle_us) * inv_fr,
+			float(TrafficAgent.counter(0)) * inv_pf, TrafficAgent.counter(1),
+			float(TrafficAgent.counter(2)) * inv_pf,
+			float(TrafficAgent.counter(3)) * inv_pf,
+			float(TrafficAgent.counter(4)) * inv_pf,
+			float(TrafficAgent.counter(5)) * inv_pf,
+			float(GaliHazardAI.profile_us()) * inv_pf, GaliHazardAI.profile_ticks(),
+			float(TrafficDirector.profile_us()) * inv_fr,
+			float((CityLifeDirector.walkers_us() + CityLifeDirector.recycle_us())) * inv_fr,
+			float(CityLifeDirector.walkers_us()) * inv_fr,
+			float(CityLifeDirector.recycle_us()) * inv_fr,
 		])
 		TrafficDirector.reset_prof_counters()
 		_last_traffic_us = Vector4i.ZERO

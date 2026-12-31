@@ -1,6 +1,6 @@
 use crate::{hazard::GaliHazardAI, population::Population, traffic::TrafficSpace};
 use godot::{
-    classes::{CharacterBody3D, Engine, Os, Time},
+    classes::{Engine, Os, Time},
     prelude::*,
 };
 use std::{
@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-type Car = Gd<CharacterBody3D>;
+type Car = Gd<crate::vehicle::TrafficAgent>;
 static FRAMES: AtomicI64 = AtomicI64::new(0);
 static MICROS: AtomicI64 = AtomicI64::new(0);
 #[derive(Default)]
@@ -51,7 +51,7 @@ fn sleeping(node: &Object) -> bool {
 
 #[derive(GodotClass)]
 #[class(base=Node,init)]
-struct TrafficRegistry {
+pub(crate) struct TrafficDirector {
     base: Base<Node>,
     #[var]
     bike_body: Option<Gd<Node3D>>,
@@ -76,7 +76,7 @@ struct TrafficRegistry {
     debug: bool,
 }
 #[godot_api]
-impl INode for TrafficRegistry {
+impl INode for TrafficDirector {
     fn ready(&mut self) {
         self.base_mut().set_physics_process_priority(-10);
         self.debug = Os::singleton().is_debug_build();
@@ -92,7 +92,7 @@ impl INode for TrafficRegistry {
 }
 
 #[godot_api]
-impl TrafficRegistry {
+impl TrafficDirector {
     #[func]
     fn advance_traffic(&mut self, dt: f64) {
         let Some(mut bike) = self.bike_body.clone().filter(|b| b.is_instance_valid()) else {
@@ -121,6 +121,8 @@ impl TrafficRegistry {
             self.last = now;
             for mut a in self.get_active_agents().iter_shared() {
                 if !sleeping(&a) {
+                    // A signal can synchronously query peers for a safe lateral move.
+                    let _guard = self.base_mut();
                     a.call(
                         "notify_player_signal",
                         &[
@@ -165,7 +167,10 @@ impl TrafficRegistry {
         FRAMES.load(Relaxed)
     }
     #[func]
-    fn reset_profile() {
+    fn reset_prof_counters() {
+        crate::vehicle::TrafficAgent::reset_profile();
+        crate::life::CityLifeDirector::reset_profile();
+        GaliHazardAI::reset_profile();
         MICROS.store(0, Relaxed);
         FRAMES.store(0, Relaxed);
     }
@@ -289,7 +294,13 @@ impl TrafficRegistry {
         self.frame = Some(Engine::singleton().get_physics_frames());
     }
     #[func]
-    fn peers_in_radius(&mut self, pos: Vector3, radius: f64) -> Array<Car> {
+    fn fill_peers_in_radius(&mut self, pos: Vector3, radius: f64, mut out: Array<Car>) {
+        out.clear();
+        for a in self.peers_in_radius(pos, radius).iter_shared() {
+            out.push(&a);
+        }
+    }
+    pub(crate) fn peers_in_radius(&mut self, pos: Vector3, radius: f64) -> Array<Car> {
         if !self.use_spatial_grid {
             return self.get_active_agents();
         }
@@ -297,7 +308,14 @@ impl TrafficRegistry {
             self.rebuild_spatial_grid();
         }
         let mut result = Array::new();
-        for &i in self.space.as_ref().unwrap().bind().nearby(pos, radius).as_slice() {
+        for &i in self
+            .space
+            .as_ref()
+            .unwrap()
+            .bind()
+            .nearby(pos, radius)
+            .as_slice()
+        {
             result.push(&self.indexed[i as usize]);
         }
         result

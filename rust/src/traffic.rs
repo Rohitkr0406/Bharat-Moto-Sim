@@ -47,7 +47,7 @@ impl TrafficSpace {
     // alignment, peer speed and instance-order priority. Evaluate live positions
     // even when the spatial index was built earlier in this tick.
     #[func]
-    fn awareness(
+    pub(crate) fn awareness(
         peers: PackedFloat64Array,
         fwd: Vector3,
         right: Vector3,
@@ -144,7 +144,7 @@ impl TrafficSpace {
     }
 
     #[func]
-    fn clear_path(
+    pub(crate) fn clear_path(
         peers: PackedFloat64Array,
         fwd: Vector3,
         right: Vector3,
@@ -166,7 +166,7 @@ impl TrafficSpace {
         })
     }
     #[func]
-    fn separate(pos: Vector3, others: PackedVector3Array) -> Vector3 {
+    pub(crate) fn separate(pos: Vector3, others: PackedVector3Array) -> Vector3 {
         let mut push = Vector3::ZERO;
         for other in others.as_slice() {
             let mut diff = pos - *other;
@@ -186,7 +186,7 @@ impl TrafficSpace {
     }
 
     #[func]
-    fn segment(
+    pub(crate) fn segment(
         points: Array<Vector3>,
         prev: i32,
         current: i32,
@@ -241,7 +241,7 @@ impl TrafficSpace {
     }
 
     #[func]
-    fn advance_far(
+    pub(crate) fn advance_far(
         mut seg: VarDictionary,
         velocity: Vector3,
         target: f64,
@@ -287,7 +287,7 @@ impl TrafficSpace {
     }
 
     #[func]
-    fn advance_near(
+    pub(crate) fn advance_near(
         mut seg: VarDictionary,
         pos: Vector3,
         mut velocity: Vector3,

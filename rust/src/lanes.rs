@@ -187,7 +187,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn enter(&mut self, id: i64, lane: i32, pos: Vector2, length: f32, width: f32, radius: f32) {
+    pub(crate) fn enter(&mut self, id: i64, lane: i32, pos: Vector2, length: f32, width: f32, radius: f32) {
         self.leave(id);
         let a = &mut self.lanes[lane as usize];
         a.visits += 1;
@@ -206,7 +206,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn leave(&mut self, id: i64) {
+    pub(crate) fn leave(&mut self, id: i64) {
         self.locks.retain(|_, v| v.0 != id);
         self.cars.remove(&id);
     }
@@ -217,7 +217,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn drive(
+    pub(crate) fn drive(
         &mut self,
         id: i64,
         dt: f32,

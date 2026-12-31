@@ -40,6 +40,7 @@ mod population;
 mod hazard;
 mod life;
 mod registry;
+mod vehicle;
 mod sound;
 mod session;
 mod view;

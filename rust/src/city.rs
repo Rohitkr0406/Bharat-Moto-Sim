@@ -1,8 +1,4 @@
-use crate::{
-    course::plan_at,
-    river::{actor, asset},
-    weather::resource,
-};
+use crate::{course::plan_at, river::asset, weather::resource};
 use godot::{classes::PackedScene, prelude::*};
 use std::collections::HashMap;
 #[derive(GodotClass)]
@@ -137,7 +133,6 @@ pub(crate) fn build(
     solo: bool,
     density: f64,
     dusk: bool,
-    actors: VarArray,
     highway: bool,
 ) -> VarDictionary {
     let path = match (highway, solo && origin.is_zero_approx()) {
@@ -188,7 +183,7 @@ pub(crate) fn build(
                 let p = points.at(i) + origin;
                 points.set(i, p);
             }
-            let mut agent = actor(&actors, 0);
+            let mut agent = crate::vehicle::TrafficAgent::new_alloc();
             root.add_child(&agent);
             agent.call(
                 "setup_vehicle",
@@ -207,7 +202,7 @@ pub(crate) fn build(
             if marker.has_meta("cross_signal") {
                 let key = marker.get_meta("cross_signal").stringify().to_string();
                 if let Some(ctrl) = signals.get_mut(&key) {
-                    ctrl.bind_mut().cross.push((agent.cast(), v.at(3).to()));
+                    ctrl.bind_mut().cross.push((agent.upcast(), v.at(3).to()));
                 }
             }
         } else {

@@ -139,7 +139,7 @@ impl GaliHazardAI {
         TICKS.load(Relaxed)
     }
     #[func]
-    fn reset_profile() {
+    pub(crate) fn reset_profile() {
         MICROS.store(0, Relaxed);
         TICKS.store(0, Relaxed);
     }

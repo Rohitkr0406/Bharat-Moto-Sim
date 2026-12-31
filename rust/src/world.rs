@@ -49,10 +49,9 @@ impl RideWorld {
         solo: bool,
         density: f64,
         dusk: bool,
-        actors: VarArray,
     ) -> VarDictionary {
         crate::city::build(
-            parent, origin, model, bike, traffic, lessons, solo, density, dusk, actors, false,
+            parent, origin, model, bike, traffic, lessons, solo, density, dusk, false,
         )
     }
     #[func]
@@ -63,10 +62,9 @@ impl RideWorld {
         bike: Variant,
         traffic: Variant,
         solo: bool,
-        actors: VarArray,
     ) -> VarDictionary {
         crate::city::build(
-            parent, origin, model, bike, traffic, None, solo, 1., false, actors, true,
+            parent, origin, model, bike, traffic, None, solo, 1., false, true,
         )
     }
 
@@ -99,11 +97,8 @@ impl RideWorld {
         free: bool,
         density: f64,
         dusk: bool,
-        actors: VarArray,
     ) -> VarDictionary {
-        crate::river::assemble(
-            parent, origin, model, bike, traffic, free, density, dusk, actors,
-        )
+        crate::river::assemble(parent, origin, model, bike, traffic, free, density, dusk)
     }
 
     #[func]

@@ -64,7 +64,7 @@ func _check_district(world_name: String, edges: Array) -> Dictionary:
 			td.rebuild_spatial_grid()
 			for a in td.agents:
 				if is_instance_valid(a) and not a.is_sleeping and a.is_inside_tree():
-					a._physics_process(dt)
+					a.advance_vehicle(dt)
 		for a in td.agents:
 			if not is_instance_valid(a) or a.is_sleeping or a.wrong_side or a.reached_path_end or a.vehicle_type == "parked_scooter":
 				continue

@@ -103,7 +103,7 @@ func _run() -> void:
 		td.rebuild_spatial_grid()
 		for i: int in range(agents.size()):
 			var ag := agents[i]
-			ag._physics_process(DT)
+			ag.advance_vehicle(DT)
 			if not ag.is_far_mode:
 				left_far += 1
 			var d := ag.global_position.distance_to(start_pos[i])
@@ -130,16 +130,16 @@ func _run() -> void:
 	var h := _make_agent(td, bike, "indian_car", northbound, 10.0, Vector3(0.0, 0.0, -60.0), 0.0)
 	h.set_physics_process(false)
 	h.is_far_mode = false
-	h._physics_process(DT) # at 60m -> MUST enter far mode
+	h.advance_vehicle(DT) # at 60m -> MUST enter far mode
 	var h1 := h.is_far_mode
 	h.global_position = Vector3(0.0, 0.0, -48.0)
-	h._physics_process(DT) # at 48m -> MUST stay far mode
+	h.advance_vehicle(DT) # at 48m -> MUST stay far mode
 	var h2 := h.is_far_mode
 	h.global_position = Vector3(0.0, 0.0, -40.0)
-	h._physics_process(DT) # at 40m -> MUST exit to full mode
+	h.advance_vehicle(DT) # at 40m -> MUST exit to full mode
 	var h3 := not h.is_far_mode
 	h.global_position = Vector3(0.0, 0.0, -50.0)
-	h._physics_process(DT) # at 50m -> MUST stay full mode
+	h.advance_vehicle(DT) # at 50m -> MUST stay full mode
 	var h4 := not h.is_far_mode
 	var hyst_ok := (h1 and h2 and h3 and h4)
 

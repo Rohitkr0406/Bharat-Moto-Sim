@@ -96,7 +96,6 @@ pub(crate) fn assemble(
     free: bool,
     density: f64,
     dusk: bool,
-    actors: VarArray,
 ) -> VarDictionary {
     let mut root = godot::tools::load::<PackedScene>("res://scenes/worlds/MarineScenery.scn")
         .instantiate()
@@ -125,7 +124,7 @@ pub(crate) fn assemble(
         let spec = item.to::<VarDictionary>();
         let wrong = spec.get("wrong_side").is_some_and(|v| v.to::<bool>());
         let (width, wps) = route(&map, &spec, origin, wrong);
-        let mut a = actor(&actors, 0);
+        let mut a = crate::vehicle::TrafficAgent::new_alloc();
         a.set("lane_offset_from_center", &width.to_variant());
         root.add_child(&a);
         a.call(
@@ -204,13 +203,6 @@ pub(crate) fn assemble(
     result.set("checkpoints", &checkpoints);
     result.set("turn_zones", &turns);
     result
-}
-pub(crate) fn actor(actors: &VarArray, i: usize) -> Gd<Node> {
-    actors
-        .at(i)
-        .to::<Gd<Resource>>()
-        .call("new", &[])
-        .to::<Gd<Node>>()
 }
 pub(crate) fn asset(model: &Callable, name: GString) -> Variant {
     if model.is_valid() {

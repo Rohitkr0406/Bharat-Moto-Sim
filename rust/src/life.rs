@@ -4,7 +4,7 @@ use crate::{
     lanes::LaneNetwork, map::StreetMap, meshes::RideFleet, population::Population, river::asset,
 };
 use godot::{
-    classes::{CharacterBody3D, ClassDb, InputEvent, Os, PackedScene},
+    classes::{ClassDb, InputEvent, Os, PackedScene},
     prelude::*,
 };
 use std::{
@@ -16,7 +16,7 @@ static WALK: AtomicI64 = AtomicI64::new(0);
 static RECYCLE: AtomicI64 = AtomicI64::new(0);
 static FRAMES: AtomicI64 = AtomicI64::new(0);
 const CULL: f64 = 230.;
-type Vehicle = Gd<CharacterBody3D>;
+type Vehicle = Gd<crate::vehicle::TrafficAgent>;
 fn random() -> Gd<RefCounted> {
     ClassDb::singleton()
         .instantiate("RandomNumberGenerator")
@@ -150,7 +150,7 @@ impl INode for CityLifeDirector {
 #[godot_api]
 impl CityLifeDirector {
     #[func]
-    fn reset_profile() {
+    pub(crate) fn reset_profile() {
         for counter in [&WALK, &RECYCLE, &FRAMES] {
             counter.store(0, Relaxed);
         }
@@ -562,13 +562,12 @@ impl CityLifeDirector {
         }
     }
     fn populate(&mut self) {
-        let mut script = godot::tools::load::<Resource>("res://scripts/traffic/TrafficAgent.gd");
         for i in 0..self.target.saturating_sub(self._all_vehicles.len()) {
             let row = self._pick_edge_spec(i as i64, false);
             if row.is_empty() {
                 continue;
             }
-            let ag = script.call("new", &[]).to::<Vehicle>();
+            let ag = crate::vehicle::TrafficAgent::new_alloc();
             self.root.as_mut().unwrap().add_child(&ag);
             self.total_agents_allocated += 1;
             self.configure(ag, row, true);

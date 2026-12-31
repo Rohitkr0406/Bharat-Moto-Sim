@@ -21,7 +21,7 @@ func run() -> void:
 	for tick in 9000:
 		for car in cars:
 			var prev := car.position
-			car._physics_process(dt)
+			car.advance_vehicle(dt)
 			var step := car.position - prev
 			if step.length() > 0.005:
 				if rad_to_deg(step.angle_to(car.get_forward_dir())) > maxf(10, angle): print("heading ",car.vehicle_type,car.position,step,car.get_forward_dir())
@@ -43,7 +43,7 @@ func run() -> void:
 					contacts += 1
 	var edges: int = life.network.used_edges()
 	print("5min cars=%d edges=%d rings=%d contact_ticks=%d max_stop=%.2f angle=%.2f" % [cars.size(),edges,rings.size(),contacts,worst,angle])
-	quit(0 if TrafficDirector.prof_veh_ticks > 0 and TrafficDirector.prof_veh_us > 0 and life.fleet_counts.size() == Fleet.catalog.size() and edges == PatnaRoadGraph.EDGES.size() and rings.size() == 2 and contacts == 0 and angle <= 10 and worst <= 20 else 1)
+	quit(0 if TrafficAgent.counter(1) > 0 and TrafficAgent.counter(0) > 0 and life.fleet_counts.size() == Fleet.catalog.size() and edges == PatnaRoadGraph.EDGES.size() and rings.size() == 2 and contacts == 0 and angle <= 10 and worst <= 20 else 1)
 
 func overlap(a: TrafficAgent,b: TrafficAgent) -> bool:
 	var d := a.position-b.position

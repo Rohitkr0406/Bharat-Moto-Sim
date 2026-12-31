@@ -260,7 +260,7 @@ const FLEET: &str = "res://assets/models/vehicles/fleet/";
 #[godot_api]
 impl RideFleet {
     #[func]
-    fn directory() -> GString {
+    pub(crate) fn directory() -> GString {
         FLEET.into()
     }
     #[func]
@@ -279,7 +279,7 @@ impl RideFleet {
         VarDictionary::new()
     }
     #[func]
-    fn add_models(agent: Gd<Node3D>, id: GString, base: Gd<PackedScene>) {
+    pub(crate) fn add_models(agent: Gd<Node3D>, id: GString, base: Gd<PackedScene>) {
         let model = Self::catalog()
             .at(&id)
             .to::<VarDictionary>()
