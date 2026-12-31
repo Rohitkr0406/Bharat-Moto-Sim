@@ -40,18 +40,4 @@ static func add_models(agent: Node3D, id: String, base: PackedScene) -> void:
 				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func pick(tier: String, counts: Dictionary, roll: float) -> String:
-	var total := 0.0
-	var eligible: Array[String] = []
-	for id in catalog:
-		var spec: Dictionary = catalog[id]
-		if tier in spec.tiers:
-			if not counts.has(id):
-				return id
-			eligible.append(id)
-			total += spec.weight
-	var draw := roll * total
-	for id in eligible:
-		draw -= catalog[id].weight
-		if draw <= 0:
-			return id
-	return eligible.back()
+	return Population.fleet(catalog, counts, tier, roll)

@@ -26,3 +26,4 @@ mod chassis;
 mod powertrain;
 mod rules;
 mod traffic;
+mod population;

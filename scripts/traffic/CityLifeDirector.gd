@@ -363,74 +363,24 @@ func _sample_random_edge_spec(seed_idx: int, recycling: bool) -> Dictionary:
 		var w := float(e["width"])
 		if a3.distance_to(b3) < 20.0:
 			return {}
-		var d2 := Vector2(b3.x - a3.x, b3.z - a3.z).normalized()
-		var r2 := Vector2(-d2.y, d2.x)
-		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lat := -lane_side * clampf(w * 0.24, 1.5, 4.2)
-		lane_off_abs = absf(lat)
-		var is_divided := bool(e.get("divided", false))
-		loop_path_val = not is_divided
-		if is_divided:
-			if lane_side < 0.0:
-				wps = [
-					world_origin + Vector3(b3.x + r2.x * lane_off_abs, b3.y, b3.z + r2.y * lane_off_abs),
-					world_origin + Vector3(a3.x + r2.x * lane_off_abs, a3.y, a3.z + r2.y * lane_off_abs),
-				]
-			else:
-				wps = [
-					world_origin + Vector3(a3.x - r2.x * lane_off_abs, a3.y, a3.z - r2.y * lane_off_abs),
-					world_origin + Vector3(b3.x - r2.x * lane_off_abs, b3.y, b3.z - r2.y * lane_off_abs),
-				]
-		elif lane_side < 0.0:
-			wps = [
-				world_origin + Vector3(b3.x + r2.x * lane_off_abs, b3.y, b3.z + r2.y * lane_off_abs),
-				world_origin + Vector3(a3.x + r2.x * lane_off_abs, a3.y, a3.z + r2.y * lane_off_abs),
-				world_origin + Vector3(a3.x - r2.x * lane_off_abs, a3.y, a3.z - r2.y * lane_off_abs),
-				world_origin + Vector3(b3.x - r2.x * lane_off_abs, b3.y, b3.z - r2.y * lane_off_abs),
-			]
-		else:
-			wps = [
-				world_origin + Vector3(a3.x - r2.x * lane_off_abs, a3.y, a3.z - r2.y * lane_off_abs),
-				world_origin + Vector3(b3.x - r2.x * lane_off_abs, b3.y, b3.z - r2.y * lane_off_abs),
-				world_origin + Vector3(b3.x + r2.x * lane_off_abs, b3.y, b3.z + r2.y * lane_off_abs),
-				world_origin + Vector3(a3.x + r2.x * lane_off_abs, a3.y, a3.z + r2.y * lane_off_abs),
-			]
-		var roll := _rng.randf()
-		if tier == MarineDriveRoadGraph.TIER_SERVICE:
-			if roll < 0.45: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(7.0, 10.0)
-			elif roll < 0.80: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(8.5, 11.5)
-			else: model_path = "vehicles/e_rickshaw.glb"; v_type = "e_rickshaw"; speed_mps = _rng.randf_range(5.0, 6.8)
-		else:
-			if roll < 0.42: model_path = "vehicles/indian_car.glb"; v_type = "indian_car"; speed_mps = _rng.randf_range(15.0, 22.0)
-			elif roll < 0.65: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(12.0, 17.5)
-			elif roll < 0.82: model_path = "vehicles/indian_bus.glb"; v_type = "indian_bus"; speed_mps = _rng.randf_range(12.5, 16.5)
-			else: model_path = "vehicles/indian_truck.glb"; v_type = "indian_truck"; speed_mps = _rng.randf_range(10.5, 14.5)
-
+		var reverse := _rng.randf() < 0.5
+		lane_off_abs = clampf(w * 0.24, 1.5, 4.2)
+		loop_path_val = not bool(e.get("divided", false))
+		wps = Population.route(world_origin, a3, b3, lane_off_abs, reverse, not loop_path_val)
+		if wps.is_empty():
+			return {}
+		var selected := Population.vehicle(false, tier == MarineDriveRoadGraph.TIER_SERVICE, _rng.randf())
+		model_path = selected.path
+		v_type = selected.kind
+		speed_mps = _rng.randf_range(selected.low, selected.high)
 	elif city_mode == "city_arterial":
-		var lane_side := -1.0 if _rng.randf() < 0.5 else 1.0
-		var lx := -lane_side * _rng.randf_range(2.2, 4.0)
-		lane_off_abs = absf(lx)
-		var z_a := -18.0
-		var z_b := -255.0
-		if lane_side < 0.0:
-			wps = [
-				world_origin + Vector3(lane_off_abs, 0.0, z_b),
-				world_origin + Vector3(lane_off_abs, 0.0, z_a),
-				world_origin + Vector3(-lane_off_abs, 0.0, z_a),
-				world_origin + Vector3(-lane_off_abs, 0.0, z_b),
-			]
-		else:
-			wps = [
-				world_origin + Vector3(-lane_off_abs, 0.0, z_a),
-				world_origin + Vector3(-lane_off_abs, 0.0, z_b),
-				world_origin + Vector3(lane_off_abs, 0.0, z_b),
-				world_origin + Vector3(lane_off_abs, 0.0, z_a),
-			]
-		var roll := _rng.randf()
-		if roll < 0.32: model_path = "vehicles/moving_scooter_with_rider.glb"; v_type = "moving_scooter"; speed_mps = _rng.randf_range(7.0, 10.5)
-		elif roll < 0.58: model_path = "vehicles/auto_rickshaw.glb"; v_type = "auto_rickshaw"; speed_mps = _rng.randf_range(6.2, 8.2)
-		elif roll < 0.80: model_path = "vehicles/indian_car.glb"; v_type = "indian_car"; speed_mps = _rng.randf_range(8.5, 12.0)
-		else: model_path = "vehicles/e_rickshaw.glb"; v_type = "e_rickshaw"; speed_mps = _rng.randf_range(4.5, 6.0)
+		var reverse := _rng.randf() < 0.5
+		lane_off_abs = _rng.randf_range(2.2, 4.0)
+		wps = Population.route(world_origin, Vector3(0, 0, -18), Vector3(0, 0, -255), lane_off_abs, reverse, false)
+		var selected := Population.vehicle(true, false, _rng.randf())
+		model_path = selected.path
+		v_type = selected.kind
+		speed_mps = _rng.randf_range(selected.low, selected.high)
 	else:
 		return {}
 
@@ -577,52 +527,23 @@ func _populate_initial_walkers() -> void:
 
 
 func _step_walkers(delta: float) -> void:
+	var has_bike := is_instance_valid(bike_ref)
+	Population.walk(_spawned_walkers, delta, has_bike, bike_ref.global_position if has_bike else Vector3.ZERO,
+		bike_ref.speed_kmh if has_bike else 0.0)
 	for w: Dictionary in _spawned_walkers:
 		var node := w.get("node") as Node3D
 		if not is_instance_valid(node):
 			continue
-		var a: Vector3 = w["a"]
-		var b: Vector3 = w["b"]
-		var seg_len := maxf(a.distance_to(b), 1.0)
-		var t: float = float(w["t"])
-		var d: float = float(w["dir"])
-		var spd: float = float(w["speed"])
-		t += (spd / seg_len) * delta * d
-		if t >= 1.0:
-			t = 1.0
-			d = -1.0
-		elif t <= 0.0:
-			t = 0.0
-			d = 1.0
-		w["t"] = t
-		w["dir"] = d
-		var pos := a.lerp(b, t)
-		var bump_cd: float = maxf(0.0, float(w.get("bump_cd", 0.0)) - delta)
-		var bump_off: Vector3 = (w.get("bump_off", Vector3.ZERO) as Vector3).lerp(Vector3.ZERO, minf(1.0, delta * 2.5))
-		if bike_ref != null and is_instance_valid(bike_ref):
-			var bpos := bike_ref.global_position
-			var diff := Vector3(pos.x - bpos.x, 0.0, pos.z - bpos.z)
-			if diff.length_squared() < 1.32:
-				var push := diff.normalized() if diff.length_squared() > 0.001 else Vector3.RIGHT
-				bump_off = push * 1.15
-				d = -d
-				w["dir"] = d
-				if bump_cd <= 0.0 and bike_ref.speed_kmh > 4.5:
-					bump_cd = 1.6
-					if bike_ref.speed_kmh > 10.0:
-						bike_ref.has_crashed = true
-					bike_ref.riding_fault.emit("collision", {"target": node.name, "speed_kmh": bike_ref.speed_kmh})
-					bike_ref.coach_feedback.emit("collision", "Watch out for pedestrians! Slow down & use your horn near sidewalks.")
-		w["bump_cd"] = bump_cd
-		w["bump_off"] = bump_off
-		pos += bump_off
-		node.position = pos
-		var look_dir := (b - a) * d
+		if w.hit and is_instance_valid(bike_ref):
+			if w.crash:
+				bike_ref.has_crashed = true
+			bike_ref.riding_fault.emit("collision", {"target": node.name, "speed_kmh": bike_ref.speed_kmh})
+			bike_ref.coach_feedback.emit("collision", "Watch out for pedestrians! Slow down & use your horn near sidewalks.")
+		node.position = w.position
+		var look_dir: Vector3 = w.heading
 		if look_dir.length_squared() > 0.01:
-			node.look_at(pos + look_dir, Vector3.UP)
-		var ph: float = float(w["phase"]) + delta * spd * 4.4
-		w["phase"] = ph
-		var sw := sin(ph) * 0.44
+			node.look_at(node.position + look_dir, Vector3.UP)
+		var sw: float = w.swing
 		var ll := w["leg_l"] as Node3D
 		var lr := w["leg_r"] as Node3D
 		var al := w["arm_l"] as Node3D
