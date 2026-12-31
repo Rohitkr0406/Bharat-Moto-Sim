@@ -2091,47 +2091,4 @@ func _process(delta: float) -> void:
 		if _minimap.map_active != show_mm or _minimap.map_origin != map_origin or _minimap.map_mode != m_mode:
 			_minimap.set_map_context(map_origin, show_mm, _free_roam_active, m_mode)
 
-	_dash_speed_kmh = bike_body.speed_kmh
-	_dash_gear_label = dt.get_gear_label()
-	_dash_gear_num = dt.current_gear
-	_dash_rpm = dt.engine_rpm
-	_dash_max_rpm = dt.config.max_rpm if dt.config != null else 9200.0
-	_dash_stall_rpm = dt.config.stall_rpm if dt.config != null else 820.0
-	_dash_stall_risk = dt.stall_risk
-	_dash_engine_running = dt.engine_running
-	_dash_ignition_on = dt.ignition_on
-	_dash_kill_run = dt.kill_switch_run
-	_dash_stand_down = dt.side_stand_down
-	_dash_in_bite = dt.in_biting_zone
-	_dash_ind_left = bike_body.left_indicator_on and bike_body.indicator_blink_state
-	_dash_ind_right = bike_body.right_indicator_on and bike_body.indicator_blink_state
-	_dash_high_beam = bike_body.headlight_high_beam
-	if _dash_canvas != null:
-		_dash_canvas.queue_redraw()
-
-	for g_key: int in _gear_ladder_labels.keys():
-		var gl := _gear_ladder_labels[g_key] as Label
-		if gl == null:
-			continue
-		if g_key == dt.current_gear:
-			gl.add_theme_color_override("font_color", COL_GREEN if dt.current_gear == 0 else COL_SAFFRON)
-		else:
-			gl.add_theme_color_override("font_color", Color(0.45, 0.49, 0.56, 0.78))
-
-	_update_clutch_needle_and_fills(dt)
-
-	# Defensive watchdog: never leave root hidden during active riding
-	if _root != null and not _root.visible:
-		push_warning("CockpitHUD: _root unexpectedly hidden; restoring visibility.")
-		_root.visible = true
-
-	_set_btn_active(_ind_l_btn, bike_body.left_indicator_on and bike_body.indicator_blink_state, COL_SAFFRON)
-	_set_btn_active(_ind_r_btn, bike_body.right_indicator_on and bike_body.indicator_blink_state, COL_SAFFRON)
-	_set_btn_active(_pass_btn, bike_body.headlight_high_beam, COL_BLUE)
-
-	_set_btn_active(_stand_btn, dt.side_stand_down, COL_RED)
-	_set_btn_active(_ign_btn, dt.ignition_on, COL_GREEN)
-	_set_btn_active(_kill_btn, not dt.kill_switch_run, COL_RED)
-	_set_btn_active(_kick_unfold_btn, dt.kick_lever_unfolded, COL_SAFFRON)
-
-	_start_btn.disabled = dt.config.kick_only_mode
+	RideLayout.dashboard(self, bike_body, dt, COL_GREEN, COL_SAFFRON, COL_RED, COL_BLUE)

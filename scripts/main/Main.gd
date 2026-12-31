@@ -172,7 +172,7 @@ var _native_bike := true
 var _rain := false
 var _bike: MotorcycleBody
 var _cockpit: CockpitAnimator
-var _audio: BikeAudioController
+var _audio: RideSound
 var _input: InputController
 var _hud: CockpitHUD
 var _hud_preview: CockpitHUD
@@ -193,11 +193,7 @@ var _scale_opt: OptionButton
 var _quality_opt: OptionButton
 var _active_lesson_idx: int = 0
 var _session_active: bool = false
-var _stored_spawn: Transform3D = Transform3D.IDENTITY
-var _stored_checkpoints: Array[Vector3] = []
-var _stored_turn_zones: Array[Dictionary] = []
-var _stored_is_free_roam: bool = false
-var _stored_zone_id: String = ""
+var _session := RideSession.new()
 var _progress: Dictionary = {}
 var _icon_cache: Dictionary = {}
 var _card_cache: Dictionary = {}
@@ -512,27 +508,7 @@ func load_progress(path: String = PROGRESS_PATH) -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 
-	var raw_lessons: Variant = parsed.get("lessons", {})
-	var clean_lessons: Dictionary = {}
-	var rto_earned := bool(parsed.get("rto_license_earned", false))
-	if typeof(raw_lessons) == TYPE_DICTIONARY:
-		for lid in raw_lessons.keys():
-			var raw_entry: Variant = raw_lessons[lid]
-			if typeof(raw_entry) != TYPE_DICTIONARY:
-				continue
-			var entry: Dictionary = {
-				"best_stars": clampi(int(raw_entry.get("best_stars", 0)), 0, 3),
-				"completed": bool(raw_entry.get("completed", false)),
-				"rto_passed": bool(raw_entry.get("rto_passed", false)),
-				"best_faults": int(raw_entry.get("best_faults", -1)),
-				"attempts": maxi(0, int(raw_entry.get("attempts", 0))),
-			}
-			clean_lessons[str(lid)] = entry
-			if entry["rto_passed"]:
-				rto_earned = true
-
-	_progress["lessons"] = clean_lessons
-	_progress["rto_license_earned"] = rto_earned
+	_progress = CareerRecord.restore(parsed)
 	return true
 
 
@@ -546,58 +522,16 @@ func save_progress(path: String = PROGRESS_PATH) -> bool:
 
 
 func get_lesson_progress(lesson_id: String) -> Dictionary:
-	var lessons_map: Dictionary = _progress.get("lessons", {})
-	if lessons_map.has(lesson_id) and typeof(lessons_map[lesson_id]) == TYPE_DICTIONARY:
-		return lessons_map[lesson_id].duplicate()
-	return {
-		"best_stars": 0,
-		"completed": false,
-		"rto_passed": false,
-		"best_faults": -1,
-		"attempts": 0,
-	}
+	return CareerRecord.lesson(_progress, lesson_id)
 
 
 func record_lesson_result(summary: Dictionary, path: String = PROGRESS_PATH) -> Dictionary:
-	var lesson_id := str(summary.get("lesson_id", ""))
-	if lesson_id.is_empty() or bool(summary.get("free_roam_mode", false)) or lesson_id == "FREE_ROAM":
+	var result := CareerRecord.record(_progress, summary)
+	if result.is_empty():
 		return {"is_new_best_stars": false, "is_new_rto_pass": false}
-
-	if not _progress.has("lessons") or typeof(_progress["lessons"]) != TYPE_DICTIONARY:
-		_progress["lessons"] = {}
-	var lessons_map: Dictionary = _progress["lessons"]
-	var entry := get_lesson_progress(lesson_id)
-
-	var rto_mode := bool(summary.get("rto_mode", false))
-	var passed := bool(summary.get("rto_passed", true)) if rto_mode else true
-	var stars := clampi(int(summary.get("stars", 0)), 0, 3)
-	if rto_mode and not passed:
-		stars = 0
-	var faults := maxi(0, int(summary.get("total_faults", 0)))
-
-	var prev_stars := int(entry["best_stars"])
-	var prev_rto := bool(entry["rto_passed"])
-
-	entry["attempts"] = int(entry["attempts"]) + 1
-	entry["best_stars"] = maxi(prev_stars, stars)
-	if passed:
-		entry["completed"] = true
-		var prev_best_faults := int(entry["best_faults"])
-		if prev_best_faults < 0 or faults < prev_best_faults:
-			entry["best_faults"] = faults
-	if rto_mode and passed:
-		entry["rto_passed"] = true
-		_progress["rto_license_earned"] = true
-
-	lessons_map[lesson_id] = entry
-	_progress["lessons"] = lessons_map
 	save_progress(path)
 	_refresh_menu_progress()
-
-	return {
-		"is_new_best_stars": stars > prev_stars,
-		"is_new_rto_pass": (rto_mode and passed and not prev_rto),
-	}
+	return result
 
 
 # ---------------------------------------------------------------------------
@@ -1350,14 +1284,8 @@ func _build_pause_panel() -> void:
 
 
 func _hide_ride_controls(paused: bool) -> void:
-	if is_instance_valid(_hud):
-		if paused:
-			_hud._reset_all_touch_inputs()
-		_hud.visible = not paused
-	if is_instance_valid(_ride_bar_layer):
-		_ride_bar_layer.visible = _session_active and not paused
-	if is_instance_valid(_debug_stats):
-		_debug_stats.visible = not paused
+	RideSession.controls(self, paused)
+
 
 func _set_paused(paused: bool) -> void:
 	_hide_ride_controls(paused)
@@ -2293,13 +2221,10 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 		return
 	_loading_in_progress = true
 	var perf_start := Time.get_ticks_usec()
-	_active_lesson_idx = clampi(lesson_idx, 0, LessonManager.LESSONS.size() - 1)
-	var lesson: Dictionary = LessonManager.LESSONS[_active_lesson_idx]
-	var is_free_roam := (str(lesson.get("id", "")) == "FREE_ROAM")
-	var zone_id := free_roam_zone if not free_roam_zone.is_empty() else _selected_free_roam_zone
-	if is_free_roam:
-		_selected_free_roam_zone = zone_id
-
+	var plan := RideSession.plan(self, lesson_idx, LessonManager.LESSONS, free_roam_zone)
+	var lesson: Dictionary = plan.lesson
+	var is_free_roam: bool = plan.free
+	var zone_id: String = plan.zone
 	var load_title := "LOADING %s" % zone_id.to_upper() if is_free_roam else "LOADING LESSON"
 	var load_sub := "Building roads, modular buildings & traffic..." if is_free_roam else str(lesson.get("title", "Preparing session..."))
 	_show_loading_overlay(load_title, load_sub)
@@ -2310,114 +2235,21 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_teardown_session()
 	perf_t = WorldBuilder.perf_mark("teardown", perf_t)
 
-	_session_active = true
-	if _showroom != null:
-		_showroom.set_showroom_active(false)
-	_menu_layer.visible = false
-	_debrief_layer.visible = false
-	_settings_layer.visible = false
-	_handbook_layer.visible = false
-	_set_paused(false)
-	_ride_bar_layer.visible = true
-
-	# Spawn player MotorcycleBody + Blender GLB
-	_bike = MotorcycleBody.new()
-	_bike.use_native = _native_bike
-	_bike.config = BikeConfig.new()
-	_bike.config.kick_only_mode = _kick_only_override or bool(lesson.get("kick_only", false))
-	_bike.set_meta("beginner_coach_enabled", _coach_enabled)
-	add_child(_bike)
-
-	var model_ps := load("res://assets/models/commuter_bike.glb") as PackedScene
-	var model_inst: Node3D = null
-	if model_ps != null:
-		model_inst = model_ps.instantiate() as Node3D
-		_bike.add_child(model_inst)
-
-	_cockpit = CockpitAnimator.new()
-	_cockpit.bike_body = _bike
-	_cockpit.bike_model_root = model_inst
-	_cockpit.mirrors_enabled = _mirrors_enabled
-	_cockpit.mirror_update_stride = WorldBuilder.get_mirror_update_stride(WorldBuilder.quality_preset)
-	_bike.add_child(_cockpit)
-
-	_audio = BikeAudioController.new()
-	_audio.bike_body = _bike
-	_bike.add_child(_audio)
-
-	_input = InputController.new()
-	_input.bike_body = _bike
-	_input.control_mode = _selected_mode
-	_input.tilt_override = int(_tilt_enabled)
-	add_child(_input)
-
-	_hud = CockpitHUD.new()
-	_hud.bench_control = _debug_stats._bench_btn
-	_hud.bike_body = _bike
-	_hud.view_rig = _cockpit
-	_hud.input_ctrl = _input
-	_hud.open_settings_requested.connect(_open_settings)
-	_hud.exit_to_menu_requested.connect(_return_to_main_menu)
-	_hud.camera_toggle_requested.connect(func(): _cockpit.toggle_camera())
-	_hud.shoulder_check_changed.connect(func(d: int): _cockpit.shoulder_check_dir = d)
-	if _hud.has_signal("mode_changed"):
-		_hud.mode_changed.connect(func(new_mode: int): _selected_mode = new_mode)
-	if _hud.has_signal("zone_warp_requested"):
-		_hud.zone_warp_requested.connect(func(z_id: String):
-			_selected_free_roam_zone = z_id
-			if _lessons != null:
-				_lessons.set_free_roam_zone(z_id)
-			if _traffic != null:
-				_traffic.update_sleep_states(true)
-		)
-	add_child(_hud)
-	_hud.set_coach_visible(_coach_enabled)
-	if _hud.has_method("set_fps_overlay_visible"):
-		_hud.call("set_fps_overlay_visible", _fps_overlay_enabled)
-
+	RideSession.enter(self, false)
+	var kick := _kick_only_override or bool(lesson.get("kick_only", false))
+	RideSession.mount(self, MotorcycleBody.new(), BikeConfig.new(), CockpitAnimator.new(),
+		RideSound.new(), InputController.new(), CockpitHUD.new(), kick,
+		WorldBuilder.get_mirror_update_stride(WorldBuilder.quality_preset))
 	perf_t = WorldBuilder.perf_mark("bike_and_hud", perf_t)
-	_traffic.bike_body = _bike
-	var built: Dictionary
-	if is_free_roam:
-		built = _builder.build_world("FreeRoamWorld", _bike, _traffic, _lessons, zone_id)
-	else:
-		built = _builder.build_world(str(lesson["world"]), _bike, _traffic, _lessons)
+	var built := RideSession.build(self, str(lesson.get("world", "")), is_free_roam, zone_id)
 	perf_t = WorldBuilder.perf_mark("build_world", perf_t)
-	_world_container.add_child(built["root"])
-	if _rain or WorldBuilder.time_of_day == "cycle":
-		var weather := preload("res://scripts/world/RideWeather.gd").new()
-		built["root"].add_child(weather)
-		weather.setup(_bike, _rain, WorldBuilder.time_of_day == "cycle")
+	var cycle := WorldBuilder.time_of_day == "cycle"
+	var weather := preload("res://scripts/world/RideWeather.gd").new() if _rain or cycle else null
+	_session.attach(self, built, is_free_roam, zone_id, weather, cycle)
 	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
-
-	_stored_spawn = built["spawn"]
-	_stored_checkpoints = []
-	for cp in built.get("checkpoints", []):
-		_stored_checkpoints.append(cp as Vector3)
-	_stored_turn_zones = []
-	for tz in built.get("turn_zones", []):
-		_stored_turn_zones.append(tz as Dictionary)
-	_stored_is_free_roam = is_free_roam
-	_stored_zone_id = zone_id
-
-	_bike.reset_bike(_stored_spawn)
-	print("PERF mode bike=%s drivetrain=%s" % [
-		"rust" if _bike.use_native else "gdscript",
-		"rust" if _bike.drivetrain.use_native else "gdscript"])
-	if _traffic != null:
-		_traffic.update_sleep_states(true)
-
-	if is_free_roam:
-		if _hud.has_method("set_free_roam_mode"):
-			_hud.call("set_free_roam_mode", true, zone_id)
-		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones, zone_id)
-		if _hud.has_method("set_free_roam_mode"):
-			_hud.call("set_free_roam_mode", true, zone_id)
-	else:
-		if _hud.has_method("set_free_roam_mode"):
-			_hud.call("set_free_roam_mode", false, "")
-		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones)
-
+	_session.reset_bike(self, kick)
+	RideSession.reset_traffic(self, false)
+	_session.launch(self, false)
 	_hide_loading_overlay()
 	_loading_in_progress = false
 	if _debug_stats != null:
@@ -2436,62 +2268,13 @@ func _restart_session() -> void:
 		_start_session(_active_lesson_idx, _selected_free_roam_zone)
 		return
 	var perf_start := Time.get_ticks_usec()
-	_session_active = true
-	if _menu_layer != null:
-		_menu_layer.visible = false
-	if _debrief_layer != null:
-		_debrief_layer.visible = false
-	if _settings_layer != null:
-		_settings_layer.visible = false
-	if _handbook_layer != null:
-		_handbook_layer.visible = false
-	if _quit_confirm_layer != null:
-		_quit_confirm_layer.visible = false
-	_set_paused(false)
-	if _ride_bar_layer != null:
-		_ride_bar_layer.visible = true
-
+	RideSession.enter(self, true)
 	var lesson: Dictionary = LessonManager.LESSONS[clampi(_active_lesson_idx, 0, LessonManager.LESSONS.size() - 1)]
-	if _bike.config != null:
-		_bike.config.kick_only_mode = _kick_only_override or bool(lesson.get("kick_only", false))
-	_bike.set_meta("beginner_coach_enabled", _coach_enabled)
-
-	# Order matters: reset bike FIRST, then reset all traffic/hazards (including sleeping),
-	# then recompute per-node sleep states immediately.
-	_bike.reset_bike(_stored_spawn)
-	print("PERF mode bike=%s drivetrain=%s" % [
-		"rust" if _bike.use_native else "gdscript",
-		"rust" if _bike.drivetrain.use_native else "gdscript"])
+	_session.reset_bike(self, _kick_only_override or bool(lesson.get("kick_only", false)))
 	var perf_t := WorldBuilder.perf_mark("restart_bike", perf_start)
-
-	if _cockpit != null:
-		_cockpit.shoulder_check_dir = 0
-	if _traffic != null:
-		_traffic.bike_body = _bike
-		_traffic.reset_all()
-		_traffic.update_sleep_states(true)
+	RideSession.reset_traffic(self, true)
 	perf_t = WorldBuilder.perf_mark("restart_traffic", perf_t)
-
-	if _audio != null and _audio.has_method("reset_audio"):
-		_audio.reset_audio()
-	if _hud != null:
-		if _hud.has_method("reset_for_restart"):
-			_hud.reset_for_restart()
-		_hud.set_coach_visible(_coach_enabled)
-		if _hud.has_method("set_fps_overlay_visible"):
-			_hud.call("set_fps_overlay_visible", _fps_overlay_enabled)
-
-	if _stored_is_free_roam:
-		if _hud != null and _hud.has_method("set_free_roam_mode"):
-			_hud.call("set_free_roam_mode", true, _stored_zone_id)
-		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones, _stored_zone_id)
-		if _hud != null and _hud.has_method("set_free_roam_mode"):
-			_hud.call("set_free_roam_mode", true, _stored_zone_id)
-	else:
-		if _hud != null and _hud.has_method("set_free_roam_mode"):
-			_hud.call("set_free_roam_mode", false, "")
-		_lessons.start_lesson(_active_lesson_idx, _bike, _stored_checkpoints, _stored_turn_zones)
-
+	_session.launch(self, true)
 	perf_t = WorldBuilder.perf_mark("restart_hud_lesson", perf_t)
 	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_restart_session", perf_start)
 	_log_perf_state("restart_state")
@@ -2507,36 +2290,24 @@ func _return_to_main_menu() -> void:
 
 
 func _teardown_session() -> void:
-	if _debug_stats != null:
-		_debug_stats.set_session_active(false)
-	_exit_menu_hud_preview(false)
-	_session_active = false
-	_set_paused(false)
-	if _quit_confirm_layer != null:
-		_quit_confirm_layer.visible = false
-	if _ride_bar_layer != null:
-		_ride_bar_layer.visible = false
-	if _settings_layer != null:
-		_settings_layer.visible = false
-	if _handbook_layer != null:
-		_handbook_layer.visible = false
-	if _debrief_layer != null:
-		_debrief_layer.visible = false
+	RideSession.leave(self)
 
-	_traffic.clear_all()
-	for ch in _world_container.get_children():
-		ch.queue_free()
-	if _hud != null:
-		_hud.queue_free()
-		_hud = null
-	if _input != null:
-		_input.queue_free()
-		_input = null
-	if _bike != null:
-		_bike.queue_free()
-		_bike = null
-	_cockpit = null
-	_audio = null
+
+func _connect_ride_hud() -> void:
+	_hud.open_settings_requested.connect(_open_settings)
+	_hud.exit_to_menu_requested.connect(_return_to_main_menu)
+	_hud.camera_toggle_requested.connect(func(): _cockpit.toggle_camera())
+	_hud.shoulder_check_changed.connect(func(d: int): _cockpit.shoulder_check_dir = d)
+	if _hud.has_signal("mode_changed"):
+		_hud.mode_changed.connect(func(new_mode: int): _selected_mode = new_mode)
+	if _hud.has_signal("zone_warp_requested"):
+		_hud.zone_warp_requested.connect(func(z_id: String):
+			_selected_free_roam_zone = z_id
+			if _lessons != null:
+				_lessons.set_free_roam_zone(z_id)
+			if _traffic != null:
+				_traffic.update_sleep_states(true)
+		)
 
 
 func _bench_take_snapshot() -> void:

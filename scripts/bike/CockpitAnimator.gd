@@ -43,7 +43,7 @@ var _left_mirror_vp: SubViewport
 var _right_mirror_vp: SubViewport
 var _left_mirror_cam: Camera3D
 var _right_mirror_cam: Camera3D
-var _mirror_frame_toggle: int = 0
+var _view := RideView.new()
 var _rider_model: RiderModel
 
 var _base_fp_rot: Vector3 = Vector3(-0.26, 0.0, 0.0)
@@ -233,37 +233,7 @@ func _process(delta: float) -> void:
 	if bike_body == null or delta <= 0.0:
 		return
 
-	var anim_alpha: float = 1.0 - exp(-12.0 * delta)
-
-	# Steering fork rotation (Y axis in Godot)
-	if _front_fork != null:
-		_front_fork.rotation.y = deg_to_rad(-bike_body.steer_angle_deg)
-
-	# Clutch, front brake, rear brake pedal & throttle grip
-	if _clutch_lever != null:
-		_clutch_lever.rotation.y = lerpf(0.0, -0.38, bike_body.clutch_lever_input)
-	if _front_brake_lever != null:
-		_front_brake_lever.rotation.y = lerpf(0.0, 0.38, bike_body.front_brake_input)
-	if _rear_brake_pedal != null:
-		_rear_brake_pedal.rotation.x = lerpf(0.0, -0.24, bike_body.rear_brake_input)
-	if _throttle_grip != null:
-		_throttle_grip.rotation.x = lerpf(0.0, -0.55, bike_body.throttle_input)
-
-	# Wheels spin around X
-	if _front_wheel != null:
-		_front_wheel.rotation.x = -bike_body.front_wheel_spin_rad
-	if _rear_wheel != null:
-		_rear_wheel.rotation.x = -bike_body.rear_wheel_spin_rad
-
-	# Side stand & Kick-starter unfolding/sweep
-	if bike_body.drivetrain != null:
-		if _side_stand != null:
-			var stand_down: bool = bike_body.drivetrain.side_stand_down
-			_side_stand.rotation.x = lerpf(_side_stand.rotation.x, 0.45 if stand_down else -1.25, anim_alpha)
-		if _kick_pivot != null and _kick_arm != null:
-			var unfolded: bool = bike_body.drivetrain.kick_lever_unfolded
-			_kick_pivot.rotation.y = lerpf(_kick_pivot.rotation.y, 0.65 if unfolded else 0.0, anim_alpha)
-			_kick_arm.rotation.x = bike_body.kick_sweep_progress * 1.45
+	RideView.animate(self, bike_body, delta)
 
 	# Dashboard 3D LED telltales & exterior lamps
 	_update_telltale_leds()
@@ -340,100 +310,31 @@ static var look_gain := 1.0
 static var auto_center := true
 var look := Vector2.ZERO
 var looking := false
-var idle := 0.0
-var anchor := Vector3.ZERO
-var heading := 0.0
-var initialized := false
 
 func _exit_tree() -> void:
 	if is_instance_valid(chase_cam):
 		chase_cam.queue_free()
 
 func drag_view(offset: Vector2) -> void:
-	idle = 0.0
-	look -= offset * look_gain * TAU / get_viewport().get_visible_rect().size.x
-	look.y = clampf(look.y, deg_to_rad(-35), deg_to_rad(45))
+	look = _view.drag(look, offset, look_gain, get_viewport().get_visible_rect().size.x)
+
 
 func _update_cameras(delta: float) -> void:
-	var limit := deg_to_rad(125.0 if use_first_person else 160.0)
-	look.x = clampf(look.x, -limit, limit)
-	idle = 0.0 if looking else idle + delta
-	if auto_center and idle > 2.0 and bike_body.linear_velocity.length() > 0.8:
-		look *= exp(-5.0 * delta)
+	look = _view.orbit(look, use_first_person, looking, auto_center, bike_body.linear_velocity.length(), delta)
 	if _rider_model != null:
 		_rider_model.gaze = look
-	var lean_rad: float = deg_to_rad(bike_body.lean_angle_deg)
-	var steer_rad: float = deg_to_rad(bike_body.steer_angle_deg)
-	var yaw_alpha: float = 1.0 - exp(-10.0 * delta)
-	var pitch_alpha: float = 1.0 - exp(-9.0 * delta)
-	var roll_alpha: float = 1.0 - exp(-8.5 * delta)
-	var pos_alpha: float = 1.0 - exp(-9.0 * delta)
-
 	if first_person_cam != null:
-		# Negative Y rotation looks right (+lean_angle_deg = right turn)
-		var look_ahead_yaw: float = clampf(-lean_rad * 0.30 - steer_rad * 0.20, -0.28, 0.28)
-		var shoulder_yaw: float = float(-shoulder_check_dir) * 1.18
-		var target_yaw: float = shoulder_yaw if shoulder_check_dir != 0 else look_ahead_yaw
-		var target_pitch: float = _base_fp_rot.x - bike_body.fork_compression * 0.05 + bike_body.rear_compression * 0.02
-		var target_roll: float = clampf(lean_rad * 0.35, -0.22, 0.22) if shoulder_check_dir == 0 else 0.0
-
-		first_person_cam.rotation.y = lerpf(first_person_cam.rotation.y, target_yaw + look.x, yaw_alpha)
-		first_person_cam.rotation.x = lerpf(first_person_cam.rotation.x, target_pitch + look.y, pitch_alpha)
-		first_person_cam.rotation.z = lerpf(first_person_cam.rotation.z, target_roll, roll_alpha)
-
-		var target_pos := Vector3(
-			_base_fp_pos.x + clampf(lean_rad * 0.12, -0.06, 0.06),
-			_base_fp_pos.y - bike_body.fork_compression * 0.03,
-			_base_fp_pos.z
-		)
-		first_person_cam.position = first_person_cam.position.lerp(target_pos, pos_alpha)
-
+		RideView.cockpit(first_person_cam, bike_body, look, shoulder_check_dir, _base_fp_pos, _base_fp_rot.x, delta)
 	if chase_cam != null and chase_cam.is_inside_tree():
 		var focus := bike_body.global_position + Vector3.UP * 1.22
-		var forward := bike_body.global_basis.z
-		var yaw := atan2(forward.x, forward.z)
-		if not initialized or anchor.distance_to(focus) > 5.0:
-			anchor = focus
-			heading = yaw
-			initialized = true
-		anchor = anchor.lerp(focus, 1.0 - exp(-22.0 * delta))
-		heading = lerp_angle(heading, yaw, yaw_alpha)
-		var orientation := Basis.from_euler(Vector3(_base_chase_rot.x + look.y, heading + look.x, 0))
-		var end := anchor + orientation.z * 3.17
-		var ray := PhysicsRayQueryParameters3D.create(focus, end, 1 | 4, [bike_body.get_rid()])
+		var pose := _view.chase(focus, bike_body.global_basis.z, _base_chase_rot.x, look, delta)
+		var ray := PhysicsRayQueryParameters3D.create(focus, pose.origin, 1 | 4, [bike_body.get_rid()])
 		ray.hit_from_inside = true
 		var hit := bike_body.get_world_3d().direct_space_state.intersect_ray(ray)
 		if not hit.is_empty():
-			end = focus.move_toward(end, maxf(0, focus.distance_to(hit.position) - 0.45))
-		chase_cam.global_transform = Transform3D(orientation, end)
+			pose.origin = focus.move_toward(pose.origin, maxf(0, focus.distance_to(hit.position) - 0.45))
+		chase_cam.global_transform = pose
 
 
 func _update_mirrors() -> void:
-	var stride := maxi(mirror_update_stride, 2)
-	if (stride % 2) != 0:
-		stride += 1
-	_mirror_frame_toggle = (_mirror_frame_toggle + 1) % stride
-	var right_slot := stride >> 1
-	var active_mirrors: bool = mirrors_enabled and use_first_person
-
-	if _left_mirror_vp != null and _left_mirror_cam != null:
-		if active_mirrors and _mirror_frame_toggle == 0:
-			_sync_mirror_cam(_left_mirror_cam)
-			_left_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-		else:
-			_left_mirror_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-
-	if _right_mirror_vp != null and _right_mirror_cam != null:
-		if active_mirrors and _mirror_frame_toggle == right_slot:
-			_sync_mirror_cam(_right_mirror_cam)
-			_right_mirror_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-		else:
-			_right_mirror_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-
-
-func _sync_mirror_cam(cam: Camera3D) -> void:
-	if bike_body == null:
-		return
-	var lpos: Vector3 = cam.get_meta("local_pos", Vector3.ZERO)
-	var lrot: Vector3 = cam.get_meta("local_rot", Vector3.ZERO)
-	cam.global_transform = bike_body.global_transform * Transform3D(Basis.from_euler(lrot), lpos)
+	_view.mirrors(self, bike_body.global_transform, mirrors_enabled and use_first_person, mirror_update_stride)

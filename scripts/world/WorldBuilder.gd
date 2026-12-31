@@ -81,15 +81,7 @@ static func get_density_scale() -> float:
 
 
 static func get_zone_for_position(pos: Vector3) -> String:
-	if pos.z <= -680.0:
-		return "MarineDrive"
-	if pos.x >= 115.0 and pos.z >= -665.0 and pos.z <= -25.0:
-		return "DaldaliGali"
-	if pos.x >= 38.0 and pos.z >= -135.0 and pos.z <= 25.0:
-		return "RTO_TestTrack"
-	if pos.z <= -98.0:
-		return "CityArterial"
-	return "TrainingYard"
+	return RideSession.zone_at(pos)
 
 
 static func get_zone_spawn(zone_name: String) -> Transform3D:
@@ -139,97 +131,12 @@ func build_world(
 	lesson_mgr: LessonManager,
 	free_roam_spawn_zone: String = "CityArterial"
 ) -> Dictionary:
-	var root: Node3D = Node3D.new()
-	root.name = world_name
-	var temp_attached: bool = false
-	if is_inside_tree():
-		add_child(root)
-		temp_attached = true
-
-	# Mobile-friendly lighting + sky
-	_add_environment(root, world_name)
-
-	var load_cb: Callable = Callable(self, "_load_model")
-	var spawn: Transform3D = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.35, 0.0))
-	var checkpoints: Array[Vector3] = []
-	var turn_zones: Array[Dictionary] = []
-
-	match world_name:
-		"TrainingYard":
-			var res: Dictionary = TrainingYardBuilder.build(root, Vector3.ZERO, load_cb, lesson_mgr)
-			spawn = res["spawn"] as Transform3D
-			checkpoints = res["checkpoints"] as Array[Vector3]
-			turn_zones = res.get("turn_zones", []) as Array[Dictionary]
-		"RTO_TestTrack":
-			var res: Dictionary = RTOTrackBuilder.build(root, Vector3.ZERO, load_cb, lesson_mgr)
-			spawn = res["spawn"] as Transform3D
-			checkpoints = res["checkpoints"] as Array[Vector3]
-			turn_zones = res.get("turn_zones", []) as Array[Dictionary]
-			_add_rto_signboard(root, Vector3(-5.2, 0.0, -7.5))
-		"CityArterial":
-			var res: Dictionary = CityAndHighwayBuilder.build_city(root, Vector3.ZERO, load_cb, bike, traffic_dir, lesson_mgr, true)
-			spawn = res["spawn"] as Transform3D
-			checkpoints = res["checkpoints"] as Array[Vector3]
-			turn_zones = res.get("turn_zones", []) as Array[Dictionary]
-		"DaldaliGali":
-			var res: Dictionary = PatnaMapBuilder.build(root, Vector3.ZERO, load_cb, bike, traffic_dir, false)
-			spawn = res["spawn"] as Transform3D
-			checkpoints = res["checkpoints"] as Array[Vector3]
-			turn_zones = res.get("turn_zones", []) as Array[Dictionary]
-		"MarineDrive", "IndianHighway":
-			var res: Dictionary = MarineDriveBuilder.build(root, Vector3.ZERO, load_cb, bike, traffic_dir, false)
-			spawn = res["spawn"] as Transform3D
-			checkpoints = res["checkpoints"] as Array[Vector3]
-			turn_zones = res.get("turn_zones", []) as Array[Dictionary]
-		"FreeRoamWorld":
-			var perf_t := Time.get_ticks_usec()
-			var ty: Dictionary = TrainingYardBuilder.build(root, Vector3.ZERO, load_cb, lesson_mgr)
-			perf_t = perf_mark("zone_training_yard", perf_t)
-			var rto: Dictionary = RTOTrackBuilder.build(root, FREE_ROAM_RTO_ORIGIN, load_cb, lesson_mgr)
-			_add_rto_signboard(root, FREE_ROAM_RTO_ORIGIN + Vector3(-5.2, 0.0, -7.5))
-			perf_t = perf_mark("zone_rto", perf_t)
-			var city: Dictionary = CityAndHighwayBuilder.build_city(root, FREE_ROAM_CITY_ORIGIN, load_cb, bike, traffic_dir, lesson_mgr, false)
-			perf_t = perf_mark("zone_city", perf_t)
-			var gali: Dictionary = PatnaMapBuilder.build(root, FREE_ROAM_DALDALI_ORIGIN, load_cb, bike, traffic_dir, true, get_free_roam_spawn_for_zone(free_roam_spawn_zone).origin)
-			perf_t = perf_mark("zone_daldali", perf_t)
-			var hw: Dictionary = MarineDriveBuilder.build(root, FREE_ROAM_MARINE_DRIVE_ORIGIN, load_cb, bike, traffic_dir, true)
-			perf_t = perf_mark("zone_marine_drive", perf_t)
-
-			_connect_free_roam_zones(root)
-
-			var zone_spawns: Dictionary = {
-				"TrainingYard": ty["spawn"],
-				"RTO_TestTrack": rto["spawn"],
-				"CityArterial": city["spawn"],
-				"DaldaliGali": gali["spawn"],
-				"MarineDrive": hw["spawn"],
-				"IndianHighway": hw["spawn"],
-			}
-			if zone_spawns.has(free_roam_spawn_zone):
-				spawn = zone_spawns[free_roam_spawn_zone] as Transform3D
-			else:
-				spawn = city["spawn"] as Transform3D
-			# Free Roam is completely mission-free (zero checkpoints / turn-zone penalties)
-			checkpoints = []
-			turn_zones = []
-
-	# Visual checkpoint rings (skipped in FreeRoamWorld because checkpoints is empty)
-	for i: int in range(checkpoints.size()):
-		_add_checkpoint_marker(root, checkpoints[i], i + 1)
-
-	# Apply generated surface textures, mobile LOD visibility ranges, and occluders
-	_apply_world_textures(root)
-	_apply_mobile_optimizations(root, world_name)
-
-	if temp_attached and root.get_parent() == self:
-		remove_child(root)
-
-	return {
-		"root": root,
-		"spawn": spawn,
-		"checkpoints": checkpoints,
-		"turn_zones": turn_zones,
-	}
+	var origins := PackedVector3Array([Vector3.ZERO, FREE_ROAM_RTO_ORIGIN, FREE_ROAM_CITY_ORIGIN,
+		FREE_ROAM_DALDALI_ORIGIN, FREE_ROAM_MARINE_DRIVE_ORIGIN])
+	var parts: Array[Callable] = [TrainingYardBuilder.build, RTOTrackBuilder.build, CityAndHighwayBuilder.build_city,
+		PatnaMapBuilder.build, MarineDriveBuilder.build]
+	var hint := get_free_roam_spawn_for_zone(free_roam_spawn_zone).origin if world_name == "FreeRoamWorld" else Vector3.INF
+	return RideWorld.assemble(self, world_name, free_roam_spawn_zone, origins, hint, parts, bike, traffic_dir, lesson_mgr)
 
 
 func _connect_free_roam_zones(root: Node3D) -> void:
