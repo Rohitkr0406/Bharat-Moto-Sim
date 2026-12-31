@@ -208,104 +208,36 @@ const LANDMARK_BOARDS: Array[Dictionary] = [
 ]
 
 
+static var streets := StreetMap.create(NODES, EDGES, LANDMARK_BOARDS, PARKS, false)
+
+
 static func get_node_pos(node_id: String) -> Vector2:
-	if NODES.has(node_id):
-		return NODES[node_id]["pos"] as Vector2
-	return Vector2.ZERO
+	return streets.point(node_id)
 
 
 static func get_adjacency() -> Dictionary:
-	var adj: Dictionary = {}
-	for nid: String in NODES.keys():
-		adj[nid] = []
-	for e: Dictionary in EDGES:
-		var a: String = str(e["from"])
-		var b: String = str(e["to"])
-		if adj.has(a):
-			adj[a].append(b)
-		if adj.has(b):
-			adj[b].append(a)
-	return adj
+	return streets.adjacency()
 
 
 static func get_edge_between(a: String, b: String) -> Dictionary:
-	for e: Dictionary in EDGES:
-		if (e["from"] == a and e["to"] == b) or (e["from"] == b and e["to"] == a):
-			return e
-	return {}
+	return streets.edge_between(a, b)
 
 
 static func get_core_nodes() -> Array[String]:
-	var core: Array[String] = []
-	for nid: String in NODES.keys():
-		if str(NODES[nid].get("kind", "")) != "dead_end":
-			core.append(nid)
-	return core
+	return streets.core()
 
 
 static func is_strongly_connected_core() -> bool:
-	var core := get_core_nodes()
-	if core.is_empty():
-		return false
-	var adj := get_adjacency()
-	var visited: Dictionary = {}
-	var queue: Array[String] = ["daldali_janak"]
-	visited["daldali_janak"] = true
-	while not queue.is_empty():
-		var cur: String = queue.pop_front()
-		for nxt: String in adj.get(cur, []):
-			if str(NODES[nxt].get("kind", "")) == "dead_end":
-				continue
-			if not visited.has(nxt):
-				visited[nxt] = true
-				queue.append(nxt)
-	for nid: String in core:
-		if not visited.has(nid):
-			return false
-	return true
+	return streets.connected()
 
 
 static func get_nearest_edge_info(world_xz: Vector2) -> Dictionary:
-	var best_dist_sq: float = 1e20
-	var best_edge: Dictionary = {}
-	var best_closest: Vector2 = world_xz
-	for e: Dictionary in EDGES:
-		var a := get_node_pos(str(e["from"]))
-		var b := get_node_pos(str(e["to"]))
-		var ab := b - a
-		var ab_len_sq := ab.length_squared()
-		var t: float = clampf((world_xz - a).dot(ab) / maxf(ab_len_sq, 0.001), 0.0, 1.0)
-		var cp := a + ab * t
-		var d_sq := world_xz.distance_squared_to(cp)
-		if d_sq < best_dist_sq:
-			best_dist_sq = d_sq
-			best_edge = e
-			best_closest = cp
-	return {
-		"edge": best_edge,
-		"street_name": str(best_edge.get("name", "Patna Gali")),
-		"distance": sqrt(best_dist_sq),
-		"closest": best_closest,
-	}
+	return streets.street(world_xz)
 
 
 static func get_nearest_node_id(world_xz: Vector2) -> String:
-	var best_id: String = "daldali_janak"
-	var best_d_sq: float = 1e20
-	for nid: String in NODES.keys():
-		var d_sq := world_xz.distance_squared_to(NODES[nid]["pos"] as Vector2)
-		if d_sq < best_d_sq:
-			best_d_sq = d_sq
-			best_id = nid
-	return best_id
+	return streets.nearest(world_xz)
 
 
 static func get_spawn_transform(origin: Vector3, node_from: String = "daldali_park", node_to: String = "daldali_kabiraj") -> Transform3D:
-	var a := get_node_pos(node_from)
-	var b := get_node_pos(node_to)
-	var mid := a.lerp(b, 0.35)
-	var dir2 := (b - a).normalized()
-	var fwd3 := Vector3(dir2.x, 0.0, dir2.y)
-	# Godot forward is -Z; spawn dead-center on real Daldali Rd segment facing straight down the gali
-	var basis := Basis.looking_at(fwd3, Vector3.UP)
-	return Transform3D(basis, origin + Vector3(mid.x, 0.35, mid.y))
+	return streets.spawn(origin, node_from, node_to)

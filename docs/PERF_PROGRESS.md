@@ -263,3 +263,5 @@ Remaining GDScript includes pool management and spawn validation, traffic event 
 - N8 | Rust BikeConfig resource, rain and day/night node, shared JSON storage, layout state and saves. HUDCustomizer keeps constants and optional arguments for compatibility. Signed APK 978A46007277AF5AD6DB5831DEC3FDCC8121A4B1A7303986830880670E4E4E22 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Native garage, scene lighting and orbit, eight-request prefetch queue with one-frame pipeline warmup. Signed APK F43C1EF69AE813FEA4B9B9F89355EF1FDB307A914B6272B896F7B2B0732E4716 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Static mesh batching and fleet LOD setup in Rust, cached street graphs and minimap rendering in Rust. Road data and overlay controls still use Godot scripts. Signed APK C05BD4E0DFCB275F6B3668E209EAB0885EF3FE1F2F122BF22F4C4B14214BBB5E arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

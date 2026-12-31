@@ -28,16 +28,8 @@ void fragment() {
 	return paints[index % paints.size()]
 
 static func add_models(agent: Node3D, id: String, base: PackedScene) -> void:
-	for lod in 3:
-		var scene := base if lod == 0 else load(DIR + catalog[id].model + "_%d.glb" % lod) as PackedScene
-		var instance := scene.instantiate()
-		agent.add_child(instance)
-		for mesh: MeshInstance3D in instance.find_children("*","MeshInstance3D",true,false):
-			mesh.material_override = paint(agent.get_instance_id())
-			mesh.visibility_range_begin = [0,25,68][lod]
-			mesh.visibility_range_end = [25,68,0][lod]
-			if lod > 0:
-				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	StaticMeshBatcher.fleet_models(agent, catalog[id].model, base, DIR, paint(agent.get_instance_id()))
+
 
 static func pick(tier: String, counts: Dictionary, roll: float) -> String:
 	return Population.fleet(catalog, counts, tier, roll)

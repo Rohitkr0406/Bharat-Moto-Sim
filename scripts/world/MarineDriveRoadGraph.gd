@@ -150,16 +150,15 @@ const LANDMARK_BOARDS: Array[Dictionary] = [
 const UTURN_NODES: Array[String] = ["kurji_park", "lct_ghat", "pmch_junction", "atal_fci", "atal_durga_s", "atal_boring"]
 
 
+static var streets := StreetMap.create(NODES, EDGES, LANDMARK_BOARDS, [], true)
+
+
 static func get_node_pos(node_id: String) -> Vector2:
-	if NODES.has(node_id):
-		return NODES[node_id]["pos"] as Vector2
-	return Vector2.ZERO
+	return streets.point(node_id)
 
 
 static func get_node_y(node_id: String) -> float:
-	if NODES.has(node_id):
-		return float(NODES[node_id].get("y", 0.0))
-	return 0.0
+	return streets.height(node_id)
 
 
 static func get_node_pos3(node_id: String) -> Vector3:
@@ -180,73 +179,20 @@ static func get_future_connector_anchors() -> Dictionary:
 
 
 static func get_adjacency() -> Dictionary:
-	var adj: Dictionary = {}
-	for nid: String in NODES.keys():
-		adj[nid] = []
-	for e: Dictionary in EDGES:
-		var a: String = str(e["from"])
-		var b: String = str(e["to"])
-		if adj.has(a): adj[a].append(b)
-		if adj.has(b): adj[b].append(a)
-	return adj
+	return streets.adjacency()
 
 
 static func is_strongly_connected() -> bool:
-	var adj := get_adjacency()
-	var visited: Dictionary = {}
-	var q: Array[String] = ["digha_rotary"]
-	visited["digha_rotary"] = true
-	while not q.is_empty():
-		var cur: String = q.pop_front()
-		for nxt: String in adj.get(cur, []):
-			if not visited.has(nxt):
-				visited[nxt] = true
-				q.append(nxt)
-	return visited.size() == NODES.size()
+	return streets.connected()
 
 
 static func get_nearest_edge_info(world_xz: Vector2) -> Dictionary:
-	var best_d_sq: float = 1e20
-	var best_edge: Dictionary = {}
-	var best_cp: Vector2 = world_xz
-	for e: Dictionary in EDGES:
-		var a := get_node_pos(str(e["from"]))
-		var b := get_node_pos(str(e["to"]))
-		var ab := b - a
-		var t: float = clampf((world_xz - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
-		var cp := a + ab * t
-		var d_sq := world_xz.distance_squared_to(cp)
-		if d_sq < best_d_sq:
-			best_d_sq = d_sq
-			best_edge = e
-			best_cp = cp
-	return {
-		"edge": best_edge,
-		"street_name": str(best_edge.get("name", "JP Ganga Path")),
-		"distance": sqrt(best_d_sq),
-		"closest": best_cp,
-	}
+	return streets.street(world_xz)
 
 
 static func get_nearest_node_id(world_xz: Vector2) -> String:
-	var best_id: String = "digha_rotary"
-	var best_d_sq: float = 1e20
-	for nid: String in NODES.keys():
-		var d_sq := world_xz.distance_squared_to(NODES[nid]["pos"] as Vector2)
-		if d_sq < best_d_sq:
-			best_d_sq = d_sq
-			best_id = nid
-	return best_id
+	return streets.nearest(world_xz)
 
 
 static func get_spawn_transform(origin: Vector3) -> Transform3D:
-	# Spawn on eastbound JP Ganga Path leaving Digha Rotary looking across Kurji & Ganga!
-	var a := get_node_pos("digha_se_entry")
-	var b := get_node_pos("kurji_park")
-	var mid := a.lerp(b, 0.25)
-	var dir2 := (b - a).normalized()
-	var right2 := Vector2(-dir2.y, dir2.x)
-	var p2 := mid + right2 * 5.2 # south (eastbound) carriageway left lane
-	var fwd3 := Vector3(dir2.x, 0.0, dir2.y)
-	var basis := Basis.looking_at(fwd3, Vector3.UP)
-	return Transform3D(basis, origin + Vector3(p2.x, 0.35, p2.y))
+	return streets.spawn(origin, "digha_se_entry", "kurji_park")
