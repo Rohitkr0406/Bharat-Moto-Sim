@@ -1,15 +1,7 @@
 class_name WorldBuilder
-extends Node
+extends RideBuilder
 
-static var _marine_map := StreetMap.marine()
-
-static var _patna_map := StreetMap.patna()
-
-## Procedurally assembles mobile-optimized 3D environments (TrainingYard,
-## RTO_TestTrack, CityArterial, DaldaliGali, IndianHighway, FreeRoamWorld)
-## by delegating to specialized builders and applying shared generated
-## textures, occlusion culling, and mobile visibility-range LODs.
-
+## Renderer-only authoring helpers. Runtime assembly is inherited from RideBuilder.
 const TEX_ASPHALT: String = "asphalt_road.png"
 const TEX_DUST_COBBLE: String = "gali_cobble_dust.png"
 const TEX_RTO_SIGN: String = "rto_figure8_sign.png"
@@ -20,17 +12,16 @@ const FREE_ROAM_DALDALI_ORIGIN: Vector3 = Vector3(640.0, 0.0, -340.0)
 const FREE_ROAM_MARINE_DRIVE_ORIGIN: Vector3 = Vector3(-196.0, 0.0, -1950.0)
 const FREE_ROAM_HIGHWAY_ORIGIN: Vector3 = FREE_ROAM_MARINE_DRIVE_ORIGIN
 
-static var graphics_quality: String = "high" # density scale: "low" | "medium" | "high" (kept "high" so traffic/people count is unchanged)
-static var quality_preset: String = "medium" # rendering preset (S5): "low" | "medium" | "high"
-static var time_of_day: String = "golden_hour" # "morning" | "golden_hour" | "dusk"
 
-
-static func get_mirror_update_stride(preset: String = "") -> int:
-	var p := preset if not preset.is_empty() else quality_preset
-	match p:
-		"high": return 2   # alternating every frame (original High look)
-		"low": return 10   # mirrors ON, low rate (1/5th cost)
-		_: return 6        # medium default: mirrors ON, lower rate (1/3rd cost)
+static var graphics_quality: String:
+	get: return RideBuilder.density_preset()
+	set(value): RideBuilder.set_density(value)
+static var quality_preset: String:
+	get: return RideBuilder.quality()
+	set(value): RideBuilder.set_quality(value)
+static var time_of_day: String:
+	get: return RideBuilder.mood()
+	set(value): RideBuilder.set_mood(value)
 
 
 static func apply_quality_to_env_and_sun(env: Environment, sun: DirectionalLight3D, preset: String = "") -> void:
@@ -51,70 +42,7 @@ static func apply_quality_to_env_and_sun(env: Environment, sun: DirectionalLight
 				sun.directional_shadow_max_distance = 38.0
 
 
-static func apply_quality_preset(target_root: Node, preset: String = "") -> void:
-	var p := preset if not preset.is_empty() else quality_preset
-	quality_preset = p
-	if target_root == null:
-		return
-	for n: Node in target_root.find_children("*", "WorldEnvironment", true, false):
-		var we := n as WorldEnvironment
-		if we != null and we.environment != null:
-			apply_quality_to_env_and_sun(we.environment, null, p)
-	for n: Node in target_root.find_children("*", "DirectionalLight3D", true, false):
-		var dl := n as DirectionalLight3D
-		if dl != null:
-			apply_quality_to_env_and_sun(null, dl, p)
-
-var _model_cache: Dictionary = {}
 var _texture_cache: Dictionary = {}
-
-
-# Debug-build load timing: t = WorldBuilder.perf_mark("label", t)
-static func perf_mark(label: String, since_usec: int) -> int:
-	var now := Time.get_ticks_usec()
-	if OS.is_debug_build() or OS.has_feature("android"):
-		print("PERF %s %.1f ms" % [label, (now - since_usec) / 1000.0])
-	return now
-
-
-static func get_density_scale() -> float:
-	match graphics_quality:
-		"low": return 0.45
-		"medium": return 0.72
-		_: return 1.0
-
-
-static func get_zone_for_position(pos: Vector3) -> String:
-	return RideSession.zone_at(pos)
-
-
-static func get_zone_spawn(zone_name: String) -> Transform3D:
-	return get_free_roam_spawn_for_zone(zone_name)
-
-
-static func get_free_roam_spawn_for_zone(zone_name: String) -> Transform3D:
-	match zone_name:
-		"TrainingYard":
-			return Transform3D(Basis.IDENTITY, Vector3(0.0, 0.35, 0.0))
-		"RTO_TestTrack":
-			return Transform3D(Basis.IDENTITY, FREE_ROAM_RTO_ORIGIN + Vector3(0.0, 0.35, -3.5))
-		"DaldaliGali":
-			return _patna_map.default_spawn(FREE_ROAM_DALDALI_ORIGIN)
-		"MarineDrive", "IndianHighway":
-			return _marine_map.default_spawn(FREE_ROAM_MARINE_DRIVE_ORIGIN)
-		_:
-			return Transform3D(Basis.IDENTITY, FREE_ROAM_CITY_ORIGIN + Vector3(2.4, 0.35, -2.0))
-
-
-func _load_model(rel_path: String) -> PackedScene:
-	if _model_cache.has(rel_path):
-		return _model_cache[rel_path] as PackedScene
-	var full: String = "res://assets/models/" + rel_path
-	if ResourceLoader.exists(full):
-		var ps: PackedScene = load(full) as PackedScene
-		_model_cache[rel_path] = ps
-		return ps
-	return null
 
 
 func _load_texture(rel_path: String) -> Texture2D:
@@ -126,21 +54,6 @@ func _load_texture(rel_path: String) -> Texture2D:
 		_texture_cache[rel_path] = tex
 		return tex
 	return null
-
-
-func build_world(
-	world_name: String,
-	bike: MotorcycleBody,
-	traffic_dir: TrafficDirector,
-	lesson_mgr: RideCoach,
-	free_roam_spawn_zone: String = "CityArterial"
-) -> Dictionary:
-	var origins := PackedVector3Array([Vector3.ZERO, FREE_ROAM_RTO_ORIGIN, FREE_ROAM_CITY_ORIGIN,
-		FREE_ROAM_DALDALI_ORIGIN, FREE_ROAM_MARINE_DRIVE_ORIGIN])
-	var parts: Array[Callable] = [RideWorld.yard, RideWorld.rto, RideWorld.city.bind(get_density_scale(), time_of_day == "dusk"),
-		RideWorld.patna.bind(get_density_scale(), time_of_day == "dusk"), RideWorld.marine.bind(get_density_scale(), time_of_day == "dusk")]
-	var hint := get_free_roam_spawn_for_zone(free_roam_spawn_zone).origin if world_name == "FreeRoamWorld" else Vector3.INF
-	return RideWorld.assemble(self, world_name, free_roam_spawn_zone, origins, hint, parts, bike, traffic_dir, lesson_mgr)
 
 
 func _connect_free_roam_zones(root: Node3D) -> void:
@@ -254,10 +167,6 @@ func _make_connector_strip(parent: Node3D, size: Vector3, pos: Vector3, mat: Sta
 	bm.material = mat
 	mi.mesh = bm
 	parent.add_child(mi)
-
-
-func _add_environment(parent: Node3D, world_name: String) -> void:
-	apply_shared_environment(parent, world_name, time_of_day, quality_preset)
 
 
 static func apply_shared_environment(parent: Node3D, world_name: String, mood_override: String = "", quality_override: String = "") -> void:
@@ -417,169 +326,3 @@ func _add_rto_signboard(parent: Node3D, pos: Vector3) -> void:
 	holder.add_child(board)
 
 	parent.add_child(holder)
-
-
-func _apply_world_textures(root: Node3D) -> void:
-	var asphalt_tex: Texture2D = _load_texture(TEX_ASPHALT)
-	var asphalt_nrm: Texture2D = _load_texture("res://assets/textures/pbr/asphalt_normal.png")
-	var dust_tex: Texture2D = _load_texture(TEX_DUST_COBBLE)
-	var sand_nrm: Texture2D = _load_texture("res://assets/textures/pbr/sand_normal.png")
-	if asphalt_tex == null and dust_tex == null:
-		return
-
-	var tex_specs: Dictionary = {
-		"YardFloor": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(18.0, 22.0, 1.0), "tint": Color(0.84, 0.85, 0.87), "rough": 0.78},
-		"HillRampUp": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(1.5, 4.0, 1.0), "tint": Color(0.88, 0.89, 0.91), "rough": 0.76},
-		"HillPlateau": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(1.5, 2.0, 1.0), "tint": Color(0.88, 0.89, 0.91), "rough": 0.76},
-		"HillRampDown": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(1.5, 4.0, 1.0), "tint": Color(0.88, 0.89, 0.91), "rough": 0.76},
-		"RTOGround": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(9.0, 14.0, 1.0), "tint": Color(0.92, 0.93, 0.95), "rough": 0.76},
-		"RTOSlopeUp": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(1.2, 2.4, 1.0), "tint": Color(0.86, 0.87, 0.89), "rough": 0.76},
-		"RTOSlopeTop": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(1.2, 1.2, 1.0), "tint": Color(0.86, 0.87, 0.89), "rough": 0.76},
-		"RTOSlopeDown": {"tex": asphalt_tex, "nrm": asphalt_nrm, "uv": Vector3(1.2, 2.4, 1.0), "tint": Color(0.86, 0.87, 0.89), "rough": 0.76},
-		"GravelTestStrip": {"tex": dust_tex, "nrm": sand_nrm, "uv": Vector3(1.5, 7.0, 1.0), "tint": Color(0.95, 0.90, 0.82), "rough": 0.94},
-	}
-
-	_apply_textures_recursive(root, tex_specs)
-
-
-func _apply_textures_recursive(node: Node, tex_specs: Dictionary) -> void:
-	if node is StaticBody3D and tex_specs.has(node.name):
-		var spec: Dictionary = tex_specs[node.name] as Dictionary
-		var tex: Texture2D = spec["tex"] as Texture2D
-		if tex != null:
-			for child: Node in node.get_children():
-				if child is MeshInstance3D:
-					var mi: MeshInstance3D = child as MeshInstance3D
-					if mi.mesh is BoxMesh:
-						var bm: BoxMesh = mi.mesh as BoxMesh
-						var mat: StandardMaterial3D = StandardMaterial3D.new()
-						mat.albedo_texture = tex
-						mat.uv1_scale = spec["uv"] as Vector3
-						mat.albedo_color = spec["tint"] as Color
-						mat.roughness = float(spec["rough"])
-						var nrm: Texture2D = spec.get("nrm", null) as Texture2D
-						if nrm != null:
-							mat.normal_enabled = true
-							mat.normal_texture = nrm
-							mat.normal_scale = 0.18
-						bm.material = mat
-	for child: Node in node.get_children():
-		_apply_textures_recursive(child, tex_specs)
-
-
-func _apply_mobile_optimizations(root: Node3D, world_name: String) -> void:
-	var prop_cull_dist: float = 175.0 if (world_name == "IndianHighway" or world_name == "FreeRoamWorld") else 135.0
-	var small_cull_dist: float = 95.0
-	var strip_cull_dist: float = 130.0 if world_name != "IndianHighway" else 185.0
-	_optimize_node_recursive(root, prop_cull_dist, small_cull_dist, strip_cull_dist)
-
-
-func _optimize_node_recursive(node: Node, prop_cull_dist: float, small_cull_dist: float, strip_cull_dist: float) -> void:
-	if node is TrafficAgent or node is GaliHazardAI:
-		return
-
-	var nname: String = node.name
-	if nname == "PoliceBoothBase" and node is Node3D:
-		var has_occ: bool = false
-		for c: Node in node.get_children():
-			if c is OccluderInstance3D:
-				has_occ = true
-				break
-		if not has_occ:
-			var occ: OccluderInstance3D = OccluderInstance3D.new()
-			var box_occ: BoxOccluder3D = BoxOccluder3D.new()
-			box_occ.size = Vector3(1.7, 2.3, 2.3)
-			occ.occluder = box_occ
-			(node as Node3D).add_child(occ)
-
-	if node is GeometryInstance3D:
-		var gi: GeometryInstance3D = node as GeometryInstance3D
-		var pnode: Node = node.get_parent()
-		var pname: String = pnode.name if pnode != null else ""
-
-		if _is_ground_or_deck_name(pname) or _is_ground_or_deck_name(nname):
-			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gi.visibility_range_end = 0.0
-		elif nname.begins_with("Patna") or pname.begins_with("Patna") or nname.begins_with("MarineDrive") or pname.begins_with("MarineDrive"):
-			# Preserve chunked visibility_range_end when already assigned; never cull road markings/surfaces
-			if _is_road_marking_name(nname) or nname.begins_with("PatnaRoad") or nname.begins_with("PatnaJunction") or nname.begins_with("PatnaDust") or nname.begins_with("PatnaTerrain"):
-				gi.visibility_range_end = 0.0
-			elif gi.visibility_range_end <= 0.0 and not nname.contains("_C"):
-				gi.visibility_range_end = 0.0
-		elif _is_barrier_or_curb_name(pname) or _is_barrier_or_curb_name(nname):
-			gi.visibility_range_end = 0.0
-		elif nname.begins_with("Checkpoint_"):
-			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			gi.visibility_range_end = 0.0
-		elif node is MultiMeshInstance3D:
-			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# Never distance-cull batched road markings/dashes from a single node origin
-			gi.visibility_range_end = 0.0 if _is_road_marking_name(nname) else strip_cull_dist
-		elif node is MeshInstance3D:
-			var mi: MeshInstance3D = node as MeshInstance3D
-			if mi.mesh is BoxMesh:
-				var bm: BoxMesh = mi.mesh as BoxMesh
-				# Thin painted road markings & edge strips never cast shadows and must never pop out
-				if bm.size.y <= 0.06 and bm.size.x < 12.0 and bm.size.z < 60.0:
-					gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					gi.visibility_range_end = 0.0
-			elif pname.begins_with("GaliPothole_") or nname.contains("pothole") or nname.contains("speed_breaker"):
-				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				gi.visibility_range_end = small_cull_dist
-			elif gi.visibility_range_end <= 0.0:
-				if _is_small_prop_context(pname, nname):
-					gi.visibility_range_end = small_cull_dist
-				else:
-					gi.visibility_range_end = prop_cull_dist
-
-	for child: Node in node.get_children():
-		_optimize_node_recursive(child, prop_cull_dist, small_cull_dist, strip_cull_dist)
-
-
-func _is_ground_or_deck_name(node_name: String) -> bool:
-	if node_name.is_empty():
-		return false
-	var prefixes: Array[String] = [
-		"YardFloor", "RTOGround", "CityRoad", "GaliRoad", "HighwayDeck",
-		"CrossRoad", "Sidewalk", "Shoulder", "GaliDust", "GravelTestStrip",
-		"MedianDivider", "Guardrail", "HillRamp", "HillPlateau",
-		"RTOSlope", "RTOBalancePlank", "EdgeDustDrift", "RumbleStrip",
-		"FreeRoamCityToDaldaliBridge", "FreeRoamCityToHighwayBridge", "FreeRoamDaldaliTurnaround",
-		"PatnaRoad", "PatnaJunction", "PatnaDust", "PatnaTerrain", "PatnaWhite", "PatnaYellow",
-	]
-	for p: String in prefixes:
-		if node_name.begins_with(p):
-			return true
-	return false
-
-
-func _is_barrier_or_curb_name(node_name: String) -> bool:
-	if node_name.is_empty():
-		return false
-	var prefixes: Array[String] = [
-		"YardCurb", "RTOCurb", "CityBarrier", "CrossBarrier",
-		"HighwayBarrier", "EndOfGaliBarrier", "StartOfGaliBarrier",
-		"FreeRoamBridgeCurb", "FreeRoamDaldaliEndCurb",
-	]
-	for p: String in prefixes:
-		if node_name.begins_with(p):
-			return true
-	return false
-
-
-func _is_road_marking_name(node_name: String) -> bool:
-	if node_name.is_empty():
-		return false
-	var hints: Array[String] = ["Dash", "dash", "Crosswalk", "Stripe", "stripe", "Line", "line", "Arrow", "arrow", "Paint", "paint", "Reflector", "Marking"]
-	for h: String in hints:
-		if node_name.contains(h):
-			return true
-	return false
-
-
-func _is_small_prop_context(parent_name: String, node_name: String) -> bool:
-	var hints: Array[String] = ["cone", "Cone", "sensor", "Sensor", "Pothole", "pothole", "Breaker", "breaker"]
-	for h: String in hints:
-		if parent_name.contains(h) or node_name.contains(h):
-			return true
-	return false

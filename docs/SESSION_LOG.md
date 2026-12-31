@@ -131,3 +131,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Run vehicle actors and traffic coordination entirely in Rust. Signed APK B14DEE0845FB6C928402B3A95573DC719F76ACDB0050860F9DE3CA86C132A4AB arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Integrate native motorcycle suspension, controls, drivetrain events and collisions with Jolt. Signed APK 355AE8BE9121053DDE039201D79BAC66DA226032CC260C886929FEEF5A8E01A3 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Assemble all ride zones, lighting, surfaces and mobile visibility in Rust. Signed APK 7245C1D0DE4F2B2E08DA57168DD847F48EB8E707562239BC27D193E8AA70D1B7 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

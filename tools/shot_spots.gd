@@ -72,7 +72,7 @@ func _run() -> void:
 	var build_ms := float(Time.get_ticks_usec() - build_t0) / 1000.0
 	await _wait(12)
 
-	var origin: Vector3 = load("res://scripts/world/WorldBuilder.gd").FREE_ROAM_DALDALI_ORIGIN
+	var origin: Vector3 = load("res://tools/WorldBuilder.gd").FREE_ROAM_DALDALI_ORIGIN
 	var bike := main.get("_bike") as Node3D
 	if bike != null:
 		bike.process_mode = Node.PROCESS_MODE_DISABLED

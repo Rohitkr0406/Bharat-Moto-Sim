@@ -181,7 +181,7 @@ var _hud_preview: CockpitHUD
 var _input_preview: RideInput
 var _traffic: TrafficDirector
 var _lessons: RideCoach
-var _builder: WorldBuilder
+var _builder: RideBuilder
 
 var _tilt_enabled := true
 var _selected_mode: int = RideInput.TILT_GYRO
@@ -222,7 +222,7 @@ func _ready() -> void:
 	_showroom.name = "GarageShowroom"
 	add_child(_showroom)
 
-	_builder = WorldBuilder.new()
+	_builder = RideBuilder.new()
 	add_child(_builder)
 
 	_lessons = RideCoach.new()
@@ -282,7 +282,7 @@ func _process(_delta: float) -> void:
 			print("PERF load %s smooth10_ms=%.1f" % [_load_action, (now - _load_start) / 1000.0])
 			_load_action = ""
 	if _perf_frames_left > 0:
-		_perf_last_usec = WorldBuilder.perf_mark("frame_%d" % (11 - _perf_frames_left), _perf_last_usec)
+		_perf_last_usec = RideBuilder.perf_mark("frame_%d" % (11 - _perf_frames_left), _perf_last_usec)
 		_perf_frames_left -= 1
 	if _hud_preview != null and not _hud_preview.edit_mode:
 		_exit_menu_hud_preview()
@@ -1511,7 +1511,7 @@ func _build_settings_panel() -> void:
 		if _debug_stats != null:
 			_debug_stats.set_overlay_enabled(true)
 			dbg_chk.set_pressed_no_signal(true)
-			_debug_stats.bench_context_label = "%s %.2f" % [WorldBuilder.quality_preset.to_upper(), _render_scale_3d]
+			_debug_stats.bench_context_label = "%s %.2f" % [RideBuilder.quality().to_upper(), _render_scale_3d]
 			_debug_stats.start_bench(10.0)
 	)
 	tabs.get_node("Gameplay").add_child(bench_btn)
@@ -1537,7 +1537,7 @@ func _build_settings_panel() -> void:
 	_quality_opt.add_item("Low (No Shadows)", 0)
 	_quality_opt.add_item("Medium (Default)", 1)
 	_quality_opt.add_item("High (Full Look)", 2)
-	_quality_opt.select(0 if WorldBuilder.quality_preset == "low" else (2 if WorldBuilder.quality_preset == "high" else 1))
+	_quality_opt.select(0 if RideBuilder.quality() == "low" else (2 if RideBuilder.quality() == "high" else 1))
 	_apply_font(_quality_opt, _font_semibold, 14, COL_WHITE)
 	_quality_opt.item_selected.connect(func(idx: int):
 		var preset := "low" if idx == 0 else ("high" if idx == 2 else "medium")
@@ -1559,7 +1559,7 @@ func _build_settings_panel() -> void:
 	gfx_opt.select(2)
 	_apply_font(gfx_opt, _font_semibold, 14, COL_WHITE)
 	gfx_opt.item_selected.connect(func(idx: int):
-		WorldBuilder.graphics_quality = "low" if idx == 0 else ("medium" if idx == 1 else "high")
+		RideBuilder.set_density("low" if idx == 0 else ("medium" if idx == 1 else "high"))
 	)
 	gfx_row.add_child(gfx_opt)
 	tabs.get_node("Graphics").add_child(gfx_row)
@@ -1595,7 +1595,7 @@ func _build_settings_panel() -> void:
 	tod_opt.select(1)
 	_apply_font(tod_opt, _font_semibold, 14, COL_WHITE)
 	tod_opt.item_selected.connect(func(idx: int):
-		WorldBuilder.time_of_day = ["morning", "golden_hour", "dusk", "cycle"][idx]
+		RideBuilder.set_mood(["morning", "golden_hour", "dusk", "cycle"][idx])
 	)
 	tod_row.add_child(tod_opt)
 	tabs.get_node("Graphics").add_child(tod_row)
@@ -1669,7 +1669,7 @@ func _refresh_settings_ui() -> void:
 	if _scale_opt != null:
 		_scale_opt.select(0 if _render_scale_3d < 0.99 else 1)
 	if _quality_opt != null:
-		_quality_opt.select(0 if WorldBuilder.quality_preset == "low" else (2 if WorldBuilder.quality_preset == "high" else 1))
+		_quality_opt.select(0 if RideBuilder.quality() == "low" else (2 if RideBuilder.quality() == "high" else 1))
 	var in_menu := (_menu_layer != null and _menu_layer.visible) or not _session_active
 	if _settings_menu_btn != null:
 		_settings_menu_btn.visible = not in_menu
@@ -1680,11 +1680,11 @@ func _refresh_settings_ui() -> void:
 
 
 func _apply_quality_preset(preset: String) -> void:
-	WorldBuilder.quality_preset = preset
+	RideBuilder.set_quality(preset)
 	if _world_container != null:
-		WorldBuilder.apply_quality_preset(_world_container, preset)
+		RideBuilder.apply_quality_preset(_world_container, preset)
 	if _cockpit != null:
-		_cockpit.mirror_update_stride = WorldBuilder.get_mirror_update_stride(preset)
+		_cockpit.mirror_update_stride = RideBuilder.get_mirror_update_stride(preset)
 
 
 func _apply_render_scale(scale_val: float) -> void:
@@ -2224,24 +2224,24 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_show_loading_overlay(load_title, load_sub)
 	if is_inside_tree():
 		await get_tree().process_frame
-	var perf_t := WorldBuilder.perf_mark("loading_frame", perf_start)
+	var perf_t := RideBuilder.perf_mark("loading_frame", perf_start)
 
 	_teardown_session()
-	perf_t = WorldBuilder.perf_mark("teardown", perf_t)
+	perf_t = RideBuilder.perf_mark("teardown", perf_t)
 
 	RideSession.enter(self, false)
 	var kick := _kick_only_override or bool(lesson.get("kick_only", false))
 	var body := MotorcycleBody.new() if _native_bike else (load("res://tests/ReferenceBike.gd").new() as MotorcycleBody)
 	RideSession.mount(self, body, BikeConfig.new(), CockpitAnimator.new(),
 		RideSound.new(), RideInput.new(), CockpitHUD.new(), kick,
-		WorldBuilder.get_mirror_update_stride(WorldBuilder.quality_preset))
-	perf_t = WorldBuilder.perf_mark("bike_and_hud", perf_t)
+		RideBuilder.get_mirror_update_stride(RideBuilder.quality()))
+	perf_t = RideBuilder.perf_mark("bike_and_hud", perf_t)
 	var built := RideSession.build(self, str(lesson.get("world", "")), is_free_roam, zone_id)
-	perf_t = WorldBuilder.perf_mark("build_world", perf_t)
-	var cycle := WorldBuilder.time_of_day == "cycle"
+	perf_t = RideBuilder.perf_mark("build_world", perf_t)
+	var cycle := RideBuilder.mood() == "cycle"
 	var weather := RideWeather.new() if _rain or cycle else null
-	_session.attach(self, built, is_free_roam, zone_id, weather, cycle, WorldBuilder.quality_preset == "high")
-	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
+	_session.attach(self, built, is_free_roam, zone_id, weather, cycle, RideBuilder.quality() == "high")
+	perf_t = RideBuilder.perf_mark("add_world_to_tree", perf_t)
 	_session.reset_bike(self, kick)
 	RideSession.reset_traffic(self, false)
 	_session.launch(self, false)
@@ -2249,8 +2249,8 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_loading_in_progress = false
 	if _debug_stats != null:
 		_debug_stats.set_session_active(true)
-	WorldBuilder.perf_mark("lesson_start", perf_t)
-	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_start_session", perf_start)
+	RideBuilder.perf_mark("lesson_start", perf_t)
+	_perf_last_usec = RideBuilder.perf_mark("TOTAL_start_session", perf_start)
 	_log_perf_state("start_state")
 	_perf_frames_left = 10
 
@@ -2266,12 +2266,12 @@ func _restart_session() -> void:
 	RideSession.enter(self, true)
 	var lesson: Dictionary = RideCoach.curriculum()[clampi(_active_lesson_idx, 0, RideCoach.curriculum().size() - 1)]
 	_session.reset_bike(self, _kick_only_override or bool(lesson.get("kick_only", false)))
-	var perf_t := WorldBuilder.perf_mark("restart_bike", perf_start)
+	var perf_t := RideBuilder.perf_mark("restart_bike", perf_start)
 	RideSession.reset_traffic(self, true)
-	perf_t = WorldBuilder.perf_mark("restart_traffic", perf_t)
+	perf_t = RideBuilder.perf_mark("restart_traffic", perf_t)
 	_session.launch(self, true)
-	perf_t = WorldBuilder.perf_mark("restart_hud_lesson", perf_t)
-	_perf_last_usec = WorldBuilder.perf_mark("TOTAL_restart_session", perf_start)
+	perf_t = RideBuilder.perf_mark("restart_hud_lesson", perf_t)
+	_perf_last_usec = RideBuilder.perf_mark("TOTAL_restart_session", perf_start)
 	_log_perf_state("restart_state")
 	_perf_frames_left = 10
 
@@ -2341,7 +2341,7 @@ func _bench_take_snapshot() -> void:
 		"hazard_states": hazard_states,
 	}
 	if _debug_stats != null:
-		_debug_stats.bench_context_label = "%s %.2f" % [WorldBuilder.quality_preset.to_upper(), _render_scale_3d]
+		_debug_stats.bench_context_label = "%s %.2f" % [RideBuilder.quality().to_upper(), _render_scale_3d]
 
 
 func _bench_restore_snapshot() -> void:

@@ -1535,7 +1535,7 @@ func _trigger_zone_warp(zone_id: String) -> void:
 		_zone_warp_drawer.visible = false
 	_free_roam_zone_id = zone_id
 	if bike_body != null:
-		var spawn_tf: Transform3D = WorldBuilder.get_free_roam_spawn_for_zone(zone_id)
+		var spawn_tf: Transform3D = RideBuilder.get_free_roam_spawn_for_zone(zone_id)
 		bike_body.reset_bike(spawn_tf)
 	var parent_node := get_parent()
 	if parent_node != null:
@@ -2064,7 +2064,7 @@ func _process(delta: float) -> void:
 	var dt := bike_body.drivetrain
 
 	if _free_roam_active:
-		var live_zone: String = WorldBuilder.get_zone_for_position(bike_body.global_position)
+		var live_zone: String = RideBuilder.get_zone_for_position(bike_body.global_position)
 		if live_zone != _free_roam_zone_id:
 			_free_roam_zone_id = live_zone
 			if _lesson_title_lbl != null:
@@ -2076,11 +2076,11 @@ func _process(delta: float) -> void:
 		var show_mm := false
 		var m_mode := "patna"
 		if _free_roam_active and _free_roam_zone_id == "DaldaliGali":
-			map_origin = WorldBuilder.FREE_ROAM_DALDALI_ORIGIN
+			map_origin = RideBuilder.patna_origin()
 			show_mm = true
 			m_mode = "patna"
 		elif _free_roam_active and (_free_roam_zone_id == "MarineDrive" or _free_roam_zone_id == "IndianHighway"):
-			map_origin = WorldBuilder.FREE_ROAM_MARINE_DRIVE_ORIGIN
+			map_origin = RideBuilder.marine_origin()
 			show_mm = true
 			m_mode = "marine_drive"
 		elif not _free_roam_active and get_tree() != null:

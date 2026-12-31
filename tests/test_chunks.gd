@@ -8,7 +8,7 @@ func check() -> void:
 	bike.freeze = true
 	root.add_child(bike)
 	bike.position = Vector3(18,0,-96)
-	var chunks := preload("res://scripts/world/PatnaChunks.gd").new()
+	var chunks := preload("res://tools/PatnaChunks.gd").new()
 	root.add_child(chunks)
 	chunks.setup(false,bike)
 	var primed := PatnaModularKit._variant_cache.size()

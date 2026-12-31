@@ -3,7 +3,7 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct RideSession {
+pub(crate) struct RideSession {
     base: Base<RefCounted>,
     spawn: Transform3D,
     checkpoints: Array<Vector3>,
@@ -27,7 +27,7 @@ fn visible(main: &Gd<Node>, name: &str, show: bool) {
 #[godot_api]
 impl RideSession {
     #[func]
-    fn zone_at(position: Vector3) -> GString {
+    pub(crate) fn zone_at(position: Vector3) -> GString {
         crate::sound::zone(position).into()
     }
 

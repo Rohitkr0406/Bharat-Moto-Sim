@@ -83,7 +83,7 @@ func _run() -> void:
 			idx = i
 	await main._start_session(idx, "DaldaliGali")
 	await _wait(20)
-	_origin = load("res://scripts/world/WorldBuilder.gd").FREE_ROAM_DALDALI_ORIGIN
+	_origin = load("res://tools/WorldBuilder.gd").FREE_ROAM_DALDALI_ORIGIN
 	main.get("_bike").process_mode = Node.PROCESS_MODE_DISABLED
 	_prepare_for_inspection()
 	for arg: String in OS.get_cmdline_user_args():

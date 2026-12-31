@@ -9,7 +9,7 @@ func test() -> void:
 	root.add_child(rider)
 	var start := Time.get_ticks_msec()
 	rider.position = Vector3(18,0,-96)
-	var chunks := preload("res://scripts/world/PatnaChunks.gd").new()
+	var chunks := preload("res://tools/PatnaChunks.gd").new()
 	root.add_child(chunks)
 	chunks.setup(false,rider,true)
 	print("Street startup ms=",Time.get_ticks_msec()-start," chunks=",chunks.active.size())
