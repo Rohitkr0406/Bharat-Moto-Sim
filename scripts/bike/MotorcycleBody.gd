@@ -16,7 +16,7 @@ var use_native := false:
 		use_native = value
 		if drivetrain != null:
 			drivetrain.use_native = value
-var drivetrain: Drivetrain
+var drivetrain: RideTransmission
 var front_ray: RayCast3D
 var rear_ray: RayCast3D
 
@@ -88,7 +88,8 @@ var _last_safe_transform: Transform3D = Transform3D.IDENTITY
 var _has_safe_transform: bool = false
 
 
-func _init() -> void:
+func _init(native := false) -> void:
+	use_native = native
 	_ensure_drivetrain()
 
 
@@ -96,7 +97,7 @@ func _ensure_drivetrain() -> void:
 	if config == null:
 		config = BikeConfig.new()
 	if drivetrain == null or drivetrain.config != config:
-		drivetrain = Drivetrain.new(config)
+		drivetrain = RideTransmission.create(config) if use_native else Drivetrain.new(config)
 		drivetrain.use_native = use_native
 
 

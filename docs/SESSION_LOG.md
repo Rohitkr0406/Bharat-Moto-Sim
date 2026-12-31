@@ -107,3 +107,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Stream Patna cells, colliders, occluders and mesh uploads in Rust. Signed APK 22C42BAC3BD6FA3BCE7EE291BC5BDA716829FF11D169AAFDF676F591BE863301 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Load modular buildings and fleet materials through native caches. Signed APK CE2FE36F4F4A9ADD9799B77A4DBD2319ADA2470E5C58DC535606C04B563D3A19 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Own drivetrain state, gears, ignition and stall events in Rust. Signed APK 73089B68A6A740D5F90C330230D2525FC5CB01ABFC6E7F5BA959E134E652533A arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

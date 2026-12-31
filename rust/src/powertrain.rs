@@ -453,3 +453,516 @@ impl BikeConfig {
         Powertrain::clutch(release, self.clutch_free_play_end, self.clutch_bite_end)
     }
 }
+
+// Retain Godot's existing underscore-prefixed telemetry property names.
+#[allow(non_snake_case)]
+mod transmission {
+    use super::*;
+    const GEARS: [i32; 6] = [1, 0, 2, 3, 4, 5];
+    #[derive(GodotClass)]
+    #[class(base=RefCounted,init)]
+    struct RideTransmission {
+        base: Base<RefCounted>,
+        #[var]
+        config: Option<Gd<BikeConfig>>,
+        #[var]
+        #[init(val = true)]
+        use_native: bool,
+        #[var]
+        ignition_on: bool,
+        #[var]
+        kill_switch_run: bool,
+        #[var]
+        side_stand_down: bool,
+        #[var]
+        engine_running: bool,
+        #[var]
+        cold_engine: bool,
+        #[var]
+        gear_order_idx: i32,
+        #[var]
+        current_gear: i32,
+        #[var]
+        clutch_lever_pulled: f64,
+        #[var]
+        clutch_release: f64,
+        #[var]
+        clutch_engagement: f64,
+        #[var]
+        in_biting_zone: bool,
+        #[var]
+        kick_lever_unfolded: bool,
+        #[var]
+        starter_cranking: bool,
+        #[var]
+        _crank_timer: f64,
+        #[var]
+        engine_rpm: f64,
+        #[var]
+        output_wheel_torque_nm: f64,
+        #[var]
+        stall_risk: f64,
+        #[var]
+        last_stall_reason: GString,
+        #[var]
+        last_event: GString,
+        #[var]
+        last_lurch_impulse: f64,
+        #[var]
+        rev_mismatch_chirp_count: i32,
+        #[var]
+        last_rev_mismatch_rpm_gap: f64,
+        #[var]
+        shift_grind_count: i32,
+        #[var]
+        _prev_clutch_release: f64,
+        #[var]
+        _low_rpm_timer: f64,
+        #[var]
+        _clutch_dump_timer: f64,
+        #[var]
+        _recent_fast_release: f64,
+        #[var]
+        _downshift_mismatch_armed: bool,
+        #[var]
+        _last_wheel_angular_vel_rad: f64,
+        #[var]
+        _last_bike_speed_mps: f64,
+    }
+    #[godot_api]
+    impl RideTransmission {
+        #[func]
+        fn create(config: Gd<BikeConfig>) -> Gd<Self> {
+            let mut dt = Self::new_gd();
+            {
+                let mut v = dt.bind_mut();
+                v.config = Some(config);
+                v.reset();
+            }
+            dt
+        }
+
+        #[func(gd_self)]
+        fn set_clutch_lever(mut this: Gd<Self>, pulled: f64) {
+            if this.bind().use_native {
+                return this.bind_mut().drive_clutch(pulled);
+            }
+            this.call("reference_set_clutch_lever", &[pulled.to_variant()]);
+        }
+        #[func(gd_self)]
+        fn shift_up(mut this: Gd<Self>) -> bool {
+            if this.bind().use_native {
+                return this.bind_mut().drive_shift(1);
+            }
+            this.call("reference_shift_up", &[]).to()
+        }
+        #[func(gd_self)]
+        fn shift_down(mut this: Gd<Self>) -> bool {
+            if this.bind().use_native {
+                return this.bind_mut().drive_shift(-1);
+            }
+            this.call("reference_shift_down", &[]).to()
+        }
+        #[func(gd_self)]
+        fn attempt_kick_start(
+            mut this: Gd<Self>,
+            swipe_velocity: f64,
+            throttle: f64,
+        ) -> VarDictionary {
+            if this.bind().use_native {
+                return this.bind_mut().drive_kick(swipe_velocity, throttle);
+            }
+            this.call(
+                "reference_attempt_kick_start",
+                &[swipe_velocity.to_variant(), throttle.to_variant()],
+            )
+            .to()
+        }
+        #[func(gd_self)]
+        fn update_electric_starter(
+            mut this: Gd<Self>,
+            dt: f64,
+            holding_start: bool,
+            throttle: f64,
+        ) -> bool {
+            if this.bind().use_native {
+                return this.bind_mut().drive_starter(dt, holding_start, throttle);
+            }
+            this.call(
+                "reference_update_electric_starter",
+                &[
+                    dt.to_variant(),
+                    holding_start.to_variant(),
+                    throttle.to_variant(),
+                ],
+            )
+            .to()
+        }
+        #[func(gd_self)]
+        fn step(
+            mut this: Gd<Self>,
+            dt: f64,
+            throttle: f64,
+            wheel_angular_vel_rad: f64,
+            bike_speed_mps: f64,
+            is_braking: bool,
+            #[opt(default = 0.0)] road_grade_rad: f64,
+        ) {
+            if this.bind().use_native {
+                return this.bind_mut().drive_step(
+                    dt,
+                    throttle,
+                    wheel_angular_vel_rad,
+                    bike_speed_mps,
+                    is_braking,
+                    road_grade_rad,
+                );
+            }
+            this.call(
+                "reference_step",
+                &[
+                    dt.to_variant(),
+                    throttle.to_variant(),
+                    wheel_angular_vel_rad.to_variant(),
+                    bike_speed_mps.to_variant(),
+                    is_braking.to_variant(),
+                    road_grade_rad.to_variant(),
+                ],
+            );
+        }
+
+        #[func]
+        fn reset(&mut self) {
+            self.ignition_on = false;
+            self.kill_switch_run = true;
+            self.side_stand_down = true;
+            self.engine_running = false;
+            self.cold_engine = true;
+            self.gear_order_idx = 1;
+            self.current_gear = 0;
+            self.clutch_lever_pulled = 0.0;
+            self.clutch_release = 1.0;
+            self.clutch_engagement = 1.0;
+            self.in_biting_zone = false;
+            self.kick_lever_unfolded = false;
+            self.starter_cranking = false;
+            self._crank_timer = 0.0;
+            self.engine_rpm = 0.0;
+            self.output_wheel_torque_nm = 0.0;
+            self.stall_risk = 0.0;
+            self.last_stall_reason = GString::new();
+            self.last_event = GString::new();
+            self.last_lurch_impulse = 0.0;
+            self.rev_mismatch_chirp_count = 0;
+            self.last_rev_mismatch_rpm_gap = 0.0;
+            self.shift_grind_count = 0;
+            self._prev_clutch_release = 1.0;
+            self._low_rpm_timer = 0.0;
+            self._clutch_dump_timer = 0.0;
+            self._recent_fast_release = 0.0;
+            self._downshift_mismatch_armed = false;
+            self._last_wheel_angular_vel_rad = 0.0;
+            self._last_bike_speed_mps = 0.0;
+        }
+        fn drive_clutch(&mut self, pulled: f64) {
+            let cfg = self.config.as_ref().unwrap().bind();
+            self.clutch_lever_pulled = pulled.clamp(0., 1.);
+            self.clutch_release = 1. - self.clutch_lever_pulled;
+            self.clutch_engagement = Powertrain::clutch(
+                self.clutch_release,
+                cfg.clutch_free_play_end,
+                cfg.clutch_bite_end,
+            );
+            self.in_biting_zone = self.clutch_release > cfg.clutch_free_play_end
+                && self.clutch_release < cfg.clutch_bite_end;
+        }
+        fn drive_shift(&mut self, direction: i32) -> bool {
+            let index = self.gear_order_idx + direction;
+            let Some(&target) = GEARS.get(index as usize) else {
+                return false;
+            };
+            let c = self.config.as_ref().unwrap().bind();
+            let ratio = c.get_total_ratio(target);
+            if !Powertrain::shift(
+                self.engine_running,
+                self.clutch_lever_pulled,
+                c.shift_min_clutch_pulled,
+                target,
+                self._last_bike_speed_mps,
+                self._last_wheel_angular_vel_rad,
+                ratio,
+                self.engine_rpm,
+                c.shift_rev_match_band_rpm,
+            ) {
+                self.shift_grind_count += 1;
+                self.last_event = "shift_grind_no_clutch".into();
+                return false;
+            }
+            let r = Powertrain::engagement(
+                self.current_gear,
+                target,
+                direction < 0,
+                self.engine_running,
+                self.side_stand_down,
+                self.in_biting_zone,
+                self.clutch_engagement,
+                self._last_bike_speed_mps,
+                self._last_wheel_angular_vel_rad,
+                ratio,
+                self.engine_rpm,
+                c.rev_mismatch_min_speed_mps,
+                c.rev_mismatch_rpm_threshold,
+                c.idle_rpm,
+            );
+            drop(c);
+            self.gear_order_idx = index;
+            self.current_gear = target;
+            self.last_event = GString::from(&format!("shifted_to_{}", self.get_gear_label()));
+            self._downshift_mismatch_armed = r[1] != 0.;
+            if r[0] != 0. {
+                self.stall("side_stand_in_gear");
+            } else if r[2] != 0. {
+                self.chirp(r[2]);
+            }
+            true
+        }
+        #[func]
+        fn shift_to_neutral(&mut self) {
+            self.gear_order_idx = 1;
+            self.current_gear = 0;
+            self._downshift_mismatch_armed = false;
+            self.last_event = "shifted_to_N".into();
+        }
+        #[func]
+        fn get_gear_label(&self) -> GString {
+            if self.current_gear == 0 {
+                "N".into()
+            } else {
+                GString::from(&self.current_gear.to_string())
+            }
+        }
+        #[func]
+        fn set_side_stand(&mut self, down: bool) {
+            self.side_stand_down = down;
+            if down && self.current_gear != 0 && self.engine_running {
+                self.stall("side_stand_in_gear");
+            }
+        }
+        #[func]
+        fn set_ignition(&mut self, on: bool) {
+            self.ignition_on = on;
+            if !on && self.engine_running {
+                self.engine_running = false;
+                self.engine_rpm = 0.;
+                self.last_event = "ignition_off".into();
+            }
+        }
+        #[func]
+        fn set_kill_switch(&mut self, run: bool) {
+            self.kill_switch_run = run;
+            if !run && self.engine_running {
+                self.engine_running = false;
+                self.engine_rpm = 0.;
+                self.last_event = "kill_switch_off".into();
+            }
+        }
+        #[func]
+        fn unfold_kick_lever(&mut self, unfolded: bool) {
+            self.kick_lever_unfolded = unfolded;
+        }
+        fn drive_kick(&mut self, velocity: f64, throttle: f64) -> VarDictionary {
+            const EVENTS: [&str; 9] = [
+                "kick_started",
+                "kick_ignored_running",
+                "kick_fail_ignition_off",
+                "kick_fail_kill_switch",
+                "kick_fail_side_stand",
+                "kick_fail_in_gear_lurch",
+                "kick_fail_weak",
+                "kick_fail_flooded",
+                "kick_fail_cold_needs_blip",
+            ];
+            const REASONS: [&str; 9] = [
+                "ok",
+                "already_running",
+                "ignition_off",
+                "kill_switch_off",
+                "side_stand_in_gear",
+                "kick_in_gear_no_clutch",
+                "weak_kick",
+                "flooded_throttle",
+                "cold_needs_throttle_blip",
+            ];
+            self.last_lurch_impulse = 0.;
+            let c = self.config.as_ref().unwrap().bind();
+            let refusal = Powertrain::kick(
+                self.engine_running,
+                self.ignition_on,
+                self.kill_switch_run,
+                self.side_stand_down,
+                self.current_gear,
+                self.clutch_engagement,
+                velocity,
+                throttle,
+                self.cold_engine,
+                PackedFloat64Array::from(
+                    &[
+                        c.min_kick_velocity,
+                        c.flood_throttle_threshold,
+                        c.cold_blip_min_throttle,
+                        c.cold_kick_velocity,
+                    ][..],
+                ),
+            ) as usize;
+            let mut out = VarDictionary::new();
+            out.set("started", refusal == 0);
+            out.set("reason", REASONS[refusal]);
+            self.last_event = EVENTS[refusal].into();
+            if refusal == 5 {
+                self.last_lurch_impulse = 1.6;
+                out.set("lurch", true);
+            }
+            if refusal == 0 {
+                self.engine_running = true;
+                self.cold_engine = false;
+                self.engine_rpm = c.idle_rpm + 900. + throttle.clamp(0., 0.5) * 1400.;
+                self._low_rpm_timer = 0.;
+                self.last_stall_reason = GString::new();
+            }
+            out
+        }
+        fn drive_starter(&mut self, dt: f64, holding: bool, throttle: f64) -> bool {
+            let c = self.config.as_ref().unwrap().bind();
+            let stage = Powertrain::starter(
+                c.kick_only_mode,
+                holding,
+                self.engine_running,
+                self.ignition_on && self.kill_switch_run,
+                self.side_stand_down,
+                self.current_gear,
+                self.clutch_engagement,
+                throttle > c.flood_throttle_threshold,
+                self._crank_timer,
+                dt,
+            );
+            self.starter_cranking = stage == 5;
+            match stage {
+                1 => self._crank_timer = 0.,
+                2 => self.last_event = "start_fail_ignition_or_kill".into(),
+                3 => self.last_event = "start_fail_side_stand".into(),
+                4 => self.last_event = "start_fail_pull_clutch_or_neutral".into(),
+                5 => self._crank_timer += dt,
+                6 => {
+                    self.engine_running = true;
+                    self.cold_engine = false;
+                    self.engine_rpm = c.idle_rpm + 700.;
+                    self._low_rpm_timer = 0.;
+                    self._crank_timer = 0.;
+                    self.last_stall_reason = GString::new();
+                    self.last_event = "electric_started".into();
+                }
+                _ => {}
+            }
+            stage == 6
+        }
+        fn drive_step(
+            &mut self,
+            dt: f64,
+            throttle: f64,
+            wheel: f64,
+            speed: f64,
+            braking: bool,
+            grade: f64,
+        ) {
+            self.last_lurch_impulse = 0.;
+            self._last_wheel_angular_vel_rad = wheel;
+            self._last_bike_speed_mps = speed;
+            let c = self.config.as_ref().unwrap().bind();
+            let r = Powertrain::advance(
+                PackedFloat64Array::from(
+                    &[
+                        dt,
+                        throttle.clamp(0., 1.),
+                        wheel,
+                        speed,
+                        grade,
+                        self.current_gear as f64,
+                        self.engine_rpm,
+                        self.clutch_release,
+                        self._prev_clutch_release,
+                        self.clutch_engagement,
+                        self._recent_fast_release,
+                        self._clutch_dump_timer,
+                        self._low_rpm_timer,
+                    ][..],
+                ),
+                PackedFloat64Array::from(
+                    &[
+                        c.get_total_ratio(self.current_gear),
+                        c.get_total_ratio(1),
+                        c.idle_rpm,
+                        c.max_rpm,
+                        c.stall_rpm,
+                        c.peak_torque_nm,
+                        c.engine_friction_nm,
+                        c.max_clutch_torque_nm,
+                        c.engine_inertia,
+                        c.clutch_dump_release_rate,
+                        c.rev_mismatch_rpm_threshold,
+                        c.rev_mismatch_min_speed_mps,
+                    ][..],
+                ),
+                self.engine_running,
+                self.side_stand_down,
+                braking,
+                self.in_biting_zone,
+                self._downshift_mismatch_armed,
+            );
+            drop(c);
+            self._prev_clutch_release = self.clutch_release;
+            self.engine_rpm = r[0];
+            self.output_wheel_torque_nm = r[1];
+            self.stall_risk = r[2];
+            self._recent_fast_release = r[3];
+            self._clutch_dump_timer = r[4];
+            self._low_rpm_timer = r[5];
+            self._downshift_mismatch_armed = r[6] != 0.;
+            if r[7] > 0. {
+                self.chirp(r[7]);
+            }
+            let failure = r[8] as usize;
+            if failure != 0 {
+                self.last_lurch_impulse = match failure {
+                    1 => 0.,
+                    2 => 2.4,
+                    _ => 1.8,
+                };
+                self.stall(
+                    [
+                        "",
+                        "side_stand_in_gear",
+                        "clutch_dump",
+                        "braked_without_clutch",
+                        "high_gear_launch",
+                        "insufficient_throttle_at_bite",
+                    ][failure],
+                );
+            }
+        }
+        fn chirp(&mut self, gap: f64) {
+            self._downshift_mismatch_armed = false;
+            self.rev_mismatch_chirp_count += 1;
+            self.last_rev_mismatch_rpm_gap = gap;
+            self.last_event = "rev_mismatch_chirp".into();
+        }
+        fn stall(&mut self, reason: &str) {
+            self.engine_running = false;
+            self.engine_rpm = 0.;
+            self.output_wheel_torque_nm = 0.;
+            self.stall_risk = 1.;
+            self._downshift_mismatch_armed = false;
+            self.last_stall_reason = reason.into();
+            self.last_event = GString::from(&format!("stalled:{reason}"));
+        }
+    }
+}

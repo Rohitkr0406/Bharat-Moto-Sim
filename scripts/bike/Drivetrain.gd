@@ -1,104 +1,25 @@
 class_name Drivetrain
-extends RefCounted
+extends RideTransmission
 
 ## Pure simulation of commuter motorcycle ignition, kick-start, 1-N-2-3-4-5 gearbox,
 ## wet-clutch biting point, engine braking, and authentic beginner stall failures.
 
 const GEAR_ORDER := [1, 0, 2, 3, 4, 5] # 1-down, N, 2-3-4-5 up
 
-var use_native := false
-var config: BikeConfig
-
-# Pre-ride & electrical state
-var ignition_on: bool = false
-var kill_switch_run: bool = true
-var side_stand_down: bool = true
-var engine_running: bool = false
-var cold_engine: bool = true
-
-# Transmission & clutch state
-var gear_order_idx: int = 1 # Starts in Neutral (0)
-var current_gear: int = 0
-var clutch_lever_pulled: float = 0.0 # 1.0 = pulled to bar, 0.0 = released
-var clutch_release: float = 1.0
-var clutch_engagement: float = 1.0
-var in_biting_zone: bool = false
-
-# Kick-start state
-var kick_lever_unfolded: bool = false
-var starter_cranking: bool = false
-var _crank_timer: float = 0.0
-
-# Engine telemetry
-var engine_rpm: float = 0.0
-var output_wheel_torque_nm: float = 0.0
-var stall_risk: float = 0.0
-var last_stall_reason: String = ""
-var last_event: String = ""
-var last_lurch_impulse: float = 0.0
-var rev_mismatch_chirp_count: int = 0
-var last_rev_mismatch_rpm_gap: float = 0.0
-var shift_grind_count: int = 0
-
-var _prev_clutch_release: float = 1.0
-var _low_rpm_timer: float = 0.0
-var _clutch_dump_timer: float = 0.0
-var _recent_fast_release: float = 0.0
-var _downshift_mismatch_armed: bool = false
-var _last_wheel_angular_vel_rad: float = 0.0
-var _last_bike_speed_mps: float = 0.0
-
-
 func _init(p_config: BikeConfig = null) -> void:
+	use_native = false
 	config = p_config if p_config != null else BikeConfig.new()
 	reset()
 
 
-func reset() -> void:
-	ignition_on = false
-	kill_switch_run = true
-	side_stand_down = true
-	engine_running = false
-	cold_engine = true
-	gear_order_idx = 1
-	current_gear = 0
-	clutch_lever_pulled = 0.0
-	clutch_release = 1.0
-	clutch_engagement = 1.0
-	in_biting_zone = false
-	kick_lever_unfolded = false
-	starter_cranking = false
-	_crank_timer = 0.0
-	engine_rpm = 0.0
-	output_wheel_torque_nm = 0.0
-	stall_risk = 0.0
-	last_stall_reason = ""
-	last_event = ""
-	last_lurch_impulse = 0.0
-	rev_mismatch_chirp_count = 0
-	last_rev_mismatch_rpm_gap = 0.0
-	shift_grind_count = 0
-	_prev_clutch_release = 1.0
-	_low_rpm_timer = 0.0
-	_clutch_dump_timer = 0.0
-	_recent_fast_release = 0.0
-	_downshift_mismatch_armed = false
-	_last_wheel_angular_vel_rad = 0.0
-	_last_bike_speed_mps = 0.0
-
-
-func set_clutch_lever(pulled: float) -> void:
+func reference_set_clutch_lever(pulled: float) -> void:
 	clutch_lever_pulled = clampf(pulled, 0.0, 1.0)
 	clutch_release = 1.0 - clutch_lever_pulled
-	clutch_engagement = Powertrain.clutch(clutch_release, config.clutch_free_play_end, config.clutch_bite_end) if use_native else config.compute_clutch_engagement(clutch_release)
+	clutch_engagement = config.compute_clutch_engagement(clutch_release)
 	in_biting_zone = (clutch_release > config.clutch_free_play_end and clutch_release < config.clutch_bite_end)
 
 
 func _can_shift_to(target_gear: int) -> bool:
-	if use_native:
-		return Powertrain.shift(engine_running, clutch_lever_pulled, config.shift_min_clutch_pulled,
-			target_gear, _last_bike_speed_mps, _last_wheel_angular_vel_rad, config.get_total_ratio(target_gear),
-			engine_rpm, config.shift_rev_match_band_rpm)
 	if not engine_running:
 		return true
 	if clutch_lever_pulled >= config.shift_min_clutch_pulled:
@@ -112,33 +33,7 @@ func _can_shift_to(target_gear: int) -> bool:
 	return false
 
 
-func _native_shift(direction: int) -> bool:
-	var index := gear_order_idx + direction
-	if index < 0 or index >= GEAR_ORDER.size():
-		return false
-	var target: int = GEAR_ORDER[index]
-	if not _can_shift_to(target):
-		shift_grind_count += 1
-		last_event = "shift_grind_no_clutch"
-		return false
-	var result := Powertrain.engagement(current_gear, target, direction < 0, engine_running,
-		side_stand_down, in_biting_zone, clutch_engagement, _last_bike_speed_mps,
-		_last_wheel_angular_vel_rad, config.get_total_ratio(target), engine_rpm,
-		config.rev_mismatch_min_speed_mps, config.rev_mismatch_rpm_threshold, config.idle_rpm)
-	gear_order_idx = index
-	current_gear = target
-	last_event = "shifted_to_%s" % get_gear_label()
-	_downshift_mismatch_armed = result[1] != 0.0
-	if result[0] != 0.0:
-		_trigger_stall("side_stand_in_gear")
-	elif result[2] != 0.0:
-		_trigger_rev_mismatch_chirp(result[2])
-	return true
-
-
-func shift_up() -> bool:
-	if use_native:
-		return _native_shift(1)
+func reference_shift_up() -> bool:
 	if gear_order_idx >= GEAR_ORDER.size() - 1:
 		return false
 	var next_gear: int = GEAR_ORDER[gear_order_idx + 1]
@@ -155,9 +50,7 @@ func shift_up() -> bool:
 	return true
 
 
-func shift_down() -> bool:
-	if use_native:
-		return _native_shift(-1)
+func reference_shift_down() -> bool:
 	if gear_order_idx <= 0:
 		return false
 	var prev_gear := current_gear
@@ -188,88 +81,34 @@ func shift_down() -> bool:
 	return true
 
 
-func shift_to_neutral() -> void:
-	gear_order_idx = 1
-	current_gear = 0
-	_downshift_mismatch_armed = false
-	last_event = "shifted_to_N"
-
-
-func get_gear_label() -> String:
-	return "N" if current_gear == 0 else str(current_gear)
-
-
-func set_side_stand(down: bool) -> void:
-	side_stand_down = down
-	if side_stand_down and current_gear != 0 and engine_running:
-		_trigger_stall("side_stand_in_gear")
-
-
-func set_ignition(on: bool) -> void:
-	ignition_on = on
-	if not ignition_on and engine_running:
-		engine_running = false
-		engine_rpm = 0.0
-		last_event = "ignition_off"
-
-
-func set_kill_switch(run: bool) -> void:
-	kill_switch_run = run
-	if not kill_switch_run and engine_running:
-		engine_running = false
-		engine_rpm = 0.0
-		last_event = "kill_switch_off"
-
-
-func unfold_kick_lever(unfolded: bool) -> void:
-	kick_lever_unfolded = unfolded
-
-
-func attempt_kick_start(swipe_velocity: float, throttle: float) -> Dictionary:
+func reference_attempt_kick_start(swipe_velocity: float, throttle: float) -> Dictionary:
 	last_lurch_impulse = 0.0
-	if use_native:
-		const EVENTS := ["", "kick_ignored_running", "kick_fail_ignition_off", "kick_fail_kill_switch",
-			"kick_fail_side_stand", "kick_fail_in_gear_lurch", "kick_fail_weak", "kick_fail_flooded", "kick_fail_cold_needs_blip"]
-		const REASONS := ["", "already_running", "ignition_off", "kill_switch_off", "side_stand_in_gear",
-			"kick_in_gear_no_clutch", "weak_kick", "flooded_throttle", "cold_needs_throttle_blip"]
-		var refusal := Powertrain.kick(engine_running, ignition_on, kill_switch_run, side_stand_down,
-			current_gear, clutch_engagement, swipe_velocity, throttle, cold_engine,
-			PackedFloat64Array([config.min_kick_velocity, config.flood_throttle_threshold,
-				config.cold_blip_min_throttle, config.cold_kick_velocity]))
-		if refusal != 0:
-			last_event = EVENTS[refusal]
-			if refusal == 5:
-				last_lurch_impulse = 1.6
-				return {"started": false, "reason": REASONS[refusal], "lurch": true}
-			return {"started": false, "reason": REASONS[refusal]}
-	else:
-		if engine_running:
-			last_event = "kick_ignored_running"
-			return {"started": false, "reason": "already_running"}
-		if not ignition_on:
-			last_event = "kick_fail_ignition_off"
-			return {"started": false, "reason": "ignition_off"}
-		if not kill_switch_run:
-			last_event = "kick_fail_kill_switch"
-			return {"started": false, "reason": "kill_switch_off"}
-		if side_stand_down and current_gear != 0:
-			last_event = "kick_fail_side_stand"
-			return {"started": false, "reason": "side_stand_in_gear"}
-		if current_gear != 0 and clutch_engagement > 0.15:
-			# Classic beginner mistake: kicking while in gear with clutch out lurches bike & fails
-			last_lurch_impulse = 1.6
-			last_event = "kick_fail_in_gear_lurch"
-			return {"started": false, "reason": "kick_in_gear_no_clutch", "lurch": true}
-		if swipe_velocity < config.min_kick_velocity:
-			last_event = "kick_fail_weak"
-			return {"started": false, "reason": "weak_kick"}
-		if throttle > config.flood_throttle_threshold:
-			last_event = "kick_fail_flooded"
-			return {"started": false, "reason": "flooded_throttle"}
-		if cold_engine and throttle < config.cold_blip_min_throttle and swipe_velocity < config.cold_kick_velocity:
-			last_event = "kick_fail_cold_needs_blip"
-			return {"started": false, "reason": "cold_needs_throttle_blip"}
-
+	if engine_running:
+		last_event = "kick_ignored_running"
+		return {"started": false, "reason": "already_running"}
+	if not ignition_on:
+		last_event = "kick_fail_ignition_off"
+		return {"started": false, "reason": "ignition_off"}
+	if not kill_switch_run:
+		last_event = "kick_fail_kill_switch"
+		return {"started": false, "reason": "kill_switch_off"}
+	if side_stand_down and current_gear != 0:
+		last_event = "kick_fail_side_stand"
+		return {"started": false, "reason": "side_stand_in_gear"}
+	if current_gear != 0 and clutch_engagement > 0.15:
+		# Classic beginner mistake: kicking while in gear with clutch out lurches bike & fails
+		last_lurch_impulse = 1.6
+		last_event = "kick_fail_in_gear_lurch"
+		return {"started": false, "reason": "kick_in_gear_no_clutch", "lurch": true}
+	if swipe_velocity < config.min_kick_velocity:
+		last_event = "kick_fail_weak"
+		return {"started": false, "reason": "weak_kick"}
+	if throttle > config.flood_throttle_threshold:
+		last_event = "kick_fail_flooded"
+		return {"started": false, "reason": "flooded_throttle"}
+	if cold_engine and throttle < config.cold_blip_min_throttle and swipe_velocity < config.cold_kick_velocity:
+		last_event = "kick_fail_cold_needs_blip"
+		return {"started": false, "reason": "cold_needs_throttle_blip"}
 	engine_running = true
 	cold_engine = false
 	engine_rpm = config.idle_rpm + 900.0 + clampf(throttle, 0.0, 0.5) * 1400.0
@@ -279,44 +118,31 @@ func attempt_kick_start(swipe_velocity: float, throttle: float) -> Dictionary:
 	return {"started": true, "reason": "ok"}
 
 
-func update_electric_starter(dt: float, holding_start: bool, throttle: float) -> bool:
+func reference_update_electric_starter(dt: float, holding_start: bool, throttle: float) -> bool:
 	var started := false
-	if use_native:
-		var stage := Powertrain.starter(config.kick_only_mode, holding_start, engine_running,
-			ignition_on and kill_switch_run, side_stand_down, current_gear, clutch_engagement,
-			throttle > config.flood_throttle_threshold, _crank_timer, dt)
-		starter_cranking = stage == 5
-		match stage:
-			1: _crank_timer = 0.0
-			2: last_event = "start_fail_ignition_or_kill"
-			3: last_event = "start_fail_side_stand"
-			4: last_event = "start_fail_pull_clutch_or_neutral"
-			5: _crank_timer += dt
-			6: started = true
-	else:
-		if config.kick_only_mode:
-			starter_cranking = false
-			return false
-		if not holding_start or engine_running:
-			starter_cranking = false
-			_crank_timer = 0.0
-			return false
-		if not ignition_on or not kill_switch_run:
-			starter_cranking = false
-			last_event = "start_fail_ignition_or_kill"
-			return false
-		if side_stand_down and current_gear != 0:
-			starter_cranking = false
-			last_event = "start_fail_side_stand"
-			return false
-		if current_gear != 0 and clutch_engagement > 0.15:
-			starter_cranking = false
-			last_event = "start_fail_pull_clutch_or_neutral"
-			return false
+	if config.kick_only_mode:
+		starter_cranking = false
+		return false
+	if not holding_start or engine_running:
+		starter_cranking = false
+		_crank_timer = 0.0
+		return false
+	if not ignition_on or not kill_switch_run:
+		starter_cranking = false
+		last_event = "start_fail_ignition_or_kill"
+		return false
+	if side_stand_down and current_gear != 0:
+		starter_cranking = false
+		last_event = "start_fail_side_stand"
+		return false
+	if current_gear != 0 and clutch_engagement > 0.15:
+		starter_cranking = false
+		last_event = "start_fail_pull_clutch_or_neutral"
+		return false
 
-		starter_cranking = true
-		_crank_timer += dt
-		started = _crank_timer >= (0.35 if throttle <= config.flood_throttle_threshold else 0.75)
+	starter_cranking = true
+	_crank_timer += dt
+	started = _crank_timer >= (0.35 if throttle <= config.flood_throttle_threshold else 0.75)
 	if started:
 		engine_running = true
 		cold_engine = false
@@ -330,39 +156,12 @@ func update_electric_starter(dt: float, holding_start: bool, throttle: float) ->
 	return false
 
 
-func step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_mps: float, is_braking: bool, road_grade_rad: float = 0.0) -> void:
+func reference_step(dt: float, throttle: float, wheel_angular_vel_rad: float, bike_speed_mps: float, is_braking: bool, road_grade_rad: float = 0.0) -> void:
 	last_lurch_impulse = 0.0
 	output_wheel_torque_nm = 0.0
 	throttle = clampf(throttle, 0.0, 1.0)
 	_last_wheel_angular_vel_rad = wheel_angular_vel_rad
 	_last_bike_speed_mps = bike_speed_mps
-
-	if use_native:
-		var result := Powertrain.advance(PackedFloat64Array([dt, throttle, wheel_angular_vel_rad, bike_speed_mps,
-			road_grade_rad, current_gear, engine_rpm, clutch_release, _prev_clutch_release,
-			clutch_engagement, _recent_fast_release, _clutch_dump_timer, _low_rpm_timer]),
-			PackedFloat64Array([config.get_total_ratio(current_gear), config.get_total_ratio(1),
-				config.idle_rpm, config.max_rpm, config.stall_rpm, config.peak_torque_nm, config.engine_friction_nm,
-				config.max_clutch_torque_nm, config.engine_inertia, config.clutch_dump_release_rate,
-				config.rev_mismatch_rpm_threshold, config.rev_mismatch_min_speed_mps]),
-			engine_running, side_stand_down, is_braking, in_biting_zone, _downshift_mismatch_armed)
-		_prev_clutch_release = clutch_release
-		engine_rpm = result[0]
-		output_wheel_torque_nm = result[1]
-		stall_risk = result[2]
-		_recent_fast_release = result[3]
-		_clutch_dump_timer = result[4]
-		_low_rpm_timer = result[5]
-		_downshift_mismatch_armed = result[6] != 0
-		if result[7] > 0:
-			_trigger_rev_mismatch_chirp(result[7])
-		var failure := int(result[8])
-		if failure:
-			const STALLS := ["", "side_stand_in_gear", "clutch_dump", "braked_without_clutch",
-				"high_gear_launch", "insufficient_throttle_at_bite"]
-			last_lurch_impulse = 0.0 if failure == 1 else (2.4 if failure == 2 else 1.8)
-			_trigger_stall(STALLS[failure])
-		return
 
 	var safe_dt := maxf(dt, 0.0001)
 	var delta_release := clutch_release - _prev_clutch_release

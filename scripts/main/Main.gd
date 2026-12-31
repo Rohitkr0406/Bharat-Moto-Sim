@@ -2229,7 +2229,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 
 	RideSession.enter(self, false)
 	var kick := _kick_only_override or bool(lesson.get("kick_only", false))
-	RideSession.mount(self, MotorcycleBody.new(), BikeConfig.new(), CockpitAnimator.new(),
+	RideSession.mount(self, MotorcycleBody.new(_native_bike), BikeConfig.new(), CockpitAnimator.new(),
 		RideSound.new(), RideInput.new(), CockpitHUD.new(), kick,
 		WorldBuilder.get_mirror_update_stride(WorldBuilder.quality_preset))
 	perf_t = WorldBuilder.perf_mark("bike_and_hud", perf_t)

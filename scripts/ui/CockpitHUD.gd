@@ -1910,7 +1910,7 @@ func _on_coach_feedback(_code: String, message: String) -> void:
 	_coach_panel.visible = true
 
 
-func _update_clutch_needle_and_fills(dt: Drivetrain) -> void:
+func _update_clutch_needle_and_fills(dt: RideTransmission) -> void:
 	_clutch_free_end = dt.config.clutch_free_play_end if dt != null and dt.config != null else 0.30
 	_clutch_bite_end = dt.config.clutch_bite_end if dt != null and dt.config != null else 0.65
 	var pulled := dt.clutch_lever_pulled if dt != null else (_clutch_slider.value if _clutch_slider != null else 1.0)
