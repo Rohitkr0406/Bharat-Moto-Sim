@@ -229,7 +229,7 @@ pub(crate) fn build(
         marker.free();
     }
     if !highway {
-        let mut life = actor(&actors, 1);
+        let mut life = crate::life::CityLifeDirector::new_alloc();
         life.set_name("CityArterialLifeDirector");
         root.add_child(&life);
         life.call(

@@ -253,7 +253,7 @@ impl StaticMeshBatcher {
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct RideFleet {
+pub(crate) struct RideFleet {
     base: Base<RefCounted>,
 }
 const FLEET: &str = "res://assets/models/vehicles/fleet/";
@@ -264,7 +264,7 @@ impl RideFleet {
         FLEET.into()
     }
     #[func]
-    fn catalog() -> VarDictionary {
+    pub(crate) fn catalog() -> VarDictionary {
         let mut d = cache();
         if let Some(data) = d.get("_fleet_catalog") {
             return data.to();

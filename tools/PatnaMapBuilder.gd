@@ -66,7 +66,7 @@ const PALETTE_FASCIAS: Array[Color] = [
 
 
 static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, bike: MotorcycleBody, traffic_dir: TrafficDirector, is_free_roam := false, spawn_hint := Vector3.INF) -> Dictionary:
-	return RideWorld.patna(parent, origin, load_model_cb, bike, traffic_dir, is_free_roam, spawn_hint, WorldBuilder.get_density_scale(), WorldBuilder.time_of_day == "dusk", [TrafficAgent, CityLifeDirector])
+	return RideWorld.patna(parent, origin, load_model_cb, bike, traffic_dir, is_free_roam, spawn_hint, WorldBuilder.get_density_scale(), WorldBuilder.time_of_day == "dusk")
 
 
 static func author(root: Node3D, is_free_roam: bool) -> void:

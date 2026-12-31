@@ -2,7 +2,7 @@ use crate::{
     chunks::PatnaStream,
     kit::BuildingKit,
     map::StreetMap,
-    river::{actor, asset, attach_labels},
+    river::{asset, attach_labels},
 };
 use godot::{
     classes::{PackedScene, ResourceLoader},
@@ -153,7 +153,6 @@ pub(crate) fn assemble(
     hint: Vector3,
     density: f64,
     dusk: bool,
-    actors: VarArray,
 ) -> VarDictionary {
     let mut root = godot::tools::load::<PackedScene>(if free { BRANCH } else { SOLO })
         .instantiate()
@@ -211,7 +210,7 @@ pub(crate) fn assemble(
             td.call("register_hazard", &[h.to_variant()]);
         }
     }
-    let mut life = actor(&actors, 1);
+    let mut life = crate::life::CityLifeDirector::new_alloc();
     life.set_name("PatnaCityLifeDirector");
     root.add_child(&life);
     life.call(

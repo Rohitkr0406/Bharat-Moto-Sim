@@ -58,10 +58,14 @@ static var prof_haz_ticks: int:
 	get: return GaliHazardAI.profile_ticks()
 static var prof_td_us: int = 0
 static var prof_td_frames: int = 0
-static var prof_cld_us: int = 0
-static var prof_cld_frames: int = 0
-static var prof_walkers_us: int = 0
-static var prof_recycle_us: int = 0
+static var prof_cld_us: int:
+	get: return CityLifeDirector.walkers_us() + CityLifeDirector.recycle_us()
+static var prof_cld_frames: int:
+	get: return CityLifeDirector.frames()
+static var prof_walkers_us: int:
+	get: return CityLifeDirector.walkers_us()
+static var prof_recycle_us: int:
+	get: return CityLifeDirector.recycle_us()
 
 
 static func reset_prof_counters() -> void:
@@ -74,10 +78,7 @@ static func reset_prof_counters() -> void:
 	GaliHazardAI.reset_profile()
 	prof_td_us = 0
 	prof_td_frames = 0
-	prof_cld_us = 0
-	prof_cld_frames = 0
-	prof_walkers_us = 0
-	prof_recycle_us = 0
+	CityLifeDirector.reset_profile()
 
 
 func _ready() -> void:

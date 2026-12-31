@@ -163,11 +163,11 @@ impl StreetMap {
         Self::district(false)
     }
     #[func]
-    fn nodes_data(&self) -> VarDictionary {
+    pub(crate) fn nodes_data(&self) -> VarDictionary {
         self.source_nodes.clone()
     }
     #[func]
-    fn edges_data(&self) -> Array<VarDictionary> {
+    pub(crate) fn edges_data(&self) -> Array<VarDictionary> {
         self.source_edges.clone()
     }
     #[func]

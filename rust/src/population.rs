@@ -9,7 +9,7 @@ pub(crate) struct Population {
 #[godot_api]
 impl Population {
     #[func]
-    fn fleet(catalog: VarDictionary, counts: VarDictionary, tier: GString, roll: f64) -> GString {
+    pub(crate) fn fleet(catalog: VarDictionary, counts: VarDictionary, tier: GString, roll: f64) -> GString {
         let mut eligible = Vec::new();
         let mut total = 0.;
         for (key, value) in catalog.iter_shared() {
@@ -43,7 +43,7 @@ impl Population {
     }
 
     #[func]
-    fn route(
+    pub(crate) fn route(
         origin: Vector3,
         a: Vector3,
         b: Vector3,
@@ -78,7 +78,7 @@ impl Population {
     }
 
     #[func]
-    fn vehicle(city: bool, service: bool, roll: f64) -> VarDictionary {
+    pub(crate) fn vehicle(city: bool, service: bool, roll: f64) -> VarDictionary {
         let (id, low, high) = if city {
             if roll < 0.32 {
                 ("moving_scooter", 7., 10.5)
@@ -124,7 +124,7 @@ impl Population {
 
     // One call per crowd. Godot owns the nodes and emits collision events.
     #[func]
-    fn walk(walkers: Array<VarDictionary>, dt: f64, has_bike: bool, bike: Vector3, kmh: f64) {
+    pub(crate) fn walk(walkers: Array<VarDictionary>, dt: f64, has_bike: bool, bike: Vector3, kmh: f64) {
         for mut w in walkers.iter_shared() {
             let a: Vector3 = w.at("a").to();
             let b: Vector3 = w.at("b").to();
@@ -176,12 +176,12 @@ impl Population {
     }
 
     #[func]
-    fn recycle(distance: f64, end: bool, seen: bool, network: bool, cull: f64) -> bool {
+    pub(crate) fn recycle(distance: f64, end: bool, seen: bool, network: bool, cull: f64) -> bool {
         (end || distance > cull) && (!network || (!seen && distance > 60.))
     }
 
     #[func]
-    fn rank(
+    pub(crate) fn rank(
         pos: Vector3,
         bike: Vector3,
         forward: Vector3,

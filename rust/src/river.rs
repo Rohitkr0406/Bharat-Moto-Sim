@@ -163,7 +163,7 @@ pub(crate) fn assemble(
             td.call("register_hazard", &[h.to_variant()]);
         }
     }
-    let mut life = actor(&actors, 1);
+    let mut life = crate::life::CityLifeDirector::new_alloc();
     life.set_name("MarineDriveCityLifeDirector");
     root.add_child(&life);
     life.call(

@@ -65,7 +65,7 @@ fn join(a: &Lane, b: &Lane) -> Vec<Vector2> {
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct LaneNetwork {
+pub(crate) struct LaneNetwork {
     base: Base<RefCounted>,
     lanes: Vec<Lane>,
     locks: HashMap<i32, (i64, f64)>,
@@ -89,7 +89,7 @@ struct Car {
 #[godot_api]
 impl LaneNetwork {
     #[func]
-    fn road(&mut self, from: i32, to: i32, a: Vector2, b: Vector2, width: f32, ra: f32, rb: f32) {
+    pub(crate) fn road(&mut self, from: i32, to: i32, a: Vector2, b: Vector2, width: f32, ra: f32, rb: f32) {
         let d = (b - a).normalized();
         let left = -rot(d) * (width * 0.24).clamp(0.87, 2.5);
         let cut = |r: f32| {
@@ -124,7 +124,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn connect_lanes(&mut self) -> i32 {
+    pub(crate) fn connect_lanes(&mut self) -> i32 {
         // Shallow forks share pavement well beyond an ordinary stop line.
         let mut setbacks = vec![0f32; self.lanes.len()];
         for (i, a) in self.lanes.iter().enumerate() {
@@ -167,7 +167,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn lines(&self) -> PackedVector2Array {
+    pub(crate) fn lines(&self) -> PackedVector2Array {
         let mut pts = vec![];
         for a in &self.lanes {
             pts.extend([a.start, a.end]);
@@ -181,7 +181,7 @@ impl LaneNetwork {
     }
 
     #[func]
-    fn endpoints(&self, lane: i32) -> Vector4 {
+    pub(crate) fn endpoints(&self, lane: i32) -> Vector4 {
         let a = &self.lanes[lane as usize];
         Vector4::new(a.start.x, a.start.y, a.end.x, a.end.y)
     }

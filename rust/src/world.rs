@@ -20,10 +20,9 @@ impl RideWorld {
         hint: Vector3,
         density: f64,
         dusk: bool,
-        actors: VarArray,
     ) -> VarDictionary {
         crate::patna::assemble(
-            parent, origin, model, bike, traffic, free, hint, density, dusk, actors,
+            parent, origin, model, bike, traffic, free, hint, density, dusk,
         )
     }
     #[func]

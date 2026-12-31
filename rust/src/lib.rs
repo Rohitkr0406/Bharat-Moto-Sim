@@ -38,6 +38,7 @@ mod rules;
 mod traffic;
 mod population;
 mod hazard;
+mod life;
 mod sound;
 mod session;
 mod view;

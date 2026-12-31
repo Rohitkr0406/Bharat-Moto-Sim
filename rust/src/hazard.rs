@@ -11,7 +11,7 @@ use std::{
     time::Instant,
 };
 
-static PROFILE: AtomicBool = AtomicBool::new(false);
+pub(crate) static PROFILE: AtomicBool = AtomicBool::new(false);
 static TICKS: AtomicI64 = AtomicI64::new(0);
 static MICROS: AtomicI64 = AtomicI64::new(0);
 
@@ -256,29 +256,8 @@ impl GaliHazardAI {
         if self.base().get_node_or_null("ContactShadow").is_some() {
             return;
         }
-        let path = "res://assets/textures/pbr/contact_shadow.png";
-        let mut loader = ResourceLoader::singleton();
-        if !loader.exists(path) {
-            return;
-        }
-        let db = ClassDb::singleton();
-        let mut mat = db.instantiate("StandardMaterial3D").to::<Gd<Resource>>();
-        mat.set("albedo_texture", &loader.load(path).to_variant());
-        for (key, value) in [("transparency", 1), ("shading_mode", 0), ("cull_mode", 2)] {
-            mat.set(key, &value.to_variant());
-        }
-        let mut plane = db.instantiate("PlaneMesh").to::<Gd<Resource>>();
-        plane.set(
-            "size",
-            &Vector2::new((size.x * 1.85).max(0.85), (size.z * 1.65).max(0.85)).to_variant(),
-        );
-        plane.set("material", &mat.to_variant());
-        let mut shadow = db.instantiate("MeshInstance3D").to::<Gd<Node3D>>();
-        shadow.set_name("ContactShadow");
-        shadow.set("mesh", &plane.to_variant());
-        shadow.set_position(Vector3::UP * 0.025);
-        shadow.set("cast_shadow", &0.to_variant());
-        self.base_mut().add_child(&shadow);
+        let dims = Vector2::new((size.x * 1.85).max(0.85), (size.z * 1.65).max(0.85));
+        contact_shadow(&mut self.to_gd().upcast(), dims, true);
     }
     #[func]
     fn set_sleeping(&mut self, sleep: bool) {
@@ -514,4 +493,31 @@ impl GaliHazardAI {
             rotate_y(head, (self.walk * 0.7).sin() * 0.18);
         }
     }
+}
+
+pub(crate) fn contact_shadow(parent: &mut Gd<Node3D>, size: Vector2, double: bool) {
+    let path = "res://assets/textures/pbr/contact_shadow.png";
+    let mut loader = ResourceLoader::singleton();
+    if !loader.exists(path) {
+        return;
+    }
+    let db = ClassDb::singleton();
+    let mut mat = db.instantiate("StandardMaterial3D").to::<Gd<Resource>>();
+    mat.set("albedo_texture", &loader.load(path).to_variant());
+    for (key, value) in [
+        ("transparency", 1),
+        ("shading_mode", 0),
+        ("cull_mode", if double { 2 } else { 0 }),
+    ] {
+        mat.set(key, &value.to_variant());
+    }
+    let mut plane = db.instantiate("PlaneMesh").to::<Gd<Resource>>();
+    plane.set("size", &size.to_variant());
+    plane.set("material", &mat.to_variant());
+    let mut shadow = db.instantiate("MeshInstance3D").to::<Gd<Node3D>>();
+    shadow.set_name("ContactShadow");
+    shadow.set("mesh", &plane.to_variant());
+    shadow.set_position(Vector3::UP * 0.025);
+    shadow.set("cast_shadow", &0.to_variant());
+    parent.add_child(&shadow);
 }
