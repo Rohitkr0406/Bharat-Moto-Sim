@@ -76,7 +76,7 @@ func _run() -> void:
 	var main: Node = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	await _wait(5)
-	var lessons = load("res://scripts/career/LessonManager.gd")
+	var lessons = load("res://tools/LessonManager.gd")
 	var idx := -1
 	for i: int in range(lessons.LESSONS.size()):
 		if str(lessons.LESSONS[i].get("id", "")) == "FREE_ROAM":

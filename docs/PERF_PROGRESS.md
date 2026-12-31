@@ -279,3 +279,5 @@ Remaining GDScript includes pool management and spawn validation, traffic event 
 - N8 | Load modular buildings and fleet materials through native caches. Signed APK CE2FE36F4F4A9ADD9799B77A4DBD2319ADA2470E5C58DC535606C04B563D3A19 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Own drivetrain state, gears, ignition and stall events in Rust. Signed APK 73089B68A6A740D5F90C330230D2525FC5CB01ABFC6E7F5BA959E134E652533A arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Run lesson sessions and curriculum from native coach. Signed APK A948885EEF8597537C55119CA3C7DB604D2A33B4809540821E7908CACC3492C2 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

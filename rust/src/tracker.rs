@@ -232,7 +232,79 @@ fn enabled(d: &VarDictionary, key: &str) -> bool {
     d.get(key).is_some_and(|v| v.to::<bool>())
 }
 #[godot_api]
+impl INode for RideCoach {
+    fn ready(&mut self) {
+        self.tracker.get_or_insert_with(ViolationTracker::new_gd);
+    }
+    fn process(&mut self, delta: f64) {
+        self.advance(delta);
+    }
+}
+fn curriculum_data() -> VarDictionary {
+    let mut e = godot::classes::Engine::singleton();
+    let key = "_bharat_curriculum";
+    if !e.has_meta(key) {
+        let data = godot::classes::ClassDb::singleton()
+            .class_call_static(
+                "JSON",
+                "parse_string",
+                &[include_str!("curriculum.json").to_variant()],
+            )
+            .to::<VarDictionary>();
+        let mut output = VarDictionary::new();
+        for id in ["lessons", "zones"] {
+            let rows = data
+                .at(id)
+                .to::<VarArray>()
+                .iter_shared()
+                .map(|v| v.to::<VarDictionary>().into_read_only())
+                .collect::<Array<VarDictionary>>()
+                .into_read_only();
+            if id == "lessons" {
+                let list = rows
+                    .iter_shared()
+                    .map(|row| row.to_variant())
+                    .collect::<VarArray>()
+                    .into_read_only();
+                output.set(id, &list);
+            } else {
+                output.set(id, &rows);
+            }
+        }
+        e.set_meta(key, &output.to_variant());
+    }
+    e.get_meta(key).to()
+}
+#[godot_api]
 impl RideCoach {
+    #[func]
+    fn curriculum() -> VarArray {
+        curriculum_data().at("lessons").to()
+    }
+    #[func]
+    fn districts() -> Array<VarDictionary> {
+        curriculum_data().at("zones").to()
+    }
+    #[func]
+    fn start_ride(
+        &mut self,
+        idx: i32,
+        bike: Option<Gd<Node3D>>,
+        points: Array<Vector3>,
+        turns: Array<VarDictionary>,
+        zone: GString,
+    ) {
+        self.begin(
+            Self::curriculum(),
+            Self::districts(),
+            idx,
+            bike,
+            points,
+            turns,
+            zone,
+        );
+    }
+
     #[signal]
     fn lesson_updated(title: GString, objective: GString);
     #[signal]

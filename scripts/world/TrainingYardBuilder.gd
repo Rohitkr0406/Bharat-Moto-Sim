@@ -9,7 +9,7 @@ extends RefCounted
 ## - 12-degree Hill-Start slope ramp with stop line & plateau
 
 
-static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, _lesson_mgr: LessonManager = null) -> Dictionary:
+static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, _lesson_mgr: RideCoach = null) -> Dictionary:
 	# Main asphalt yard (110m x 140m)
 	_make_box_static(parent, "YardFloor", Vector3(110.0, 0.5, 140.0), origin + Vector3(0.0, -0.25, -55.0), Color(0.18, 0.19, 0.21))
 

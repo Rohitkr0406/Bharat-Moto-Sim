@@ -272,7 +272,7 @@ impl RideSession {
             h.call("set_free_roam_mode", &mode);
         }
         main.get("_lessons").to::<Gd<Node>>().call(
-            "start_lesson",
+            "start_ride",
             &[
                 main.get("_active_lesson_idx"),
                 main.get("_bike"),

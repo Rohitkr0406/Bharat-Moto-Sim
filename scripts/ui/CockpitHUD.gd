@@ -454,7 +454,7 @@ func set_fps_overlay_visible(visible_flag: bool) -> void:
 
 
 func _format_zone_title(zone_id: String) -> String:
-	for z: Dictionary in LessonManager.FREE_ROAM_ZONES:
+	for z: Dictionary in RideCoach.districts():
 		if str(z.get("id", "")) == zone_id:
 			return str(z.get("title", zone_id))
 	return zone_id
@@ -533,7 +533,7 @@ func _build_top_cluster_and_coach() -> void:
 	var zw_v := VBoxContainer.new()
 	zw_v.add_theme_constant_override("separation", 5)
 	_zone_warp_drawer.add_child(zw_v)
-	for z: Dictionary in LessonManager.FREE_ROAM_ZONES:
+	for z: Dictionary in RideCoach.districts():
 		var zid: String = str(z.get("id", ""))
 		var ztitle: String = str(z.get("title", zid))
 		var zb := _create_pill_icon_button("free_roam.png", ztitle, Vector2(204, 30), 13)
@@ -1536,7 +1536,7 @@ func _trigger_zone_warp(zone_id: String) -> void:
 	var parent_node := get_parent()
 	if parent_node != null:
 		for ch: Node in parent_node.get_children():
-			if ch is LessonManager and ch.has_method("set_free_roam_zone"):
+			if ch is RideCoach and ch.has_method("set_free_roam_zone"):
 				ch.call("set_free_roam_zone", zone_id)
 	set_lesson_status("Free Roam", "")
 	_on_coach_feedback("zone_warp", "Warped to %s" % _format_zone_title(zone_id))

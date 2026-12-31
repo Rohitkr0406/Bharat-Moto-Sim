@@ -178,7 +178,7 @@ var _hud: CockpitHUD
 var _hud_preview: CockpitHUD
 var _input_preview: RideInput
 var _traffic: TrafficDirector
-var _lessons: LessonManager
+var _lessons: RideCoach
 var _builder: WorldBuilder
 
 var _tilt_enabled := true
@@ -223,7 +223,7 @@ func _ready() -> void:
 	_builder = WorldBuilder.new()
 	add_child(_builder)
 
-	_lessons = LessonManager.new()
+	_lessons = RideCoach.new()
 	add_child(_lessons)
 	_lessons.lesson_updated.connect(_on_lesson_updated)
 	_lessons.lesson_completed.connect(_on_lesson_completed)
@@ -852,7 +852,7 @@ func _build_free_roam_carousel(parent: Control) -> Control:
 	scroll.add_child(row)
 
 	_fr_zone_btns.clear()
-	for z: Dictionary in LessonManager.FREE_ROAM_ZONES:
+	for z: Dictionary in RideCoach.districts():
 		var zid := str(z.get("id", "CityArterial"))
 		var card_file := str(ZONE_CARDS.get(zid, "card_city.png"))
 		var card := _make_illustrated_card(240.0, 118.0, card_file, str(z.get("title", zid)), str(z.get("subtitle", "")))
@@ -883,8 +883,8 @@ func _build_career_carousel(parent: Control) -> Control:
 	scroll.add_child(row)
 
 	_lesson_cards.clear()
-	for i in range(LessonManager.LESSONS.size()):
-		var l: Dictionary = LessonManager.LESSONS[i]
+	for i in range(RideCoach.curriculum().size()):
+		var l: Dictionary = RideCoach.curriculum()[i]
 		var lid := str(l.get("id", ""))
 		if lid == "FREE_ROAM" or bool(l.get("rto", false)):
 			continue
@@ -973,8 +973,8 @@ func _short_lesson_title(full_title: String) -> String:
 
 
 func _find_lesson_index(lesson_id: String) -> int:
-	for i in range(LessonManager.LESSONS.size()):
-		if str(LessonManager.LESSONS[i].get("id", "")) == lesson_id:
+	for i in range(RideCoach.curriculum().size()):
+		if str(RideCoach.curriculum()[i].get("id", "")) == lesson_id:
 			return i
 	return 0
 
@@ -1041,7 +1041,7 @@ func _select_free_roam_zone(zone_id: String) -> void:
 
 
 func _select_career_lesson(lesson_idx: int) -> void:
-	_selected_career_idx = clampi(lesson_idx, 0, LessonManager.LESSONS.size() - 1)
+	_selected_career_idx = clampi(lesson_idx, 0, RideCoach.curriculum().size() - 1)
 	for lid_v in _lesson_cards.keys():
 		var lid := str(lid_v)
 		var card: Dictionary = _lesson_cards[lid]
@@ -1059,10 +1059,10 @@ func _update_context_line() -> void:
 		return
 	match _active_menu_tab:
 		"free_roam":
-			var info := LessonManager.get_free_roam_zone_info(_selected_free_roam_zone)
+			var info := RideCoach.zone_info(RideCoach.districts(), _selected_free_roam_zone)
 			_context_line_lbl.text = "%s — %s" % [str(info.get("title", _selected_free_roam_zone)), str(info.get("description", ""))]
 		"career":
-			var l: Dictionary = LessonManager.LESSONS[_selected_career_idx]
+			var l: Dictionary = RideCoach.curriculum()[_selected_career_idx]
 			_context_line_lbl.text = "%s — %s" % [str(l["title"]), str(l["objective"])]
 		"rto":
 			_context_line_lbl.text = "Official Indian RTO ADTT — Zero-Tolerance: 0 Line Touches, 0 Foot-Downs, 0 Stalls."
@@ -1075,10 +1075,10 @@ func _refresh_menu_progress() -> void:
 	var total_stars := 0
 	var max_stars := 0
 	var completed_count := 0
-	var total_lessons := LessonManager.LESSONS.size()
+	var total_lessons := RideCoach.curriculum().size()
 
-	for i in range(LessonManager.LESSONS.size()):
-		var l: Dictionary = LessonManager.LESSONS[i]
+	for i in range(RideCoach.curriculum().size()):
+		var l: Dictionary = RideCoach.curriculum()[i]
 		var lid := str(l.get("id", ""))
 		var p := get_lesson_progress(lid)
 		var stars := int(p["best_stars"])
@@ -1285,10 +1285,10 @@ func _set_paused(paused: bool) -> void:
 		get_tree().paused = paused
 	if _pause_layer != null:
 		_pause_layer.visible = paused
-	if paused and _pause_lesson_lbl != null and _active_lesson_idx < LessonManager.LESSONS.size():
-		var l: Dictionary = LessonManager.LESSONS[_active_lesson_idx]
+	if paused and _pause_lesson_lbl != null and _active_lesson_idx < RideCoach.curriculum().size():
+		var l: Dictionary = RideCoach.curriculum()[_active_lesson_idx]
 		if str(l.get("id", "")) == "FREE_ROAM":
-			var zinfo := LessonManager.get_free_roam_zone_info(_selected_free_roam_zone)
+			var zinfo := RideCoach.zone_info(RideCoach.districts(), _selected_free_roam_zone)
 			_pause_lesson_lbl.text = "FREE ROAM • %s — Explore all 5 districts freely" % str(zinfo.get("title", _selected_free_roam_zone))
 		else:
 			_pause_lesson_lbl.text = "%s\n%s" % [str(l["title"]), str(l["objective"])]
@@ -2138,7 +2138,7 @@ func _add_debrief_chip(text: String, accent: Color) -> void:
 
 func start_free_roam(zone_id: String = "CityArterial") -> void:
 	_selected_free_roam_zone = zone_id
-	_start_session(LessonManager.get_free_roam_lesson_index(), zone_id)
+	_start_session(RideCoach.free_index(RideCoach.curriculum()), zone_id)
 
 
 func _build_loading_overlay() -> void:
@@ -2213,7 +2213,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 		return
 	_loading_in_progress = true
 	var perf_start := Time.get_ticks_usec()
-	var plan := RideSession.plan(self, lesson_idx, LessonManager.LESSONS, free_roam_zone)
+	var plan := RideSession.plan(self, lesson_idx, RideCoach.curriculum(), free_roam_zone)
 	var lesson: Dictionary = plan.lesson
 	var is_free_roam: bool = plan.free
 	var zone_id: String = plan.zone
@@ -2261,7 +2261,7 @@ func _restart_session() -> void:
 		return
 	var perf_start := Time.get_ticks_usec()
 	RideSession.enter(self, true)
-	var lesson: Dictionary = LessonManager.LESSONS[clampi(_active_lesson_idx, 0, LessonManager.LESSONS.size() - 1)]
+	var lesson: Dictionary = RideCoach.curriculum()[clampi(_active_lesson_idx, 0, RideCoach.curriculum().size() - 1)]
 	_session.reset_bike(self, _kick_only_override or bool(lesson.get("kick_only", false)))
 	var perf_t := WorldBuilder.perf_mark("restart_bike", perf_start)
 	RideSession.reset_traffic(self, true)

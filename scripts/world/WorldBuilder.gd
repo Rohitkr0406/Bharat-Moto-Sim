@@ -128,7 +128,7 @@ func build_world(
 	world_name: String,
 	bike: MotorcycleBody,
 	traffic_dir: TrafficDirector,
-	lesson_mgr: LessonManager,
+	lesson_mgr: RideCoach,
 	free_roam_spawn_zone: String = "CityArterial"
 ) -> Dictionary:
 	var origins := PackedVector3Array([Vector3.ZERO, FREE_ROAM_RTO_ORIGIN, FREE_ROAM_CITY_ORIGIN,

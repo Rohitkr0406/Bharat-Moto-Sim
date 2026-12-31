@@ -9,7 +9,7 @@ extends RefCounted
 
 
 class SlopeRollbackDetector extends Area3D:
-	var lesson_mgr: LessonManager = null
+	var lesson_mgr: RideCoach = null
 	var uphill_dir: Vector3 = Vector3(0.0, 0.199, -0.980)
 	var _bike: MotorcycleBody = null
 	var _peak_proj: float = 0.0
@@ -43,7 +43,7 @@ class SlopeRollbackDetector extends Area3D:
 			lesson_mgr.notify_rto_slope_rollback()
 
 
-static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, lesson_mgr: LessonManager = null) -> Dictionary:
+static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, lesson_mgr: RideCoach = null) -> Dictionary:
 	# Official Indian ADTT Concrete Ground (52m x 110m)
 	_make_box_static(parent, "RTOGround", Vector3(52.0, 0.5, 110.0), origin + Vector3(0.0, -0.25, -45.0), Color(0.26, 0.27, 0.29))
 	_build_rto_perimeter_curbs(parent, origin)
@@ -166,7 +166,7 @@ static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, less
 	}
 
 
-static func _add_rto_line_sensor(parent: Node3D, pos: Vector3, size: Vector3, lesson_mgr: LessonManager, rot_y_deg: float = 0.0) -> void:
+static func _add_rto_line_sensor(parent: Node3D, pos: Vector3, size: Vector3, lesson_mgr: RideCoach, rot_y_deg: float = 0.0) -> void:
 	var area := Area3D.new()
 	area.name = "RTOLineSensor_%d" % parent.get_child_count()
 	area.position = pos
@@ -227,7 +227,7 @@ static func _add_paint_strip(parent: Node3D, size: Vector3, pos: Vector3, color:
 	parent.add_child(mi)
 
 
-static func _add_rto_plank_off_sensor(parent: Node3D, pos: Vector3, size: Vector3, lesson_mgr: LessonManager, sensor_name: String) -> void:
+static func _add_rto_plank_off_sensor(parent: Node3D, pos: Vector3, size: Vector3, lesson_mgr: RideCoach, sensor_name: String) -> void:
 	var area := Area3D.new()
 	area.name = sensor_name
 	area.position = pos

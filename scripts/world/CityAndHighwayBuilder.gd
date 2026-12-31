@@ -18,14 +18,14 @@ class TrafficSignalController extends Node3D:
 	const CYCLE_SEC := GREEN_SEC + AMBER_SEC + RED_SEC
 
 	var current_phase: String = "green"
-	var lesson_mgr: LessonManager = null
+	var lesson_mgr: RideCoach = null
 	var intersection_origin: Vector3 = Vector3.ZERO
 	var _elapsed: float = 0.0
 	var _triggered_this_red: bool = false
 	var _lamp_mats: Array[Dictionary] = []
 	var _cross_agents: Array[Dictionary] = []
 
-	func configure(p_origin: Vector3, p_phase_offset: float, p_lesson_mgr: LessonManager) -> void:
+	func configure(p_origin: Vector3, p_phase_offset: float, p_lesson_mgr: RideCoach) -> void:
 		intersection_origin = p_origin
 		_elapsed = fposmod(p_phase_offset, CYCLE_SEC)
 		lesson_mgr = p_lesson_mgr
@@ -111,8 +111,8 @@ class TrafficSignalController extends Node3D:
 			return
 		if body is MotorcycleBody:
 			_triggered_this_red = true
-			if lesson_mgr != null and lesson_mgr.has_method("notify_red_light_run"):
-				lesson_mgr.call("notify_red_light_run")
+			if lesson_mgr != null and lesson_mgr.has_method("red_light"):
+				lesson_mgr.red_light({})
 			else:
 				var bike := body as MotorcycleBody
 				bike.coach_feedback.emit("red_light_violation", "Ran a RED traffic signal! Stop behind the white stop line.")
@@ -153,7 +153,7 @@ static func build_city(
 	load_model_cb: Callable,
 	bike: MotorcycleBody,
 	traffic_dir: TrafficDirector,
-	lesson_mgr: LessonManager = null,
+	lesson_mgr: RideCoach = null,
 	standalone: bool = true
 ) -> Dictionary:
 	var city_root := Node3D.new()
@@ -500,7 +500,7 @@ static func _build_city_intersection(
 	phase_offset: float,
 	cross_width: float,
 	load_model_cb: Callable,
-	lesson_mgr: LessonManager,
+	lesson_mgr: RideCoach,
 	mats: Dictionary
 ) -> TrafficSignalController:
 	var id_num: int = int(absf(z_center))
