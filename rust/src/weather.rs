@@ -16,7 +16,7 @@ struct RideWeather {
 fn color(rgb: u32) -> Color {
     Color::from_rgba8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255)
 }
-fn resource(name: &str, props: &[(&str, Variant)]) -> Gd<Resource> {
+pub(crate) fn resource(name: &str, props: &[(&str, Variant)]) -> Gd<Resource> {
     let mut r = ClassDb::singleton().instantiate(name).to::<Gd<Resource>>();
     for (key, value) in props {
         r.set(*key, value);

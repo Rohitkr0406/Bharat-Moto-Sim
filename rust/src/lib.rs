@@ -35,3 +35,5 @@ mod career;
 mod world;
 mod weather;
 mod storage;
+mod garage;
+mod prefetch;

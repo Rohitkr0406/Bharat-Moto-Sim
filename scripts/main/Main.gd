@@ -249,7 +249,11 @@ func _ready() -> void:
 	_select_career_lesson(_selected_career_idx)
 	_refresh_menu_progress()
 	if DisplayServer.get_name() != "headless":
-		add_child(preload("res://scripts/world/RidePrefetch.gd").new())
+		var prefetch := RidePrefetch.new()
+		prefetch.configure(PatnaModularKit.mesh_keys(), PatnaModularKit.MOD_DIR,
+			PatnaModularKit.ensure_loaded, PatnaModularKit.get_variant_mesh, PatnaMapBuilder._create_materials,
+			PatnaRoadGraph.get_spawn_transform(Vector3.ZERO).origin)
+		add_child(prefetch)
 
 
 var _perf_frames_left := 0
