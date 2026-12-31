@@ -497,28 +497,16 @@ func _default_progress() -> Dictionary:
 
 
 func load_progress(path: String = PROGRESS_PATH) -> bool:
+	var parsed: Variant = RideFiles.read_map(path)
+	if parsed is Dictionary:
+		_progress = CareerRecord.restore(parsed)
+		return true
 	_progress = _default_progress()
-	if not FileAccess.file_exists(path):
-		return false
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return false
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	f.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return false
-
-	_progress = CareerRecord.restore(parsed)
-	return true
+	return false
 
 
 func save_progress(path: String = PROGRESS_PATH) -> bool:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(_progress, "\t"))
-	f.close()
-	return true
+	return RideFiles.write_map(path, _progress)
 
 
 func get_lesson_progress(lesson_id: String) -> Dictionary:
@@ -2244,8 +2232,8 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	var built := RideSession.build(self, str(lesson.get("world", "")), is_free_roam, zone_id)
 	perf_t = WorldBuilder.perf_mark("build_world", perf_t)
 	var cycle := WorldBuilder.time_of_day == "cycle"
-	var weather := preload("res://scripts/world/RideWeather.gd").new() if _rain or cycle else null
-	_session.attach(self, built, is_free_roam, zone_id, weather, cycle)
+	var weather := RideWeather.new() if _rain or cycle else null
+	_session.attach(self, built, is_free_roam, zone_id, weather, cycle, WorldBuilder.quality_preset == "high")
 	perf_t = WorldBuilder.perf_mark("add_world_to_tree", perf_t)
 	_session.reset_bike(self, kick)
 	RideSession.reset_traffic(self, false)

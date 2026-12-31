@@ -33,3 +33,5 @@ mod view;
 mod hud;
 mod career;
 mod world;
+mod weather;
+mod storage;

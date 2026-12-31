@@ -219,20 +219,7 @@ impl Powertrain {
                 }
             }
         }
-        let combustion = if rpm < 400. {
-            0.
-        } else {
-            let norm = ((rpm - 800.) / 5200.).clamp(0., 1.);
-            let mut curve =
-                (0.45 + 0.65 * (norm * std::f64::consts::PI * 0.72).sin()).clamp(0.15, 1.05);
-            if rpm < stall {
-                curve *= ((rpm - 400.) / (stall - 400.)).clamp(0., 1.) * 0.65;
-            }
-            if rpm > limit - 600. {
-                curve *= ((limit - rpm) / 600.).clamp(0., 1.);
-            }
-            (peak * throttle * curve + ((idle + 200. - rpm) / 250.).clamp(0., 1.) * 2.6).max(0.)
-        };
+        let combustion = torque(rpm, throttle, idle, stall, limit, peak);
         let net = combustion + ((idle - rpm) * 0.018).clamp(0., 5.5) - friction;
         let (next, torque) = crate::dynamics::couple(
             [
@@ -299,5 +286,170 @@ impl Powertrain {
             && gap >= threshold
             && coupled > idle + 1100.;
         PackedFloat64Array::from(&[0., if arm { 1. } else { 0. }, if chirp { gap } else { 0. }])
+    }
+}
+
+fn torque(rpm: f64, throttle: f64, idle: f64, stall: f64, limit: f64, peak: f64) -> f64 {
+    if rpm < 400. {
+        0.
+    } else {
+        let norm = ((rpm - 800.) / 5200.).clamp(0., 1.);
+        let mut curve =
+            (0.45 + 0.65 * (norm * std::f64::consts::PI * 0.72).sin()).clamp(0.15, 1.05);
+        if rpm < stall {
+            curve *= ((rpm - 400.) / (stall - 400.)).clamp(0., 1.) * 0.65;
+        }
+        if rpm > limit - 600. {
+            curve *= ((limit - rpm) / 600.).clamp(0., 1.);
+        }
+        (peak * throttle * curve + ((idle + 200. - rpm) / 250.).clamp(0., 1.) * 2.6).max(0.)
+    }
+}
+
+fn ratios() -> VarDictionary {
+    let mut gears = VarDictionary::new();
+    for (i, ratio) in [0., 2.95, 1.85, 1.35, 1.08, 0.91].into_iter().enumerate() {
+        gears.set(i as i32, ratio);
+    }
+    gears
+}
+
+/// Default 150 cc commuter. Every bike owns its own mutable gear table.
+#[derive(GodotClass)]
+#[class(base=Resource,init)]
+struct BikeConfig {
+    base: Base<Resource>,
+    #[export]
+    #[init(val=GString::from("Bharat 150 Commuter"))]
+    bike_name: GString,
+    #[export]
+    #[init(val = false)]
+    kick_only_mode: bool,
+    #[export]
+    #[init(val = 215.0)]
+    total_mass_kg: f64,
+    #[export]
+    #[init(val = 1.32)]
+    wheelbase_m: f64,
+    #[export]
+    #[init(val = 0.29)]
+    wheel_radius_m: f64,
+    #[export]
+    #[init(val = 0.54)]
+    cg_height_m: f64,
+    #[export]
+    #[init(val = 35.0)]
+    max_lean_deg: f64,
+    #[export]
+    #[init(val = 1300.0)]
+    idle_rpm: f64,
+    #[export]
+    #[init(val = 820.0)]
+    stall_rpm: f64,
+    #[export]
+    #[init(val = 9200.0)]
+    max_rpm: f64,
+    #[export]
+    #[init(val = 13.8)]
+    peak_torque_nm: f64,
+    #[export]
+    #[init(val = 0.14)]
+    engine_inertia: f64,
+    #[export]
+    #[init(val = 1.8)]
+    engine_friction_nm: f64,
+    #[export]
+    #[init(val=ratios())]
+    gear_ratios: VarDictionary,
+    #[export]
+    #[init(val = 3.05)]
+    primary_reduction: f64,
+    #[export]
+    #[init(val = 3.15)]
+    final_drive_ratio: f64,
+    #[export]
+    #[init(val = 0.30)]
+    clutch_free_play_end: f64,
+    #[export]
+    #[init(val = 0.65)]
+    clutch_bite_end: f64,
+    #[export]
+    #[init(val = 38.0)]
+    max_clutch_torque_nm: f64,
+    #[export]
+    #[init(val = 0.55)]
+    min_kick_velocity: f64,
+    #[export]
+    #[init(val = 0.72)]
+    cold_kick_velocity: f64,
+    #[export]
+    #[init(val = 0.02)]
+    cold_blip_min_throttle: f64,
+    #[export]
+    #[init(val = 0.80)]
+    flood_throttle_threshold: f64,
+    #[export]
+    #[init(val = 0.45)]
+    shift_min_clutch_pulled: f64,
+    #[export]
+    #[init(val = 450.0)]
+    shift_rev_match_band_rpm: f64,
+    #[export]
+    #[init(val = 950.0)]
+    rev_mismatch_rpm_threshold: f64,
+    #[export]
+    #[init(val = 6.0)]
+    rev_mismatch_min_speed_mps: f64,
+    #[export]
+    #[init(val = 2.4)]
+    clutch_dump_release_rate: f64,
+    #[export]
+    #[init(val = 1650.0)]
+    max_front_brake_n: f64,
+    #[export]
+    #[init(val = 780.0)]
+    max_rear_brake_n: f64,
+    #[export]
+    #[init(val = 14.0)]
+    front_washout_lean_deg: f64,
+    #[export]
+    #[init(val = 0.82)]
+    front_washout_brake_threshold: f64,
+    #[export]
+    #[init(val = 10.0)]
+    periscope_lean_deg: f64,
+    #[export]
+    #[init(val = 0.50)]
+    periscope_brake_threshold: f64,
+}
+#[godot_api]
+impl BikeConfig {
+    #[func]
+    fn get_total_ratio(&self, gear: i32) -> f64 {
+        self.gear_ratios
+            .get(gear)
+            .and_then(|v| {
+                v.try_to::<f64>()
+                    .ok()
+                    .or_else(|| v.try_to::<i64>().ok().map(|x| x as f64))
+            })
+            .unwrap_or(0.)
+            * self.primary_reduction
+            * self.final_drive_ratio
+    }
+    #[func]
+    fn compute_engine_torque(&self, rpm: f64, throttle: f64) -> f64 {
+        torque(
+            rpm,
+            throttle,
+            self.idle_rpm,
+            self.stall_rpm,
+            self.max_rpm,
+            self.peak_torque_nm,
+        )
+    }
+    #[func]
+    fn compute_clutch_engagement(&self, release: f64) -> f64 {
+        Powertrain::clutch(release, self.clutch_free_play_end, self.clutch_bite_end)
     }
 }

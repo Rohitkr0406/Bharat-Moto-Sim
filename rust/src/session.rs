@@ -179,6 +179,7 @@ impl RideSession {
         zone: GString,
         weather: Option<Gd<Node>>,
         cycle: bool,
+        high: bool,
     ) {
         let mut root = built.at("root").to::<Gd<Node>>();
         main.get("_world_container")
@@ -188,7 +189,12 @@ impl RideSession {
             root.add_child(&weather);
             weather.call(
                 "setup",
-                &[main.get("_bike"), main.get("_rain"), cycle.to_variant()],
+                &[
+                    main.get("_bike"),
+                    main.get("_rain"),
+                    cycle.to_variant(),
+                    high.to_variant(),
+                ],
             );
         }
         self.free = free;

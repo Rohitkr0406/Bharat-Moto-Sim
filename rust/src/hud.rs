@@ -51,6 +51,9 @@ const PRESET_3: &[(&str, f64, f64, f64, f64)] = &[
 #[class(base=RefCounted,init)]
 struct RideLayout {
     base: Base<RefCounted>,
+    #[var]
+    grid_snap_enabled: bool,
+    layouts: VarDictionary,
 }
 fn value(row: &VarDictionary, key: &str, fallback: f64) -> f64 {
     row.get(key)
@@ -291,5 +294,60 @@ impl RideLayout {
         if let (Some(config), Ok(mut start)) = (cfg, hud.get("_start_btn").try_to::<Gd<Node>>()) {
             start.set("disabled", &config.get("kick_only_mode"));
         }
+    }
+
+    #[func]
+    fn reset_mode_default(&mut self, mode: i32) {
+        self.layouts.set(mode, &Self::preset(mode));
+    }
+    #[func]
+    fn reset_all_defaults(&mut self) {
+        for mode in 0..3 {
+            self.reset_mode_default(mode);
+        }
+    }
+    #[func]
+    fn get_mode_layout(&mut self, mode: i32) -> VarDictionary {
+        if !self.layouts.contains_key(mode) {
+            self.reset_mode_default(mode);
+        }
+        self.layouts.at(mode).to()
+    }
+    #[func]
+    fn set_widget_transform(&mut self, mode: i32, id: GString, x: f64, y: f64, s: f64, a: f64) {
+        Self::edit(
+            self.get_mode_layout(mode),
+            id,
+            x,
+            y,
+            s,
+            a,
+            self.grid_snap_enabled,
+        );
+    }
+    #[func]
+    fn apply_to_controls(&mut self, mode: i32, widgets: VarDictionary, view: Vector2) {
+        Self::place(self.get_mode_layout(mode), widgets, view);
+    }
+    #[func]
+    fn save_layout(&mut self, mode: i32, custom: GString) -> bool {
+        crate::storage::RideFiles::write_map(layout_path(mode, custom), self.get_mode_layout(mode))
+    }
+    #[func]
+    fn load_layout(&mut self, mode: i32, custom: GString) -> bool {
+        let result = crate::storage::RideFiles::read_map(layout_path(mode, custom));
+        let Ok(parsed) = result.try_to::<VarDictionary>() else {
+            return false;
+        };
+        let restored = Self::restore(self.get_mode_layout(mode), parsed);
+        self.layouts.set(mode, &restored);
+        true
+    }
+}
+fn layout_path(mode: i32, custom: GString) -> GString {
+    if custom.is_empty() {
+        GString::from(format!("user://hud_layout_v2_{mode}.json").as_str())
+    } else {
+        custom
     }
 }
