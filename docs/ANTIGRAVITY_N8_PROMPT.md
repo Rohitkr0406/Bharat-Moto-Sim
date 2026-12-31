@@ -1,3 +1,5 @@
+> Archived for ca1a8cc only. New builds start directly in Rust mode and have no Gameplay switch.
+
 # Antigravity phone test prompt
 
 Take charge of one guided Android test session for Bharat Moto Sim. Talk to me in simple Hinglish, give one short instruction at a time, monitor the phone yourself, and produce a single report for Codex. I will only ride and give subjective feedback. Do not change code, rebuild, commit, clear logcat, change phone settings, uninstall, clear app data or touch the keystore. Do not repeatedly ask for rides. Mark interrupted or unavailable checks NOT VERIFIED.

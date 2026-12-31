@@ -167,7 +167,8 @@ var _handbook_prev_btn: Button
 var _handbook_next_btn: Button
 
 var _world_container: Node3D
-var _native_bike := false
+# Internal parity tests can select the reference implementation before a ride.
+var _native_bike := true
 var _rain := false
 var _bike: MotorcycleBody
 var _cockpit: CockpitAnimator
@@ -1565,12 +1566,6 @@ func _build_settings_panel() -> void:
 			_hud.call("set_fps_overlay_visible", on)
 	)
 	tabs.get_node("Gameplay").add_child(_fps_chk)
-
-	var native := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
-	native.text = "Experimental Rust bike (next ride)"
-	native.button_pressed = _native_bike
-	native.toggled.connect(func(enabled: bool): _native_bike = enabled)
-	tabs.get_node("Gameplay").add_child(native)
 
 	var dbg_chk := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	dbg_chk.text = "Show Debug Perf Stats & BENCH (FPS / DC / Tris)"

@@ -9,9 +9,10 @@ func run() -> void:
 	var main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	var ok: bool = not main._native_bike
-	for native in [false, true]:
-		main._native_bike = native
+	var ok: bool = main._native_bike
+	for native in [true, false]:
+		if not native:
+			main._native_bike = false
 		main._start_session(LessonManager.get_free_roam_lesson_index(), "DaldaliGali")
 		var deadline := Time.get_ticks_msec() + 60000
 		while not main._session_active or main._loading_in_progress:
