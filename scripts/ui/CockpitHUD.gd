@@ -1404,7 +1404,7 @@ func _is_chase_camera_active() -> bool:
 	if bike_body == null:
 		return false
 	if _cached_chase_cam == null or not is_instance_valid(_cached_chase_cam):
-		_cached_chase_cam = view_rig.chase_cam if is_instance_valid(view_rig) else null
+		_cached_chase_cam = view_rig.chase_cam as Camera3D if is_instance_valid(view_rig) else null
 	return _cached_chase_cam != null and _cached_chase_cam.current
 
 

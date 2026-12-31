@@ -39,3 +39,4 @@ mod garage;
 mod prefetch;
 mod meshes;
 mod map;
+mod rider;

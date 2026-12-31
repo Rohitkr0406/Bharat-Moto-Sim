@@ -1449,15 +1449,15 @@ func _build_settings_panel() -> void:
 	tabs.get_node("Graphics").add_child(_mir_chk)
 	var center := preload("res://scenes/ui/Switch.tscn").instantiate() as CheckButton
 	center.text = "Return view after 2 seconds while moving"
-	center.button_pressed = CockpitAnimator.auto_center
-	center.toggled.connect(func(on: bool): CockpitAnimator.auto_center = on)
+	center.button_pressed = CockpitAnimator.auto_center_enabled()
+	center.toggled.connect(func(on: bool): CockpitAnimator.change_auto_center(on))
 	tabs.get_node("Camera").add_child(center)
 	var gain := HSlider.new()
 	gain.min_value = 0.5
 	gain.max_value = 2.5
 	gain.step = 0.1
-	gain.value = CockpitAnimator.look_gain
-	gain.value_changed.connect(func(v: float): CockpitAnimator.look_gain = v)
+	gain.value = CockpitAnimator.sensitivity()
+	gain.value_changed.connect(func(v: float): CockpitAnimator.change_sensitivity(v))
 	var caption := Label.new()
 	caption.text = "Look sensitivity"
 	tabs.get_node("Camera").add_child(caption)
