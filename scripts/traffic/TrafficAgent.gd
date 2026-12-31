@@ -69,6 +69,7 @@ var _start_wp_idx: int = 0
 var _start_prev_wp_idx: int = 0
 
 # Reusable per-agent query buffers (zero heap allocations per tick; separate buffers keep nested queries safe)
+var _peer_samples := PackedFloat64Array()
 var _peer_buf_aware: Array[TrafficAgent] = []
 var _peer_buf_helper: Array[TrafficAgent] = []
 
@@ -632,7 +633,6 @@ func _physics_process(delta: float) -> void:
 	var seg_fwd: Vector3 = seg["fwd"]
 	var seg_right: Vector3 = seg["right"]
 	var seg_len: float = float(seg["len"])
-	var along: float = float(seg["along"])
 	var prev_wp: Vector3 = seg["prev_wp"]
 	var target_wp: Vector3 = seg["target_wp"]
 
@@ -721,60 +721,15 @@ func _physics_process(delta: float) -> void:
 			safe_lat = _avoid_offset
 	lateral_offset = lerpf(lateral_offset, safe_lat, 4.2 * delta)
 
-	var prev_flat := Vector3(prev_wp.x, global_position.y, prev_wp.z)
-	var flat_pos := Vector3(global_position.x, global_position.y, global_position.z)
-	var lookahead_dist := clampf(cruise_speed_mps * 0.55, 2.5, 6.5)
-	var lookahead_along := minf(along + lookahead_dist, seg_len)
-	var steer_target := prev_flat + seg_fwd * lookahead_along + seg_right * lateral_offset
-	var steer_vec := steer_target - flat_pos
-	var desired_dir := steer_vec.normalized() if steer_vec.length_squared() > 0.001 else seg_fwd
-
-	var target_speed := cruise_speed_mps
-	if is_heavy_vehicle() and (_current_grade > climbing_grade_threshold or forced_climbing):
-		is_climbing = true
-		var effective_grade := maxf(_current_grade, 0.08 if forced_climbing else 0.0)
-		target_speed *= clampf(1.0 - effective_grade * 3.4, 0.40, 0.75)
-	else:
-		is_climbing = false
-
-	if leader_cap < 0.25:
-		_blocked_wait_timer += delta
-		if _blocked_wait_timer > 4.5:
-			# Anti-deadlock tie-break: creep briefly so crossing jams always drain
-			leader_cap = 1.4
-	else:
-		_blocked_wait_timer = 0.0
-	target_speed = minf(target_speed, leader_cap)
-
-	if wrong_side and _yield_timer > 0.0:
-		target_speed = minf(target_speed, cruise_speed_mps * 0.70)
-
-	# Slow down / avoid if player bike is directly in path
-	if bike_ref != null:
-		var to_bike := Vector3(bike_ref.global_position.x - global_position.x, 0.0, bike_ref.global_position.z - global_position.z)
-		var b_long := to_bike.dot(seg_fwd)
-		var b_lat := to_bike.dot(seg_right)
-		if b_long > 0.0 and b_long < 12.0 and absf(b_lat) < (_half_width + 0.85):
-			if wrong_side:
-				target_speed = minf(target_speed, 0.0 if b_long < (_half_length + 2.4) else cruise_speed_mps * 0.45)
-			else:
-				target_speed = minf(target_speed, 0.0 if b_long < (_half_length + 2.8) else cruise_speed_mps * 0.35)
-
-	var desired_vel := desired_dir * target_speed
-	var current_horiz_speed := Vector2(velocity.x, velocity.z).length()
-	var accel_rate := (3.0 if is_heavy_vehicle() else 6.5) if target_speed > current_horiz_speed else (6.5 if is_heavy_vehicle() else 11.0)
-	var next_horiz := Vector3(velocity.x, 0.0, velocity.z).move_toward(desired_vel, accel_rate * delta)
-
-	velocity.x = next_horiz.x
-	velocity.z = next_horiz.z
-	if absf(target_wp.y - prev_wp.y) > 0.02:
-		var t_seg := clampf(along / maxf(seg_len, 0.1), 0.0, 1.0)
-		var expected_y := lerpf(prev_wp.y, target_wp.y, t_seg)
-		velocity.y = clampf((expected_y - global_position.y) * 8.0, -4.0, 4.0)
-	else:
-		velocity.y = 0.0
-
-	if next_horiz.length_squared() > 0.08 and desired_dir.length_squared() > 0.01:
+	var motion := TrafficSpace.advance_near(seg, global_position, velocity, cruise_speed_mps,
+		leader_cap, delta, lateral_offset, is_heavy_vehicle(),
+		PackedFloat64Array([_current_grade, climbing_grade_threshold, float(forced_climbing)]), _blocked_wait_timer, wrong_side, _yield_timer > 0.0,
+		bike_ref.global_position if bike_ref != null else global_position, Vector2(_half_width, _half_length))
+	is_climbing = motion.climbing
+	_blocked_wait_timer = motion.wait
+	velocity = motion.velocity
+	if motion.turn:
+		var desired_dir: Vector3 = motion.heading
 		var look_target := global_position + desired_dir
 		look_at(Vector3(look_target.x, global_position.y, look_target.z), Vector3.UP)
 
@@ -793,7 +748,7 @@ func _physics_process(delta: float) -> void:
 		var spin_d := (horiz_spd / 0.30) * delta
 		for wn: Node3D in _wheel_nodes:
 			wn.rotate_x(-spin_d)
-	var is_braking := (target_speed < current_horiz_speed - 0.8) or (target_speed < 0.25)
+	var is_braking: bool = motion.brake
 	for tm: StandardMaterial3D in _tail_mats:
 		tm.emission_energy_multiplier = 4.2 if is_braking else 1.1
 	if _prof:
@@ -828,11 +783,6 @@ func _physics_process_far(delta: float, _prof: bool, _pt0: int) -> void:
 
 	var seg_fwd: Vector3 = seg["fwd"]
 	var seg_right: Vector3 = seg["right"]
-	var seg_len: float = float(seg["len"])
-	var along: float = float(seg["along"])
-	var prev_wp: Vector3 = seg["prev_wp"]
-	var target_wp: Vector3 = seg["target_wp"]
-
 	var do_far_check := not _has_far_cache
 	_far_check_timer -= delta
 	if _far_check_timer <= 0.0:
@@ -845,36 +795,14 @@ func _physics_process_far(delta: float, _prof: bool, _pt0: int) -> void:
 		if _prof:
 			TrafficDirector.prof_veh_aware_us += Time.get_ticks_usec() - _pa0
 
-	var target_speed := minf(cruise_speed_mps, _far_leader_cap)
-	if target_speed < 0.25:
-		_blocked_wait_timer += delta
-	else:
-		_blocked_wait_timer = 0.0
-
-	# Smoothly relax lateral offset back toward lane center without grid clamping
-	lateral_offset = lerpf(lateral_offset, 0.0, 2.0 * delta)
-
-	var cur_spd := Vector2(velocity.x, velocity.z).length()
-	var accel := (3.5 if is_heavy_vehicle() else 6.5) if target_speed > cur_spd else (10.0 if is_heavy_vehicle() else 14.0)
-	var next_spd: float
-	if _far_hard_stop:
-		next_spd = 0.0
-	else:
-		next_spd = move_toward(cur_spd, target_speed, accel * delta)
-	velocity.x = seg_fwd.x * next_spd
-	velocity.z = seg_fwd.z * next_spd
-
-	# Advance strictly along the exact keep-left lane centerline (zero corner cutting or lane drift)
-	var next_along := clampf(along + next_spd * delta, 0.0, seg_len)
-	var new_pos := Vector3(prev_wp.x, 0.0, prev_wp.z) + seg_fwd * next_along + seg_right * lateral_offset
-	if absf(target_wp.y - prev_wp.y) > 0.02:
-		var t_seg := clampf(next_along / maxf(seg_len, 0.1), 0.0, 1.0)
-		new_pos.y = lerpf(prev_wp.y, target_wp.y, t_seg)
-	else:
-		new_pos.y = prev_wp.y
+	var motion := TrafficSpace.advance_far(seg, velocity, minf(cruise_speed_mps, _far_leader_cap),
+		is_heavy_vehicle(), _far_hard_stop, delta, lateral_offset, _blocked_wait_timer)
+	_blocked_wait_timer = motion.wait
+	lateral_offset = motion.offset
+	velocity = motion.velocity
+	var new_pos: Vector3 = motion.position
 	global_position = new_pos
-
-	if next_spd > 0.1:
+	if motion.turn:
 		var lt := new_pos + seg_fwd
 		look_at(Vector3(lt.x, new_pos.y, lt.z), Vector3.UP)
 
@@ -889,83 +817,44 @@ func _compute_far_leader_cap(seg_fwd: Vector3, seg_right: Vector3) -> float:
 	var my_spd := Vector2(velocity.x, velocity.z).length()
 	var query_r := maxf(24.0, _half_length + MAX_OTHER_HALF_LEN + my_spd * 1.6 + 6.0)
 	_fill_nearby_peers(query_r, _peer_buf_aware)
-	var my_pos := global_position
-	var my_id := get_instance_id()
-	for other: TrafficAgent in _peer_buf_aware:
-		if other == self or not is_instance_valid(other) or other.is_sleeping:
-			continue
-		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
-		var long_d := rel.dot(seg_fwd)
-		var lat_d := rel.dot(seg_right)
-		var comb_w := _half_width + other.get_half_width()
-		var comb_l := _half_length + other.get_half_length()
-		var dir_dot := other.get_forward_dir().dot(seg_fwd)
+	_sample_peers(_peer_buf_aware, seg_fwd, INF, true)
+	var result := TrafficSpace.awareness(_peer_samples, seg_fwd, seg_right, cap, my_spd,
+		wrong_side, INF, CLOSE_PEER_DIST_SQ, true)
+	_far_hard_stop = result.hard
+	return result.leader_cap
 
-		# Same-direction leader gap maintenance (prevents far vehicles driving through each other)
-		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.45:
-			var gap := long_d - comb_l
-			var other_spd := Vector2(other.velocity.x, other.velocity.z).length()
-			var safe_gap := 3.2 + my_spd * 1.05
-			if gap < 2.2:
-				_far_hard_stop = true
-				return 0.0
-			if gap < safe_gap:
-				var factor := clampf((gap - 2.2) / maxf(safe_gap - 2.2, 0.5), 0.0, 1.0)
-				cap = minf(cap, other_spd * factor)
-		# Cross-traffic yield (deterministic tie-breaker prevents overlap; account for perpendicular vehicle length!)
-		elif absf(dir_dot) <= 0.45 and long_d > -0.5 and long_d < comb_l + 6.5 and absf(lat_d) < comb_l + 1.0:
-			var other_blocking_cone := absf(lat_d) < comb_w + 1.2 and long_d < comb_l + 2.8
-			if other_blocking_cone or (my_id > other.get_instance_id() and long_d < comb_l + 5.5):
-				_far_hard_stop = (long_d < comb_l + 2.8)
-				cap = minf(cap, 0.0)
-		# Opposite-direction tight overlap guard
-		elif dir_dot < -0.45 and long_d > 0.0 and long_d < comb_l + 4.5 and absf(lat_d) < comb_w + 0.35:
-			if my_id > other.get_instance_id():
-				_far_hard_stop = (long_d < comb_l + 2.4)
-				cap = minf(cap, 0.0)
-	return cap
+
+func _sample_peers(peers: Array[TrafficAgent], fwd: Vector3, limit: float, skip_sleeping: bool) -> void:
+	var origin := global_position
+	var own_id := get_instance_id()
+	_peer_samples.resize(peers.size() * 7)
+	var i := 0
+	for other in peers:
+		if other == self or not is_instance_valid(other) or (skip_sleeping and other.is_sleeping):
+			continue
+		var rel := other.global_position - origin
+		rel.y = 0.0
+		if rel.length_squared() > limit:
+			continue
+		_peer_samples[i] = rel.x
+		_peer_samples[i+1] = rel.z
+		_peer_samples[i+2] = _half_width + other.get_half_width()
+		_peer_samples[i+3] = _half_length + other.get_half_length()
+		_peer_samples[i+4] = other.get_forward_dir().dot(fwd)
+		_peer_samples[i+5] = Vector2(other.velocity.x, other.velocity.z).length()
+		_peer_samples[i+6] = float(own_id > other.get_instance_id())
+		i += 7
+	_peer_samples.resize(i)
 
 
 func _resolve_path_segment() -> Dictionary:
-	var target := waypoints[current_wp_idx]
-	var prev_wp := waypoints[_prev_wp_idx]
-	var flat_pos := Vector3(global_position.x, 0.0, global_position.z)
-	var prev_flat := Vector3(prev_wp.x, 0.0, prev_wp.z)
-	var target_flat := Vector3(target.x, 0.0, target.z)
-	var seg_vec := target_flat - prev_flat
-	var seg_len := seg_vec.length()
-	var seg_fwd := seg_vec / seg_len if seg_len > 0.05 else (target_flat - flat_pos).normalized()
-	if seg_fwd.length_squared() < 0.001:
-		return {"valid": false}
-
-	var along := (flat_pos - prev_flat).dot(seg_fwd) if seg_len > 0.05 else 0.0
-	if along >= seg_len - 1.5 or flat_pos.distance_to(target_flat) < 1.8:
-		if current_wp_idx + 1 >= waypoints.size() and not loop_path:
-			reached_path_end = true
-			return {"valid": false}
-		_prev_wp_idx = current_wp_idx
-		current_wp_idx = (current_wp_idx + 1) % waypoints.size()
-		target = waypoints[current_wp_idx]
-		prev_wp = waypoints[_prev_wp_idx]
-		prev_flat = Vector3(prev_wp.x, 0.0, prev_wp.z)
-		target_flat = Vector3(target.x, 0.0, target.z)
-		seg_vec = target_flat - prev_flat
-		seg_len = seg_vec.length()
-		if seg_len < 0.05:
-			return {"valid": false}
-		seg_fwd = seg_vec / seg_len
-		along = (flat_pos - prev_flat).dot(seg_fwd)
-
-	var seg_right := seg_fwd.cross(Vector3.UP).normalized()
-	return {
-		"valid": true,
-		"fwd": seg_fwd,
-		"right": seg_right,
-		"len": seg_len,
-		"along": along,
-		"prev_wp": prev_wp,
-		"target_wp": target,
-	}
+	var segment := TrafficSpace.segment(waypoints, _prev_wp_idx, current_wp_idx, global_position, loop_path)
+	if segment.has("current"):
+		_prev_wp_idx = segment.previous
+		current_wp_idx = segment.current
+	if segment.get("finished", false):
+		reached_path_end = true
+	return segment
 
 
 func _update_heavy_vehicle_state(delta: float) -> void:
@@ -1045,80 +934,11 @@ func _evaluate_awareness_from_buf(
 	max_dist_sq: float,
 	allow_overtake: bool
 ) -> Dictionary:
-	var leader_cap := cruise_speed_mps
-	var has_tailgater := false
-	var oncoming_avoid := 0.0
-	var has_close_peer := false
-	var closest_leader_gap := 999.0
-	var closest_leader_speed := cruise_speed_mps
-
-	var my_pos := global_position
-	for other: TrafficAgent in peers:
-		if other == self or not is_instance_valid(other):
-			continue
-		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
-		var rsq := rel.length_squared()
-		if rsq > max_dist_sq:
-			continue
-		if rsq <= CLOSE_PEER_DIST_SQ:
-			has_close_peer = true
-
-		var long_d := rel.dot(seg_fwd)
-		var lat_d := rel.dot(seg_right)
-		var comb_w := _half_width + other.get_half_width()
-		var comb_l := _half_length + other.get_half_length()
-		var dir_dot := other.get_forward_dir().dot(seg_fwd)
-		var other_speed := Vector2(other.velocity.x, other.velocity.z).length()
-
-		# Rear tailgater check prevents sudden brake-check pile-ups
-		if long_d < 0.0 and long_d > -(comb_l + 6.5) and absf(lat_d) < comb_w + 0.45:
-			has_tailgater = true
-
-		# Same-direction vehicle ahead in our lane corridor (queue cleanly instead of overlapping)
-		if dir_dot > 0.45 and long_d > 0.0 and absf(lat_d) < comb_w + 0.45:
-			var gap := long_d - comb_l
-			var my_speed := Vector2(velocity.x, velocity.z).length()
-			var safe_gap := 2.6 + my_speed * 0.65
-			if gap < closest_leader_gap:
-				closest_leader_gap = gap
-				closest_leader_speed = other_speed
-			if gap < safe_gap:
-				var factor := clampf((gap - 1.8) / maxf(safe_gap - 1.8, 0.5), 0.0, 1.0)
-				leader_cap = minf(leader_cap, other_speed * factor)
-			if gap < 1.6:
-				leader_cap = 0.0
-
-		# Cross-traffic junction yield (deterministic priority tie-breaker avoids mutual deadlock)
-		elif absf(dir_dot) <= 0.45 and long_d > -0.5 and long_d < comb_l + 5.5 and absf(lat_d) < comb_w + 3.0:
-			var other_dist := rel.length()
-			var yield_to_other := (other_dist < comb_l + 2.2) or (other_speed > 1.5 and get_instance_id() > other.get_instance_id())
-			if yield_to_other:
-				if long_d < comb_l + 1.8:
-					leader_cap = 0.0
-				else:
-					leader_cap = minf(leader_cap, cruise_speed_mps * 0.25)
-
-		# Opposite-direction approaching vehicle in close lateral overlap
-		elif dir_dot < -0.45 and long_d > 0.0 and long_d < comb_l + 24.0:
-			if absf(lat_d) < comb_w + 0.35:
-				var avoid_dir := (-1.0 if not wrong_side else (-1.0 if lat_d >= 0.0 else 1.0))
-				oncoming_avoid = avoid_dir * 0.65
-				if long_d < comb_l + 2.5 and absf(lat_d) < comb_w + 0.10:
-					if get_instance_id() > other.get_instance_id():
-						leader_cap = 0.0
-					else:
-						leader_cap = minf(leader_cap, cruise_speed_mps * 0.45)
-				elif long_d < comb_l + 5.5:
-					leader_cap = minf(leader_cap, cruise_speed_mps * 0.55)
-
-		# Emergency anti-overlap check for very tight gaps (< 2.2 m center-to-center)
-		if rel.length() < 2.2 and long_d > -0.25:
-			if get_instance_id() > other.get_instance_id():
-				leader_cap = 0.0
-
-	# Initiate smooth AI overtaking only when overtaking corridor is verified clear
-	if allow_overtake and closest_leader_gap < 14.0 and closest_leader_gap > 1.5 and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
-		if cruise_speed_mps > closest_leader_speed + 1.8 and not is_heavy_vehicle() and vehicle_type != "e_rickshaw" and not wrong_side:
+	_sample_peers(peers, seg_fwd, max_dist_sq, false)
+	var result := TrafficSpace.awareness(_peer_samples, seg_fwd, seg_right, cruise_speed_mps,
+		Vector2(velocity.x, velocity.z).length(), wrong_side, max_dist_sq, CLOSE_PEER_DIST_SQ, false)
+	if allow_overtake and result["pass"] and _overtake_timer <= 0.0 and _yield_timer <= 0.0:
+		if not is_heavy_vehicle() and vehicle_type != "e_rickshaw":
 			var max_right_off := maxf(0.0, lane_offset_from_center - 0.35)
 			var sides: Array[float] = [-1.0]
 			if max_right_off >= 0.6:
@@ -1132,12 +952,9 @@ func _evaluate_awareness_from_buf(
 					_overtake_timer = 3.0
 					break
 
-	return {
-		"leader_cap": leader_cap,
-		"has_tailgater": has_tailgater,
-		"oncoming_avoid": oncoming_avoid,
-		"has_close_peer": has_close_peer,
-	}
+	result.erase("pass")
+	result.erase("hard")
+	return result
 
 
 func _is_overtake_corridor_clear(candidate_off: float, seg_fwd: Vector3, seg_right: Vector3, forward_range: float) -> bool:
@@ -1157,20 +974,8 @@ func _is_overtake_corridor_clear(candidate_off: float, seg_fwd: Vector3, seg_rig
 	var max_lat := _half_width + MAX_OTHER_HALF_WID + 0.45 + absf(shift)
 	var query_r := sqrt(max_long * max_long + max_lat * max_lat) + 0.5
 	_fill_nearby_peers(query_r, _peer_buf_helper)
-	var my_pos := global_position
-	for other: TrafficAgent in _peer_buf_helper:
-		if other == self or not is_instance_valid(other):
-			continue
-		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
-		var long_d := rel.dot(seg_fwd)
-		var lat_d := rel.dot(seg_right) - shift
-		var comb_w := _half_width + other.get_half_width() + 0.45
-		var comb_l := _half_length + other.get_half_length()
-		var dir_dot := other.get_forward_dir().dot(seg_fwd)
-		var check_ahead := forward_range + (14.0 if dir_dot < -0.45 else 0.0)
-		if long_d > -(comb_l + 3.0) and long_d < (comb_l + check_ahead) and absf(lat_d) < comb_w:
-			return false
-	return true
+	_sample_peers(_peer_buf_helper, seg_fwd, INF, false)
+	return TrafficSpace.clear_path(_peer_samples, seg_fwd, seg_right, shift, forward_range, true)
 
 
 func _clamp_safe_lateral_offset(desired_offset: float, seg_fwd: Vector3, seg_right: Vector3) -> float:
@@ -1200,18 +1005,8 @@ func _is_lateral_position_clear(cand_offset: float, seg_fwd: Vector3, seg_right:
 	var max_lat := _half_width + MAX_OTHER_HALF_WID + 0.35 + absf(shift)
 	var query_r := sqrt(max_long * max_long + max_lat * max_lat) + 0.5
 	_fill_nearby_peers(query_r, _peer_buf_helper)
-	var my_pos := global_position
-	for other: TrafficAgent in _peer_buf_helper:
-		if other == self or not is_instance_valid(other):
-			continue
-		var rel := Vector3(other.global_position.x - my_pos.x, 0.0, other.global_position.z - my_pos.z)
-		var long_d := rel.dot(seg_fwd)
-		var lat_d := rel.dot(seg_right) - shift
-		var comb_w := _half_width + other.get_half_width() + 0.35
-		var comb_l := _half_length + other.get_half_length() + 1.8
-		if absf(long_d) < comb_l and absf(lat_d) < comb_w:
-			return false
-	return true
+	_sample_peers(_peer_buf_helper, seg_fwd, INF, false)
+	return TrafficSpace.clear_path(_peer_samples, seg_fwd, seg_right, shift, 0.0, false)
 
 
 # Potholes and speed breakers are thin static boxes meant for the player's bike. A traffic
@@ -1252,22 +1047,12 @@ func _steer_around_static_obstacles(seg_fwd: Vector3, seg_right: Vector3) -> voi
 
 
 func _compute_separation_push() -> Vector3:
-	const MIN_CENTER_DIST: float = 1.65
-	const MIN_SQ: float = MIN_CENTER_DIST * MIN_CENTER_DIST
-	var my_pos := global_position
-	var total_push := Vector3.ZERO
-	# Extra margin covers vehicles that moved slightly since grid build earlier in this physics tick
 	_fill_nearby_peers(4.5, _peer_buf_helper)
-	for other: TrafficAgent in _peer_buf_helper:
-		if other == self or not is_instance_valid(other) or other.is_sleeping:
-			continue
-		var diff := Vector3(my_pos.x - other.global_position.x, 0.0, my_pos.z - other.global_position.z)
-		var dsq := diff.length_squared()
-		if dsq < MIN_SQ:
-			var d := sqrt(dsq)
-			var push_dir := diff / d if d > 0.001 else Vector3(1.0, 0.0, 0.0)
-			total_push += push_dir * ((MIN_CENTER_DIST - d) * 0.75)
-	return total_push
+	var positions := PackedVector3Array()
+	for other in _peer_buf_helper:
+		if other != self and is_instance_valid(other) and not other.is_sleeping:
+			positions.append(other.global_position)
+	return TrafficSpace.separate(global_position, positions)
 
 
 func _separate_from_peers() -> void:

@@ -263,4 +263,41 @@ impl Powertrain {
         }
         pack(&out)
     }
+
+    // X denotes side-stand stall, Y arms the next clutch engagement,
+    // Z gives the immediate mismatch chirp in RPM.
+    #[func]
+    fn engagement(
+        previous: i32,
+        target: i32,
+        down: bool,
+        running: bool,
+        stand: bool,
+        bite: bool,
+        engaged: f64,
+        speed: f64,
+        wheel: f64,
+        ratio: f64,
+        rpm: f64,
+        min_speed: f64,
+        threshold: f64,
+        idle: f64,
+    ) -> PackedFloat64Array {
+        if !running || target == 0 {
+            return PackedFloat64Array::from(&[0., 0., 0.]);
+        }
+        if stand {
+            return PackedFloat64Array::from(&[1., 0., 0.]);
+        }
+        let arm = down && (previous > target || (previous == 0 && speed >= min_speed));
+        let coupled = (wheel * 60. / std::f64::consts::TAU * ratio).max(0.);
+        let gap = coupled - rpm;
+        let chirp = arm
+            && !bite
+            && engaged >= 0.75
+            && speed >= min_speed
+            && gap >= threshold
+            && coupled > idle + 1100.;
+        PackedFloat64Array::from(&[0., if arm { 1. } else { 0. }, if chirp { gap } else { 0. }])
+    }
 }

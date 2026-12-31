@@ -269,15 +269,27 @@ func _process(delta: float) -> void:
 	var kb_rbrake_pressed := Input.is_key_pressed(KEY_SPACE)
 	var kb_clutch_pressed := Input.is_key_pressed(KEY_SHIFT)
 
-	_kb_throttle = move_toward(_kb_throttle, 1.0 if kb_throt_pressed else 0.0, 4.0 * delta)
-	_kb_front_brake = move_toward(_kb_front_brake, 1.0 if kb_fbrake_pressed else 0.0, 4.5 * delta)
-	_kb_clutch = move_toward(_kb_clutch, 1.0 if kb_clutch_pressed else 0.0, 3.2 * delta)
-
 	bike_body.steer_input = clampf(steer, -1.0, 1.0)
-	bike_body.throttle_input = maxf(hud_throttle, _kb_throttle)
-	bike_body.front_brake_input = maxf(hud_front_brake, _kb_front_brake)
-	bike_body.rear_brake_input = 1.0 if kb_rbrake_pressed else hud_rear_brake
-	bike_body.clutch_lever_input = maxf(hud_clutch_pulled, _kb_clutch) if (kb_clutch_pressed or _kb_clutch > 0.01) else hud_clutch_pulled
+	if bike_body.use_native:
+		var inputs := RideRules.controls(delta, _kb_throttle, _kb_front_brake, _kb_clutch,
+			kb_throt_pressed, kb_fbrake_pressed, kb_rbrake_pressed, kb_clutch_pressed,
+			hud_throttle, hud_front_brake, hud_rear_brake, hud_clutch_pulled)
+		_kb_throttle = inputs[0]
+		_kb_front_brake = inputs[1]
+		_kb_clutch = inputs[2]
+		bike_body.throttle_input = inputs[3]
+		bike_body.front_brake_input = inputs[4]
+		bike_body.rear_brake_input = inputs[5]
+		bike_body.clutch_lever_input = inputs[6]
+	else:
+		_kb_throttle = move_toward(_kb_throttle, 1.0 if kb_throt_pressed else 0.0, 4.0 * delta)
+		_kb_front_brake = move_toward(_kb_front_brake, 1.0 if kb_fbrake_pressed else 0.0, 4.5 * delta)
+		_kb_clutch = move_toward(_kb_clutch, 1.0 if kb_clutch_pressed else 0.0, 3.2 * delta)
+
+		bike_body.throttle_input = maxf(hud_throttle, _kb_throttle)
+		bike_body.front_brake_input = maxf(hud_front_brake, _kb_front_brake)
+		bike_body.rear_brake_input = 1.0 if kb_rbrake_pressed else hud_rear_brake
+		bike_body.clutch_lever_input = maxf(hud_clutch_pulled, _kb_clutch) if (kb_clutch_pressed or _kb_clutch > 0.01) else hud_clutch_pulled
 	bike_body.horn_pressed = hud_horn or Input.is_key_pressed(KEY_H)
 	bike_body.reverse_walk_input = hud_reverse_walk or Input.is_key_pressed(KEY_B)
 

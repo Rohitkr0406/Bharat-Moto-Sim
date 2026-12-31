@@ -268,4 +268,99 @@ impl RideMath {
         }
         score < 0
     }
+
+    #[func]
+    fn schedule_cells(
+        records: VarDictionary,
+        active: VarDictionary,
+        focus: Vector2,
+        side: f32,
+        radius: f32,
+        evict: f32,
+        busy: bool,
+        pending: Vector2i,
+        mut remove: Array<Vector2i>,
+    ) -> Array<Vector2i> {
+        let center = |k: Vector2i| Vector2::new(k.x as f32 + 0.5, k.y as f32 + 0.5) * side;
+        for (key, _) in active.iter_shared() {
+            let k = key.to::<Vector2i>();
+            if center(k).distance_to(focus) > evict {
+                remove.push(k);
+            }
+        }
+        let mut cells = Vec::new();
+        for (key, _) in records.iter_shared() {
+            let k = key.to::<Vector2i>();
+            if active.contains_key(k) || (busy && k == pending) {
+                continue;
+            }
+            let c = center(k);
+            if c.distance_to(focus) <= radius {
+                cells.push((c.distance_squared_to(focus), k));
+            }
+        }
+        cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut queue = Array::new();
+        for (_, k) in cells {
+            queue.push(k);
+        }
+        queue
+    }
+
+    #[func]
+    fn section_rows(labels: VarDictionary, rto: bool) -> VarDictionary {
+        let mut rows = VarDictionary::new();
+        for (key, label) in labels.iter_shared() {
+            let mut row = VarDictionary::new();
+            row.set("label", &label);
+            row.set(
+                "status",
+                if rto && key.to::<GString>() == "figure_8" {
+                    "in_progress"
+                } else {
+                    "pending"
+                },
+            );
+            row.set("score", 100);
+            row.set("faults", 0);
+            row.set("notes", &VarArray::new());
+            rows.set(&key, &row);
+        }
+        rows
+    }
+
+    #[func]
+    fn report_counts(faults: VarDictionary) -> VarDictionary {
+        let mut counts = VarDictionary::new();
+        for (field, code) in [
+            ("line_touches", "rto_line_touch"),
+            ("foot_downs", "rto_foot_down"),
+            ("slope_rollbacks", "rto_slope_rollback"),
+            ("plank_offs", "rto_plank_off"),
+            ("cone_hits", "cone_hit"),
+            ("red_light_violations", "red_light_violation"),
+        ] {
+            counts.set(
+                field,
+                faults.get(code).map(|v| v.to::<i64>()).unwrap_or_default(),
+            );
+        }
+        counts.set("stalls", Self::tally(faults, true));
+        counts
+    }
+
+    #[func]
+    fn report_scores(rows: VarDictionary, faults: VarDictionary) -> VarDictionary {
+        let mut scores = Self::report_counts(faults);
+        let _ = scores.remove("plank_offs");
+        for id in ["figure_8", "balance_plank", "slope_hold", "t_junction"] {
+            let value = rows
+                .get(id)
+                .and_then(|v| v.to::<VarDictionary>().get("score"))
+                .map(|v| v.to::<i64>())
+                .unwrap_or_default();
+            scores.set(id, value);
+        }
+        scores
+    }
 }

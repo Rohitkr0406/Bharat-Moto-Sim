@@ -21,10 +21,9 @@ var agents: Array[TrafficAgent] = []
 var hazards: Array[GaliHazardAI] = []
 var use_spatial_grid: bool = true
 
-# Per-tick spatial hash grid (rebuilt once at physics priority -10; zero alloc for cell buckets via pool)
-var _grid_cells: Dictionary = {} # Vector2i -> Array[TrafficAgent]
-var _grid_bucket_pool: Array = []
-var _grid_active_keys: Array[Vector2i] = []
+var _space := TrafficSpace.new()
+var _indexed: Array[TrafficAgent] = []
+var _positions := PackedVector3Array()
 var _grid_dirty: bool = true
 var _grid_built_frame: int = -1
 
@@ -121,8 +120,8 @@ func clear_all() -> void:
 	hazards.clear()
 	_overtake_candidate = null
 	_overtake_signaled = false
-	_grid_cells.clear()
-	_grid_active_keys.clear()
+	_indexed.clear()
+	_positions.clear()
 	_grid_dirty = true
 	_grid_built_frame = -1
 
@@ -196,38 +195,16 @@ func get_active_agents() -> Array[TrafficAgent]:
 
 func rebuild_spatial_grid() -> void:
 	var pf := Engine.get_physics_frames()
-	# Return previously used bucket arrays to pool (zero per-tick Array allocations)
-	for k: Vector2i in _grid_active_keys:
-		var bucket: Array = _grid_cells[k]
-		bucket.clear()
-		_grid_bucket_pool.append(bucket)
-	_grid_cells.clear()
-	_grid_active_keys.clear()
-
-	# Prune in-place and insert every valid in-tree registered agent
-	var i := agents.size() - 1
-	while i >= 0:
+	_indexed.clear()
+	_positions.clear()
+	for i in range(agents.size() - 1, -1, -1):
 		var a := agents[i]
 		if not is_instance_valid(a):
 			agents.remove_at(i)
-			i -= 1
-			continue
-		if a.is_inside_tree():
-			var p := a.global_position
-			var cell := Vector2i(int(floor(p.x * GRID_INV_CELL)), int(floor(p.z * GRID_INV_CELL)))
-			if _grid_cells.has(cell):
-				(_grid_cells[cell] as Array).append(a)
-			else:
-				var nb: Array
-				if not _grid_bucket_pool.is_empty():
-					nb = _grid_bucket_pool.pop_back()
-				else:
-					nb = []
-				nb.append(a)
-				_grid_cells[cell] = nb
-				_grid_active_keys.append(cell)
-		i -= 1
-
+		elif a.is_inside_tree():
+			_indexed.append(a)
+			_positions.append(a.global_position)
+	_space.rebuild(_positions, GRID_INV_CELL)
 	_grid_dirty = false
 	_grid_built_frame = pf
 
@@ -240,18 +217,8 @@ func fill_peers_in_radius(pos: Vector3, radius: float, out: Array[TrafficAgent])
 		return
 	if _grid_dirty or _grid_built_frame != Engine.get_physics_frames():
 		rebuild_spatial_grid()
-	var x0 := int(floor((pos.x - radius) * GRID_INV_CELL))
-	var x1 := int(floor((pos.x + radius) * GRID_INV_CELL))
-	var z0 := int(floor((pos.z - radius) * GRID_INV_CELL))
-	var z1 := int(floor((pos.z + radius) * GRID_INV_CELL))
-	for cx: int in range(x0, x1 + 1):
-		for cz: int in range(z0, z1 + 1):
-			var key := Vector2i(cx, cz)
-			if not _grid_cells.has(key):
-				continue
-			var bucket: Array = _grid_cells[key]
-			for b_item in bucket:
-				out.append(b_item as TrafficAgent)
+	for index in _space.nearby(pos, radius):
+		out.append(_indexed[index])
 
 
 ## Per-node distance sleep/wake with hysteresis (>400m sleeps, <350m wakes).

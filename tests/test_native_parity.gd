@@ -97,6 +97,53 @@ func compare() -> void:
 	check(RideMath.checkpoint(0,1,true,0.1)==0 and RideMath.checkpoint(0,1,false,4.49)==1,"free roam")
 	check(RideRules.crossing(3,true,dt,0.0,3.0,true,0.0,2.0,0.5)[0]==4.2,"dog speed")
 	check(RideRules.horn(0.1,0.99,1.0,dt)[3]==1.0,"persistent horn")
+	for mode in 192:
+		for d in [ref, port]:
+			d.reset()
+			d.gear_order_idx = mode % 6
+			d.current_gear = Drivetrain.GEAR_ORDER[d.gear_order_idx]
+			d.engine_running = bool(mode & 8)
+			d.side_stand_down = bool(mode & 16)
+			d._last_bike_speed_mps = 12.0
+			d._last_wheel_angular_vel_rad = 40.0
+			d.engine_rpm = 1600.0
+			d.set_clutch_lever(1.0 if mode & 32 else 0.0)
+			if mode & 64:
+				d.shift_up()
+			else:
+				d.shift_down()
+		check(ref.current_gear == port.current_gear and ref.last_event == port.last_event and
+			ref.engine_running == port.engine_running and ref._downshift_mismatch_armed == port._downshift_mismatch_armed,
+			"gear transition %d" % mode)
+	var mix := RideRules.controls(0.1, 0.0, 0.0, 0.0, true, true, true, false, 0.6, 0.1, 0.1, 0.4)
+	check(mix[3] == 0.6 and is_equal_approx(mix[4], 0.45) and mix[5] == 1.0 and mix[6] == 0.4, "combined controls")
+	var route: Array[Vector3] = [Vector3.ZERO, Vector3(0, 0, -20), Vector3(20, 2, -20)]
+	var seg := TrafficSpace.segment(route, 0, 1, Vector3.ZERO, false)
+	var hill := PackedFloat64Array([0, 0.06, 0])
+	var motion := TrafficSpace.advance_near(seg, Vector3.ZERO, Vector3.ZERO, 10, 10,
+		0.1, 0, false, hill, 0, false, false, Vector3.ZERO, Vector2(1, 2))
+	check(motion.velocity.is_equal_approx(Vector3(0, 0, -0.65)), "near acceleration")
+	var stop := TrafficSpace.advance_near(seg, Vector3.ZERO, Vector3.FORWARD, 10, 10,
+		0.1, 0, false, hill, 0, false, false, Vector3(0, 0, -3), Vector2(1, 2))
+	check(stop.brake and stop.velocity == Vector3.ZERO, "player in lane")
+	var bend := TrafficSpace.segment(route, 0, 1, route[1], false)
+	check(bend.current == 2 and bend.previous == 1 and bend.fwd == Vector3.RIGHT, "corner")
+	var far_step := TrafficSpace.advance_far(bend, Vector3.RIGHT * 10, 10, true, false, 0.1, 0, 0)
+	check(far_step.position.is_equal_approx(Vector3(1, 0.1, -20)), "climbing lane")
+	check(TrafficSpace.segment(route, 1, 2, route[2], false).finished, "path end")
+	check(TrafficSpace.segment(route, 1, 2, route[2], true).current == 0, "path loop")
+	var peers := PackedFloat64Array([0, -5, 1.6, 4, 1, 9, 0])
+	for far in [false, true]:
+		var decision := TrafficSpace.awareness(peers, Vector3.FORWARD, Vector3.RIGHT, 12, 9, false, INF, 36, far)
+		check(decision.leader_cap == 0.0 and decision.hard == far and decision.has_close_peer, "leader stop")
+	peers = PackedFloat64Array([0, -32, 1.6, 4, -1, 9, 0])
+	check(not TrafficSpace.clear_path(peers, Vector3.FORWARD, Vector3.RIGHT, 0, 22, true), "oncoming passing range")
+	check(TrafficSpace.clear_path(peers, Vector3.FORWARD, Vector3.RIGHT, 0, 22, false), "lateral range")
+	var evicted: Array[Vector2i] = []
+	var todo := RideMath.schedule_cells({Vector2i.ZERO:{},Vector2i.RIGHT:{},Vector2i.LEFT:{}},
+		{Vector2i(4,0):true}, Vector2(5,5), 10, 10, 30, true, Vector2i.RIGHT, evicted)
+	check(todo.size()==2 and todo[0]==Vector2i.ZERO and todo[1]==Vector2i.LEFT and evicted[0]==Vector2i(4,0), "stream order")
+	check(tracker.get_rto_subscores().stalls == 1 and tracker.get_rto_counts().plank_offs == 0, "RTO report")
 	print("PARITY starter cases=64 samples=",cases," peak rpm error=",peak)
 	a.free()
 	b.free()

@@ -112,7 +112,33 @@ func _can_shift_to(target_gear: int) -> bool:
 	return false
 
 
+func _native_shift(direction: int) -> bool:
+	var index := gear_order_idx + direction
+	if index < 0 or index >= GEAR_ORDER.size():
+		return false
+	var target: int = GEAR_ORDER[index]
+	if not _can_shift_to(target):
+		shift_grind_count += 1
+		last_event = "shift_grind_no_clutch"
+		return false
+	var result := Powertrain.engagement(current_gear, target, direction < 0, engine_running,
+		side_stand_down, in_biting_zone, clutch_engagement, _last_bike_speed_mps,
+		_last_wheel_angular_vel_rad, config.get_total_ratio(target), engine_rpm,
+		config.rev_mismatch_min_speed_mps, config.rev_mismatch_rpm_threshold, config.idle_rpm)
+	gear_order_idx = index
+	current_gear = target
+	last_event = "shifted_to_%s" % get_gear_label()
+	_downshift_mismatch_armed = result[1] != 0.0
+	if result[0] != 0.0:
+		_trigger_stall("side_stand_in_gear")
+	elif result[2] != 0.0:
+		_trigger_rev_mismatch_chirp(result[2])
+	return true
+
+
 func shift_up() -> bool:
+	if use_native:
+		return _native_shift(1)
 	if gear_order_idx >= GEAR_ORDER.size() - 1:
 		return false
 	var next_gear: int = GEAR_ORDER[gear_order_idx + 1]
@@ -130,6 +156,8 @@ func shift_up() -> bool:
 
 
 func shift_down() -> bool:
+	if use_native:
+		return _native_shift(-1)
 	if gear_order_idx <= 0:
 		return false
 	var prev_gear := current_gear

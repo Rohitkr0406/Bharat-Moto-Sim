@@ -51,15 +51,7 @@ func reset(p_rto_mode: bool = false, p_free_roam_mode: bool = false) -> void:
 	rto_failed = false
 	rto_fail_reason = ""
 	active_rto_section = "figure_8"
-	rto_sections.clear()
-	for sec in RTO_SECTION_ORDER:
-		rto_sections[sec] = {
-			"label": str(RTO_SECTION_LABELS.get(sec, sec)),
-			"status": "in_progress" if (rto_mode and sec == "figure_8") else "pending",
-			"score": 100,
-			"faults": 0,
-			"notes": [],
-		}
+	rto_sections = RideMath.section_rows(RTO_SECTION_LABELS, rto_mode)
 
 
 func set_rto_section(section_id: String) -> void:
@@ -121,31 +113,11 @@ func get_stall_count() -> int:
 
 
 func get_rto_counts() -> Dictionary:
-	return {
-		"line_touches": get_fault_count("rto_line_touch"),
-		"foot_downs": get_fault_count("rto_foot_down"),
-		"stalls": get_stall_count(),
-		"slope_rollbacks": get_fault_count("rto_slope_rollback"),
-		"plank_offs": get_fault_count("rto_plank_off"),
-		"cone_hits": get_fault_count("cone_hit"),
-		"red_light_violations": get_fault_count("red_light_violation"),
-	}
+	return RideMath.report_counts(faults)
 
 
 func get_rto_subscores() -> Dictionary:
-	var counts := get_rto_counts()
-	return {
-		"figure_8": int(rto_sections.get("figure_8", {}).get("score", 0)),
-		"balance_plank": int(rto_sections.get("balance_plank", {}).get("score", 0)),
-		"slope_hold": int(rto_sections.get("slope_hold", {}).get("score", 0)),
-		"t_junction": int(rto_sections.get("t_junction", {}).get("score", 0)),
-		"line_touches": int(counts["line_touches"]),
-		"foot_downs": int(counts["foot_downs"]),
-		"stalls": int(counts["stalls"]),
-		"slope_rollbacks": int(counts["slope_rollbacks"]),
-		"cone_hits": int(counts["cone_hits"]),
-		"red_light_violations": int(counts["red_light_violations"]),
-	}
+	return RideMath.report_scores(rto_sections, faults)
 
 
 func compute_rto_score() -> int:

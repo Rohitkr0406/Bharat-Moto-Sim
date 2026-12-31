@@ -250,4 +250,44 @@ impl RideRules {
         }
         PackedFloat64Array::from(&[speed, next, state as f64][..])
     }
+
+    #[func]
+    fn controls(
+        dt: f64,
+        throttle: f64,
+        front: f64,
+        clutch: f64,
+        gas_key: bool,
+        front_key: bool,
+        rear_key: bool,
+        clutch_key: bool,
+        hud_gas: f64,
+        hud_front: f64,
+        hud_rear: f64,
+        hud_clutch: f64,
+    ) -> PackedFloat64Array {
+        let ramp = |v: f64, active: bool, rate: f64| {
+            if active {
+                (v + rate * dt).min(1.)
+            } else {
+                (v - rate * dt).max(0.)
+            }
+        };
+        let gas = ramp(throttle, gas_key, 4.);
+        let brake = ramp(front, front_key, 4.5);
+        let lever = ramp(clutch, clutch_key, 3.2);
+        PackedFloat64Array::from(&[
+            gas,
+            brake,
+            lever,
+            gas.max(hud_gas),
+            brake.max(hud_front),
+            if rear_key { 1. } else { hud_rear },
+            if clutch_key || lever > 0.01 {
+                hud_clutch.max(lever)
+            } else {
+                hud_clutch
+            },
+        ])
+    }
 }

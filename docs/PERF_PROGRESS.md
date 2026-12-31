@@ -249,3 +249,5 @@ Separate tilt switch for Classic, 2-Finger and 4-Finger. Controls now links dire
 
 ## N8 default update
 2026-12-31 | N8 default update | Owner requested Rust after Antigravity ca1a8cc ride (two restarts, no crash, manual pause, 63.12 ms riding hitch, performance gates still open). Removed Gameplay selector. GDScript retained internally for comparison. 14 checks, 9600 samples and Vulkan default start/restart plus reference passed. Signed APK F1F85F49, phone NOT VERIFIED (owner) for this export.
+
+- 2026-12-31 | N8 | Rust traffic index, near/far path following, peer decisions, clearance and separation, cell scheduling, RTO reports, gear engagement, contact frame, deflection and mixed controls. 14 checks and extended parity + Vulkan sessions passed. Jolt replay errors zero, 61 agents zero grid mismatches, nine far agents zero overlaps. APK 0A284264 (66.31 MiB), arm64 byte matched, NOT VERIFIED (owner). Remaining gameplay and scene adapters tracked separately.

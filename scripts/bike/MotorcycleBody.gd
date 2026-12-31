@@ -316,27 +316,40 @@ func _physics_process(delta: float) -> void:
 
 	# Compute true road grade from ground contact normal so slope angle never decays
 	var ground_normal := Vector3.UP
-	if grounded_any:
-		var normal_sum := Vector3.ZERO
+	var slope_fwd: Vector3
+	if use_native:
+		var normals := Vector3.ZERO
 		if in_tree and front_grounded and front_ray.is_colliding():
-			normal_sum += front_ray.get_collision_normal()
+			normals += front_ray.get_collision_normal()
 		if in_tree and rear_grounded and rear_ray.is_colliding():
-			normal_sum += rear_ray.get_collision_normal()
-		if normal_sum.length_squared() > 0.001:
-			ground_normal = normal_sum.normalized()
-			road_grade_rad = asin(clampf(-ground_normal.dot(flat_fwd), -0.6, 0.6))
+			normals += rear_ray.get_collision_normal()
+		var contact := Chassis.contact(normals, grounded_any, flat_fwd, fwd, linear_velocity, road_grade_rad, delta)
+		ground_normal = Vector3(contact[0], contact[1], contact[2])
+		slope_fwd = Vector3(contact[3], contact[4], contact[5])
+		road_grade_rad = contact[6]
+		forward_speed_mps = contact[7]
+	else:
+		if grounded_any:
+			var normal_sum := Vector3.ZERO
+			if in_tree and front_grounded and front_ray.is_colliding():
+				normal_sum += front_ray.get_collision_normal()
+			if in_tree and rear_grounded and rear_ray.is_colliding():
+				normal_sum += rear_ray.get_collision_normal()
+			if normal_sum.length_squared() > 0.001:
+				ground_normal = normal_sum.normalized()
+				road_grade_rad = asin(clampf(-ground_normal.dot(flat_fwd), -0.6, 0.6))
+			else:
+				road_grade_rad = asin(clampf(fwd.y, -0.6, 0.6))
 		else:
-			road_grade_rad = asin(clampf(fwd.y, -0.6, 0.6))
-	else:
-		road_grade_rad = lerpf(road_grade_rad, 0.0, clampf(1.5 * delta, 0.0, 1.0))
+			road_grade_rad = lerpf(road_grade_rad, 0.0, clampf(1.5 * delta, 0.0, 1.0))
 
-	var slope_fwd := (flat_fwd - ground_normal * flat_fwd.dot(ground_normal))
-	if slope_fwd.length_squared() > 0.001:
-		slope_fwd = slope_fwd.normalized()
-	else:
-		slope_fwd = flat_fwd
+		slope_fwd = (flat_fwd - ground_normal * flat_fwd.dot(ground_normal))
+		if slope_fwd.length_squared() > 0.001:
+			slope_fwd = slope_fwd.normalized()
+		else:
+			slope_fwd = flat_fwd
 
-	forward_speed_mps = linear_velocity.dot(slope_fwd if grounded_any else fwd)
+		forward_speed_mps = linear_velocity.dot(slope_fwd if grounded_any else fwd)
 	speed_mps = absf(forward_speed_mps)
 	speed_kmh = speed_mps * 3.6
 
@@ -902,6 +915,8 @@ func _detect_surface() -> String:
 
 
 func _get_surface_grip(surface: String) -> float:
+	if use_native:
+		return Chassis.grip(surface)
 	match surface:
 		"gravel":
 			return 0.62
@@ -934,7 +949,9 @@ func _on_body_entered(body: Node) -> void:
 			var push_dir := -signf(rel_x) if absf(rel_x) > 0.05 else 1.0
 			# Solid Jolt contact (layer 2) already cancels inward velocity; apply only a
 			# gentle glancing deflection so we do not double-bounce or launch the bike.
-			if is_inside_tree():
+			if is_inside_tree() and use_native:
+				linear_velocity = Chassis.deflect(linear_velocity, flat_fwd)
+			elif is_inside_tree():
 				var v := linear_velocity
 				var into_spd := v.dot(flat_fwd)
 				if into_spd > 0.0:

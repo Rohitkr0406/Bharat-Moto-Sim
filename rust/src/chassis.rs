@@ -310,4 +310,63 @@ impl Chassis {
             0
         }
     }
+
+    #[func]
+    fn contact(
+        normal: Vector3,
+        grounded: bool,
+        flat: Vector3,
+        forward: Vector3,
+        velocity: Vector3,
+        previous: f64,
+        dt: f64,
+    ) -> PackedFloat64Array {
+        let valid = grounded && normal.length_squared() > 0.001;
+        let n = if valid {
+            normal.normalized()
+        } else {
+            Vector3::UP
+        };
+        let grade = if grounded {
+            let sine = if valid { -n.dot(flat) } else { forward.y };
+            (sine as f64).clamp(-0.6, 0.6).asin()
+        } else {
+            lerp(previous, 0., 1.5 * dt)
+        };
+        let projected = flat - n * flat.dot(n);
+        let slope = if projected.length_squared() > 0.001 {
+            projected.normalized()
+        } else {
+            flat
+        };
+        let speed = velocity.dot(if grounded { slope } else { forward }) as f64;
+        PackedFloat64Array::from(&[
+            n.x as f64,
+            n.y as f64,
+            n.z as f64,
+            slope.x as f64,
+            slope.y as f64,
+            slope.z as f64,
+            grade,
+            speed,
+        ])
+    }
+    #[func]
+    fn deflect(mut velocity: Vector3, forward: Vector3) -> Vector3 {
+        let into = velocity.dot(forward);
+        if into > 0. {
+            velocity -= forward * ((into as f64 * 0.65) as f32);
+        }
+        velocity.y = velocity.y.min(0.35);
+        velocity
+    }
+    #[func]
+    fn grip(surface: GString) -> f64 {
+        match surface.to_string().as_str() {
+            "gravel" => 0.62,
+            "wet" => 0.70,
+            "speed_breaker" => 0.85,
+            _ => 1.,
+        }
+    }
 }

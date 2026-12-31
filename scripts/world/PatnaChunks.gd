@@ -70,17 +70,13 @@ func center(key: Vector2i) -> Vector2:
 
 func _refresh(focus: Vector2) -> void:
 	last = focus
-	queue.clear()
-	for key in active.keys():
-		if center(key).distance_to(focus)>EVICT:
-			active[key].queue_free()
-			active.erase(key)
-	for key in records:
-		if active.has(key) or ((task!=-1 or attaching!=null) and key==pending):
-			continue
-		if center(key).distance_to(focus)<=RADIUS:
-			queue.append(key)
-	queue.sort_custom(func(a,b): return center(a).distance_squared_to(focus)<center(b).distance_squared_to(focus))
+	var remove: Array[Vector2i] = []
+	queue = RideMath.schedule_cells(records, active, focus, SIDE, RADIUS, EVICT,
+		task != -1 or attaching != null, pending, remove)
+	for key in remove:
+		active[key].queue_free()
+		active.erase(key)
+
 
 func _build(key: Vector2i) -> void:
 	# CPU data only. No rendering or physics server calls while the scene tree
