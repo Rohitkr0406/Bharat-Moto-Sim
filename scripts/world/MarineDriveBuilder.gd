@@ -1,6 +1,8 @@
 class_name MarineDriveBuilder
 extends RefCounted
 
+static var _marine_map := StreetMap.marine()
+
 ## Builds the Patna Marine Drive (JP Ganga Path) + JP Setu (Digha Bridge) + Atal Path
 ## 3D expressway network from MarineDriveRoadGraph with:
 ## - Dual-tone Ganga river (deep teal-green near bank + olive-brown silty channel)
@@ -89,14 +91,14 @@ static func build(
 	if WorldBuilder.time_of_day == "dusk":
 		life_dir.set_dusk_mode(true)
 
-	var spawn := MarineDriveRoadGraph.get_spawn_transform(origin)
+	var spawn := _marine_map.default_spawn(origin)
 	var checkpoints: Array[Vector3] = []
 	var turn_zones: Array[Dictionary] = []
 	if not is_free_roam:
 		# Lesson 10: Marine Drive overtaking + PMCH U-turn route
 		for nid: String in ["kurji_park", "lct_ghat", "collectorate_gm_link", "pmch_junction", "nit_ghat_loop"]:
-			checkpoints.append(origin + MarineDriveRoadGraph.get_node_pos3(nid) + Vector3(0.0, 0.4, 0.0))
-		var pmch_p := MarineDriveRoadGraph.get_node_pos3("pmch_junction")
+			checkpoints.append(origin + _marine_map.position_3d(nid) + Vector3(0.0, 0.4, 0.0))
+		var pmch_p := _marine_map.position_3d("pmch_junction")
 		turn_zones.append({"pos": origin + pmch_p + Vector3(0.0, 0.4, 0.0), "dir": "right", "checked": false})
 
 	return {
@@ -108,11 +110,11 @@ static func build(
 
 static func _precompute_segments() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for e: Dictionary in MarineDriveRoadGraph.EDGES:
+	for e: Dictionary in _marine_map.edges_data():
 		var a_id := str(e["from"])
 		var b_id := str(e["to"])
-		var a3 := MarineDriveRoadGraph.get_node_pos3(a_id)
-		var b3 := MarineDriveRoadGraph.get_node_pos3(b_id)
+		var a3 := _marine_map.position_3d(a_id)
+		var b3 := _marine_map.position_3d(b_id)
 		var a2 := Vector2(a3.x, a3.z)
 		var b2 := Vector2(b3.x, b3.z)
 		var ab2 := b2 - a2
@@ -128,13 +130,13 @@ static func _precompute_segments() -> Array[Dictionary]:
 		var flat_a := 0.0
 		var flat_b := 0.0
 		if absf(b3.y - a3.y) > 0.2:
-			var fk := str(MarineDriveRoadGraph.NODES[a_id].get("kind", ""))
-			var tk := str(MarineDriveRoadGraph.NODES[b_id].get("kind", ""))
-			if fk in ["roundabout", "loop", "uturn"] or a_id in MarineDriveRoadGraph.UTURN_NODES:
-				var rf := float(MarineDriveRoadGraph.NODES[a_id].get("radius", 12.2)) if fk in ["roundabout", "loop"] else 12.2
+			var fk := str(_marine_map.nodes_data()[a_id].get("kind", ""))
+			var tk := str(_marine_map.nodes_data()[b_id].get("kind", ""))
+			if fk in ["roundabout", "loop", "uturn"] or a_id in _marine_map.uturn_nodes_data():
+				var rf := float(_marine_map.nodes_data()[a_id].get("radius", 12.2)) if fk in ["roundabout", "loop"] else 12.2
 				flat_a = maxf(sqrt(maxf(rf * rf - hw * hw, 0.0)) - 0.5, 0.0)
-			if tk in ["roundabout", "loop", "uturn"] or b_id in MarineDriveRoadGraph.UTURN_NODES:
-				var rt := float(MarineDriveRoadGraph.NODES[b_id].get("radius", 12.2)) if tk in ["roundabout", "loop"] else 12.2
+			if tk in ["roundabout", "loop", "uturn"] or b_id in _marine_map.uturn_nodes_data():
+				var rt := float(_marine_map.nodes_data()[b_id].get("radius", 12.2)) if tk in ["roundabout", "loop"] else 12.2
 				flat_b = maxf(sqrt(maxf(rt * rt - hw * hw, 0.0)) - 0.5, 0.0)
 			if len2 <= flat_a + flat_b + 6.0:
 				flat_a = 0.0
@@ -376,7 +378,7 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 		var tier: String = str(s["tier"])
 		var is_div: bool = bool(s["divided"])
 		var is_elev: bool = (a3.y > 0.2 or b3.y > 0.2)
-		var is_svc: bool = (tier == MarineDriveRoadGraph.TIER_SERVICE)
+		var is_svc: bool = (tier == "service")
 		var yaw: float = atan2(dir2.x, dir2.y)
 		var flat_a: float = float(s.get("flat_a", 0.0))
 		var flat_b: float = float(s.get("flat_b", 0.0))
@@ -388,8 +390,8 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 		var basis_slope := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, slope_pitch)
 		var len_scale: float = ramp_a3.distance_to(ramp_b3) / ramp_len2
 
-		var from_kind := str(MarineDriveRoadGraph.NODES[s["from"]].get("kind", ""))
-		var to_kind := str(MarineDriveRoadGraph.NODES[s["to"]].get("kind", ""))
+		var from_kind := str(_marine_map.nodes_data()[s["from"]].get("kind", ""))
+		var to_kind := str(_marine_map.nodes_data()[s["to"]].get("kind", ""))
 
 		# 1. Asphalt / concrete deck stays FULL length outside flat aprons (zero holes, zero ramp poking through circles!)
 		var target_st := st_service if is_svc else st_road
@@ -418,9 +420,9 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 			while pd < seg_len - maxf(flat_b + 12.0, 18.0):
 				var pp := _seg_pt3(s, pd)
 				if _is_point_clear_of_circles(Vector2(pp.x, pp.z), 3.0, circles, pp.y, 12.0):
-					var pier_base := -5.8 if tier == MarineDriveRoadGraph.TIER_BRIDGE else -0.2
+					var pier_base := -5.8 if tier == "bridge" else -0.2
 					var pier_h: float = maxf(pp.y - pier_base, 1.0)
-					if tier == MarineDriveRoadGraph.TIER_BRIDGE:
+					if tier == "bridge":
 						pier_xforms.append(Transform3D(Basis.from_scale(Vector3(2.2, pier_h, 2.2)), Vector3(pp.x, pier_base + pier_h * 0.5, pp.z)))
 					else:
 						pier_xforms.append(Transform3D(Basis.from_scale(Vector3(1.6, pier_h, 1.6)), Vector3(pp.x, pier_base + pier_h * 0.5, pp.z)))
@@ -438,14 +440,14 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 				_add_sloped_strip(st_white, ma3, mb3, right2, lat_e, 0.16, 0.028)
 
 		if is_div:
-			var med_hw: float = 2.5 if tier == MarineDriveRoadGraph.TIER_EXPRESSWAY else 0.55
+			var med_hw: float = 2.5 if tier == "expressway" else 0.55
 			var med_pad_a: float = 11.2 if from_kind == "roundabout" else (2.0 if from_kind in ["loop", "uturn"] else 0.0)
 			var med_pad_b: float = 11.2 if to_kind == "roundabout" else (2.0 if to_kind in ["loop", "uturn"] else 0.0)
 			var med_ivs := _clip_line_against_circles(a2, a3.y, b3.y, dir2, right2, seg_len, 0.0, med_hw, circles, 2.8, 0.6)
 			if med_pad_a > 0.0:
-				med_ivs = _subtract_interval(med_ivs, 0.0, float(MarineDriveRoadGraph.NODES[s["from"]].get("radius", 12.2)) + med_pad_a, 1.0)
+				med_ivs = _subtract_interval(med_ivs, 0.0, float(_marine_map.nodes_data()[s["from"]].get("radius", 12.2)) + med_pad_a, 1.0)
 			if med_pad_b > 0.0:
-				var rb_node: float = float(MarineDriveRoadGraph.NODES[s["to"]].get("radius", 12.2))
+				var rb_node: float = float(_marine_map.nodes_data()[s["to"]].get("radius", 12.2))
 				med_ivs = _subtract_interval(med_ivs, seg_len - (rb_node + med_pad_b), seg_len, 1.0)
 
 			for iv: Vector2 in med_ivs:
@@ -474,7 +476,7 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 				if div_len_2d < 6.0:
 					continue
 
-				if tier == MarineDriveRoadGraph.TIER_EXPRESSWAY:
+				if tier == "expressway":
 					# 5m wide landscaped central median + black/white curb + picket fence + young palms
 					_add_sloped_quad(st_median_grass, dm0, dm1, right2, 2.35, 0.18, 0.2, 0.2)
 					concrete_xforms.append(Transform3D(basis_slope * Basis.from_scale(Vector3(0.28, 0.34, div_len_3d)), dm_mid + Vector3(right2.x * 2.4, 0.17, right2.y * 2.4)))
@@ -491,7 +493,7 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 					# Narrow ~1m concrete New Jersey median barrier (Viaduct / JP Setu / Atal Path)
 					concrete_xforms.append(Transform3D(basis_slope * Basis.from_scale(Vector3(0.85, 0.85, div_len_3d)), dm_mid + Vector3(0.0, 0.42, 0.0)))
 					_add_solid_median_box(parent, dm_mid + Vector3(0.0, 0.42, 0.0), Vector3(0.85, 0.85, div_len_3d), basis_slope)
-					if tier == MarineDriveRoadGraph.TIER_ATAL_MAIN or tier == MarineDriveRoadGraph.TIER_ATAL_FLYOVER:
+					if tier == "atal_main" or tier == "atal_flyover":
 						stripe_yellow_xforms.append(Transform3D(basis_slope * Basis.from_scale(Vector3(0.90, 0.22, div_len_3d)), dm_mid + Vector3(0.0, 0.56, 0.0)))
 					var dd: float = d0_len + 6.0
 					while dd < d1_len - 6.0:
@@ -510,7 +512,7 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 					ld += 44.0
 
 		# 3. Outer railings, parapets & teal translucent PMCH noise panels — EXACT edge-circle & crossing-arm trim!
-		if tier == MarineDriveRoadGraph.TIER_EXPRESSWAY or tier == MarineDriveRoadGraph.TIER_VIADUCT or tier == MarineDriveRoadGraph.TIER_BRIDGE:
+		if tier == "expressway" or tier == "viaduct" or tier == "bridge":
 			var lat_n: float = -(hw + 0.15)
 			var ivs_n := _clip_line_against_circles(a2, a3.y, b3.y, dir2, right2, seg_len, lat_n, 0.10, circles, 2.8, 0.30)
 			ivs_n = _clip_line_against_crossing_arms(ivs_n, seg_idx, lat_n, 0.15, segs, false)
@@ -548,17 +550,17 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 					rail_yellow_xforms.append(Transform3D(b_iv * Basis.from_scale(Vector3(0.12, 0.95, l3)), mid + Vector3(right2.x * lat_y, 0.48, right2.y * lat_y)))
 
 	# 4. Seal road bend seams (degree >= 2) so angled junctions have zero dark wedge cracks!
-	for nid: String in MarineDriveRoadGraph.NODES.keys():
-		var nd: Dictionary = MarineDriveRoadGraph.NODES[nid]
+	for nid: String in _marine_map.nodes_data().keys():
+		var nd: Dictionary = _marine_map.nodes_data()[nid]
 		var kind := str(nd.get("kind", ""))
 		if kind == "bend":
-			var np3 := MarineDriveRoadGraph.get_node_pos3(nid)
+			var np3 := _marine_map.position_3d(nid)
 			var max_hw: float = 0.0
 			var is_svc_only := true
 			for s: Dictionary in segs:
 				if str(s["from"]) == nid or str(s["to"]) == nid:
 					max_hw = maxf(max_hw, float(s["width"]) * 0.5)
-					if str(s["tier"]) != MarineDriveRoadGraph.TIER_SERVICE:
+					if str(s["tier"]) != "service":
 						is_svc_only = false
 			if max_hw > 0.5:
 				var seal_st := st_service if is_svc_only else st_road
@@ -567,11 +569,11 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 					_add_solid_disc(parent, np3 + Vector3(0.0, -0.45, 0.0), max_hw + 0.5, 0.9)
 
 	# 5. Roundabouts & turnaround loops with continuous outer kerb/railing + arm openings + splitter islands!
-	for nid: String in MarineDriveRoadGraph.NODES.keys():
-		var nd: Dictionary = MarineDriveRoadGraph.NODES[nid]
+	for nid: String in _marine_map.nodes_data().keys():
+		var nd: Dictionary = _marine_map.nodes_data()[nid]
 		var kind := str(nd.get("kind", ""))
 		if kind == "roundabout" or kind == "loop":
-			var np3 := MarineDriveRoadGraph.get_node_pos3(nid)
+			var np3 := _marine_map.position_3d(nid)
 			var np2 := Vector2(np3.x, np3.z)
 			var r_out := float(nd.get("radius", 24.0))
 			var r_in := r_out * 0.46
@@ -586,7 +588,7 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 			for s: Dictionary in segs:
 				if str(s["from"]) == nid or str(s["to"]) == nid:
 					var t := str(s["tier"])
-					if t in [MarineDriveRoadGraph.TIER_EXPRESSWAY, MarineDriveRoadGraph.TIER_VIADUCT, MarineDriveRoadGraph.TIER_BRIDGE]:
+					if t in ["expressway", "viaduct", "bridge"]:
 						add_railing = true
 			_build_circle_outer_kerb(parent, st_white, concrete_xforms, rail_blue_xforms, np3, r_out, segs, add_railing)
 
@@ -608,14 +610,14 @@ static func _build_roads_and_structures(parent: Node3D, mats: Dictionary, segs: 
 					else:
 						continue
 					var tier := str(s["tier"])
-					var med_hw: float = 2.5 if tier == MarineDriveRoadGraph.TIER_EXPRESSWAY else 0.55
+					var med_hw: float = 2.5 if tier == "expressway" else 0.55
 					var seg_len_i: float = float(s["len2"])
 					if seg_len_i > r_out + 18.0:
 						_build_splitter_island(parent, st_yellow, st_median_grass, concrete_xforms, delineator_xforms, np3, outward, r_out, med_hw, s, str(s["from"]) == nid)
 
 	# 6. U-turn painted crossing pads & elevated collision discs at all 6 U-turn cuts
-	for ut_nid: String in MarineDriveRoadGraph.UTURN_NODES:
-		var up3 := MarineDriveRoadGraph.get_node_pos3(ut_nid)
+	for ut_nid: String in _marine_map.uturn_nodes_data():
+		var up3 := _marine_map.position_3d(ut_nid)
 		_add_disc_xz(st_road, Vector2(up3.x, up3.z), 12.2, up3.y + 0.014, 24)
 		_add_ring_xz(st_yellow, Vector2(up3.x, up3.z), 4.8, 5.25, up3.y + 0.034, 20)
 		if up3.y > 0.2:
@@ -905,7 +907,7 @@ static func _build_jp_setu_truss(parent: Node3D, mats: Dictionary, segs: Array[D
 	var circles := _get_all_circles()
 
 	for s: Dictionary in segs:
-		if str(s["tier"]) != MarineDriveRoadGraph.TIER_BRIDGE:
+		if str(s["tier"]) != "bridge":
 			continue
 		var a3: Vector3 = s["a3"]
 		var b3: Vector3 = s["b3"]
@@ -1030,20 +1032,20 @@ static func _build_context_and_greenery(parent: Node3D, mats: Dictionary, segs: 
 
 		# 5-7 story beige/terracotta apartments flanking Atal Path & PMCH/NIT south waterfront
 		# Guarded by rotated bounding radius against ALL road segments (including slip ramps & service roads!) & circles.
-		if tier == MarineDriveRoadGraph.TIER_ATAL_MAIN or tier == MarineDriveRoadGraph.TIER_SERVICE or tier == MarineDriveRoadGraph.TIER_VIADUCT:
+		if tier == "atal_main" or tier == "service" or tier == "viaduct":
 			var step_b: float = 32.0
 			var bd: float = 20.0
 			while bd < seg_len - 18.0:
 				var bp3 := a3.lerp(b3, bd / seg_len)
-				var sides: Array = [1.0] if tier == MarineDriveRoadGraph.TIER_VIADUCT else [-1.0, 1.0]
+				var sides: Array = [1.0] if tier == "viaduct" else [-1.0, 1.0]
 				for side_v: Variant in sides:
 					var side: float = float(side_v)
-					if tier == MarineDriveRoadGraph.TIER_SERVICE and side < 0.0:
+					if tier == "service" and side < 0.0:
 						continue
 					var bh: float = rng.randf_range(16.0, 25.0)
 					var bw: float = rng.randf_range(14.0, 20.0)
 					var bl: float = rng.randf_range(16.0, 24.0)
-					var off_m: float = hw + (18.0 if tier == MarineDriveRoadGraph.TIER_VIADUCT else 22.0) + bw * 0.5
+					var off_m: float = hw + (18.0 if tier == "viaduct" else 22.0) + bw * 0.5
 					var p := Vector3(bp3.x + right2.x * side * off_m, bh * 0.5, bp3.z + right2.y * side * off_m)
 					var p2 := Vector2(p.x, p.z)
 					var footprint_r: float = sqrt(bw * bw + bl * bl) * 0.5 + 1.5
@@ -1062,7 +1064,7 @@ static func _build_context_and_greenery(parent: Node3D, mats: Dictionary, segs: 
 				bd += step_b
 
 		# Landscaped trench trees flanking Atal Path (kept strictly outside all circles & roads!)
-		if tier == MarineDriveRoadGraph.TIER_ATAL_MAIN or tier == MarineDriveRoadGraph.TIER_ATAL_FLYOVER:
+		if tier == "atal_main" or tier == "atal_flyover":
 			var td: float = 16.0
 			while td < seg_len - 16.0:
 				var tp3 := a3.lerp(b3, td / seg_len)
@@ -1107,18 +1109,18 @@ static func _build_context_and_greenery(parent: Node3D, mats: Dictionary, segs: 
 
 static func _build_gantries_and_signs(parent: Node3D, mats: Dictionary) -> void:
 	# Compute exact road-tangent yaw for every overhead gantry so legs ALWAYS straddle outer shoulders cleanly!
-	var d_kurji := MarineDriveRoadGraph.get_node_pos("kurji_park") - MarineDriveRoadGraph.get_node_pos("digha_se_entry")
-	_place_overhead_gantry(parent, mats, MarineDriveRoadGraph.get_node_pos3("digha_se_entry").lerp(MarineDriveRoadGraph.get_node_pos3("kurji_park"), 0.55), 24.0, "J.P. GANGA PATH\nDIGHA • KURJI • PMCH", mats["sign_blue"], atan2(d_kurji.x, d_kurji.y))
+	var d_kurji := _marine_map.point("kurji_park") - _marine_map.point("digha_se_entry")
+	_place_overhead_gantry(parent, mats, _marine_map.position_3d("digha_se_entry").lerp(_marine_map.position_3d("kurji_park"), 0.55), 24.0, "J.P. GANGA PATH\nDIGHA • KURJI • PMCH", mats["sign_blue"], atan2(d_kurji.x, d_kurji.y))
 
-	var d_pmch := MarineDriveRoadGraph.get_node_pos("pmch_junction") - MarineDriveRoadGraph.get_node_pos("pmch_west")
-	_place_overhead_gantry(parent, mats, MarineDriveRoadGraph.get_node_pos3("pmch_west").lerp(MarineDriveRoadGraph.get_node_pos3("pmch_junction"), 0.35), 21.0, "P.M.C.H. EXIT & U-TURN\nNIT GHAT AHEAD", mats["sign_green"], atan2(d_pmch.x, d_pmch.y))
+	var d_pmch := _marine_map.point("pmch_junction") - _marine_map.point("pmch_west")
+	_place_overhead_gantry(parent, mats, _marine_map.position_3d("pmch_west").lerp(_marine_map.position_3d("pmch_junction"), 0.35), 21.0, "P.M.C.H. EXIT & U-TURN\nNIT GHAT AHEAD", mats["sign_green"], atan2(d_pmch.x, d_pmch.y))
 
-	var d_atal := MarineDriveRoadGraph.get_node_pos("atal_shivpuri_loop") - MarineDriveRoadGraph.get_node_pos("atal_boring")
-	_place_overhead_gantry(parent, mats, MarineDriveRoadGraph.get_node_pos3("atal_boring").lerp(MarineDriveRoadGraph.get_node_pos3("atal_shivpuri_loop"), 0.25), 21.5, "ATAL PATH • VMS\nDRIVE SAFE • 60 KM/H", mats["vms_black"], atan2(d_atal.x, d_atal.y))
+	var d_atal := _marine_map.point("atal_shivpuri_loop") - _marine_map.point("atal_boring")
+	_place_overhead_gantry(parent, mats, _marine_map.position_3d("atal_boring").lerp(_marine_map.position_3d("atal_shivpuri_loop"), 0.25), 21.5, "ATAL PATH • VMS\nDRIVE SAFE • 60 KM/H", mats["vms_black"], atan2(d_atal.x, d_atal.y))
 
 	# Roadside landmark signboards
-	for lb: Dictionary in MarineDriveRoadGraph.LANDMARK_BOARDS:
-		var np3 := MarineDriveRoadGraph.get_node_pos3(str(lb["node"]))
+	for lb: Dictionary in _marine_map.landmark_boards_data():
+		var np3 := _marine_map.position_3d(str(lb["node"]))
 		var holder := Node3D.new()
 		holder.name = "MarineDriveSign_%s" % str(lb["node"])
 		holder.position = np3 + Vector3(11.5, 0.0, -8.5)
@@ -1189,9 +1191,9 @@ static func _populate_traffic_and_hazards(parent: Node3D, load_model_cb: Callabl
 		var lat_abs := absf(lat) if is_wrong else maxf(absf(lat), 1.8)
 		var count: int = nids.size()
 		for i: int in range(count):
-			var p3_prev := MarineDriveRoadGraph.get_node_pos3(str(nids[(i - 1 + count) % count]))
-			var c3 := MarineDriveRoadGraph.get_node_pos3(str(nids[i]))
-			var n3 := MarineDriveRoadGraph.get_node_pos3(str(nids[(i + 1) % count]))
+			var p3_prev := _marine_map.position_3d(str(nids[(i - 1 + count) % count]))
+			var c3 := _marine_map.position_3d(str(nids[i]))
+			var n3 := _marine_map.position_3d(str(nids[(i + 1) % count]))
 			var in_v := Vector2(c3.x - p3_prev.x, c3.z - p3_prev.z)
 			var out_v := Vector2(n3.x - c3.x, n3.z - c3.z)
 			var in_d := in_v.normalized() if in_v.length_squared() > 0.01 else Vector2.RIGHT
@@ -1219,8 +1221,8 @@ static func _populate_traffic_and_hazards(parent: Node3D, load_model_cb: Callabl
 
 	# Pedestrians near Kurji street-food stall pull-off
 	for hz_spec: Array in [
-		[MarineDriveRoadGraph.get_node_pos3("kurji_park") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
-		[MarineDriveRoadGraph.get_node_pos3("lct_ghat") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
+		[_marine_map.position_3d("kurji_park") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
+		[_marine_map.position_3d("lct_ghat") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
 	]:
 		var hz := GaliHazardAI.new()
 		hz.position = hz_spec[0] as Vector3
@@ -1296,7 +1298,7 @@ static func _populate_living_marine_drive(parent: Node3D, load_model_cb: Callabl
 			while md < seg_len - 28.0:
 				var mp := a3.lerp(b3, md / seg_len)
 				if Vector2(mp.x, mp.z).length() > 74.0 and _is_point_clear_of_circles(Vector2(mp.x, mp.z), 4.0, circles, mp.y, 6.0):
-					if palm_ps != null and tier == MarineDriveRoadGraph.TIER_ATAL_MAIN:
+					if palm_ps != null and tier == "atal_main":
 						var pm := palm_ps.instantiate() as Node3D
 						pm.position = mp
 						pm.rotation.y = rng.randf() * TAU
@@ -1310,7 +1312,7 @@ static func _populate_living_marine_drive(parent: Node3D, load_model_cb: Callabl
 						parent.add_child(bb)
 				md += 48.0
 
-		if lamp_ps != null and lamp_n < 36 and seg_len > 65.0 and tier != MarineDriveRoadGraph.TIER_BRIDGE:
+		if lamp_ps != null and lamp_n < 36 and seg_len > 65.0 and tier != "bridge":
 			var lp := a3.lerp(b3, 0.5) + Vector3(right2.x * (hw + 1.1), 0.0, right2.y * (hw + 1.1))
 			if _is_point_clear_of_circles(Vector2(lp.x, lp.z), 2.0, circles, lp.y, 6.0):
 				var lm := lamp_ps.instantiate() as Node3D
@@ -1338,11 +1340,11 @@ static func _populate_living_marine_drive(parent: Node3D, load_model_cb: Callabl
 
 static func _get_all_circles() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for nid: String in MarineDriveRoadGraph.NODES.keys():
-		var nd: Dictionary = MarineDriveRoadGraph.NODES[nid]
+	for nid: String in _marine_map.nodes_data().keys():
+		var nd: Dictionary = _marine_map.nodes_data()[nid]
 		var kind := str(nd.get("kind", ""))
 		if kind == "roundabout" or kind == "loop":
-			var np3 := MarineDriveRoadGraph.get_node_pos3(nid)
+			var np3 := _marine_map.position_3d(nid)
 			var r_out := float(nd.get("radius", 24.0))
 			out.append({
 				"id": nid,
@@ -1352,8 +1354,8 @@ static func _get_all_circles() -> Array[Dictionary]:
 				"r_in": r_out * 0.46,
 				"kind": kind,
 			})
-		elif kind == "uturn" or nid in MarineDriveRoadGraph.UTURN_NODES:
-			var up3 := MarineDriveRoadGraph.get_node_pos3(nid)
+		elif kind == "uturn" or nid in _marine_map.uturn_nodes_data():
+			var up3 := _marine_map.position_3d(nid)
 			out.append({
 				"id": nid,
 				"c2": Vector2(up3.x, up3.z),

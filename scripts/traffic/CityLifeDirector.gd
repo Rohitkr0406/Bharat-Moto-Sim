@@ -1,6 +1,10 @@
 class_name CityLifeDirector
 extends Node
 
+static var _marine_map := StreetMap.marine()
+
+static var _patna_map := StreetMap.patna()
+
 ## GTA-style proximity streaming population manager for living city worlds.
 ## Keeps a dense, chaotic bubble of AI vehicles (with riders, paint variety,
 ## headlights & headway queueing), multi-outfit walking pedestrians, and
@@ -53,11 +57,11 @@ var overlay: MeshInstance3D
 
 func build_lanes() -> void:
 	network = ClassDB.instantiate("LaneNetwork") as RefCounted
-	var nodes := PatnaRoadGraph.NODES.keys()
+	var nodes := _patna_map.nodes_data().keys()
 	var total := 0.0
-	for edge in PatnaRoadGraph.EDGES:
-		var a: Dictionary = PatnaRoadGraph.NODES[edge.from]
-		var b: Dictionary = PatnaRoadGraph.NODES[edge.to]
+	for edge in _patna_map.edges_data():
+		var a: Dictionary = _patna_map.nodes_data()[edge.from]
+		var b: Dictionary = _patna_map.nodes_data()[edge.to]
 		var shift := Vector2(world_origin.x, world_origin.z)
 		network.road(nodes.find(edge.from), nodes.find(edge.to), a.pos + shift, b.pos + shift, edge.width, a.get("radius", 0.0), b.get("radius", 0.0))
 		total += a.pos.distance_to(b.pos) * (1.6 if edge.width > 9 else 1.0)
@@ -127,12 +131,12 @@ func _compute_district_bounds() -> void:
 	_has_district_bounds = false
 	var pts: Array[Vector2] = []
 	if city_mode == "patna":
-		for nid: String in PatnaRoadGraph.NODES.keys():
-			var p2 := PatnaRoadGraph.get_node_pos(nid)
+		for nid: String in _patna_map.nodes_data().keys():
+			var p2 := _patna_map.point(nid)
 			pts.append(Vector2(world_origin.x + p2.x, world_origin.z + p2.y))
 	elif city_mode == "marine_drive":
-		for nid: String in MarineDriveRoadGraph.NODES.keys():
-			var p3 := MarineDriveRoadGraph.get_node_pos3(nid)
+		for nid: String in _marine_map.nodes_data().keys():
+			var p3 := _marine_map.position_3d(nid)
 			pts.append(Vector2(world_origin.x + p3.x, world_origin.z + p3.z))
 	elif city_mode == "city_arterial":
 		pts.append(Vector2(world_origin.x - 16.0, world_origin.z - 270.0))
@@ -314,7 +318,7 @@ func _sample_random_edge_spec(seed_idx: int, recycling: bool) -> Dictionary:
 	var lane_id := -1
 	var loop_path_val := true
 	if city_mode == "patna":
-		var edges := PatnaRoadGraph.EDGES
+		var edges := _patna_map.edges_data()
 		if edges.is_empty():
 			return {}
 		var idx := mini(weights.bsearch(_rng.randf() * weights[-1]), edges.size()-1)
@@ -335,13 +339,13 @@ func _sample_random_edge_spec(seed_idx: int, recycling: bool) -> Dictionary:
 			speed_mps = spec.speed * speed_factor
 
 	elif city_mode == "marine_drive":
-		var edges := MarineDriveRoadGraph.EDGES
+		var edges := _marine_map.edges_data()
 		if edges.is_empty():
 			return {}
 		var e: Dictionary = edges[(seed_idx * 5 + _rng.randi()) % edges.size()]
 		var tier := str(e["tier"])
-		var a3 := MarineDriveRoadGraph.get_node_pos3(str(e["from"]))
-		var b3 := MarineDriveRoadGraph.get_node_pos3(str(e["to"]))
+		var a3 := _marine_map.position_3d(str(e["from"]))
+		var b3 := _marine_map.position_3d(str(e["to"]))
 		var w := float(e["width"])
 		if a3.distance_to(b3) < 20.0:
 			return {}
@@ -351,7 +355,7 @@ func _sample_random_edge_spec(seed_idx: int, recycling: bool) -> Dictionary:
 		wps = Population.route(world_origin, a3, b3, lane_off_abs, reverse, not loop_path_val)
 		if wps.is_empty():
 			return {}
-		var selected := Population.vehicle(false, tier == MarineDriveRoadGraph.TIER_SERVICE, _rng.randf())
+		var selected := Population.vehicle(false, tier == "service", _rng.randf())
 		model_path = selected.path
 		v_type = selected.kind
 		speed_mps = _rng.randf_range(selected.low, selected.high)
@@ -409,7 +413,7 @@ func _recycle_far_vehicles() -> void:
 		var start_p: Vector3 = spec["start_p"]
 		if network != null:
 			var candidate := _vehicle_pool.back() as TrafficAgent
-			var road: Dictionary = PatnaRoadGraph.EDGES[int(spec.lane) >> 1]
+			var road: Dictionary = _patna_map.edges_data()[int(spec.lane) >> 1]
 			if not road.tier in RideFleet.catalog()[candidate.vehicle_type].tiers:
 				break
 			if camera != null and camera.is_position_in_frustum(start_p):
@@ -437,10 +441,10 @@ func _populate_initial_walkers() -> void:
 		var a3 := Vector3.ZERO
 		var b3 := Vector3.ZERO
 		if city_mode == "patna":
-			var edges := PatnaRoadGraph.EDGES
+			var edges := _patna_map.edges_data()
 			var e: Dictionary = edges[(i * 3 + _rng.randi()) % edges.size()]
-			var a2 := PatnaRoadGraph.get_node_pos(str(e["from"]))
-			var b2 := PatnaRoadGraph.get_node_pos(str(e["to"]))
+			var a2 := _patna_map.point(str(e["from"]))
+			var b2 := _patna_map.point(str(e["to"]))
 			if a2.distance_to(b2) < 12.0:
 				continue
 			var d2 := (b2 - a2).normalized()
@@ -454,7 +458,7 @@ func _populate_initial_walkers() -> void:
 			var base_x := _rng.randf_range(160.0, 960.0)
 			var span := _rng.randf_range(40.0, 95.0)
 			var side_z := 12.2 if i % 3 == 0 else -11.5 # South stalls & North Ganga railing!
-			var p3 := MarineDriveRoadGraph.get_node_pos3("kurji_park")
+			var p3 := _marine_map.position_3d("kurji_park")
 			a3 = world_origin + Vector3(base_x, p3.y, p3.z + side_z + _rng.randf_range(-0.6, 0.6))
 			b3 = world_origin + Vector3(base_x + span, p3.y, p3.z + side_z + _rng.randf_range(-0.6, 0.6))
 		elif city_mode == "city_arterial":

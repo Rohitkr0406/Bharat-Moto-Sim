@@ -1,6 +1,8 @@
 class_name PatnaMapBuilder
 extends RefCounted
 
+static var _patna_map := StreetMap.patna()
+
 ## Builds the real-scale (~1.0 km x 0.56 km) interconnected Patna Kadamkuan /
 ## Daldali Road 3D environment from PatnaRoadGraph:
 ## - Single flat invisible terrain collision plane (smooth tire grip, zero snagging)
@@ -103,7 +105,7 @@ static func build(
 	root.add_child(chunks)
 	BuildingKit.ensure_loaded()
 	var spawn_local := spawn_hint - origin
-	var focus := Vector2(spawn_local.x, spawn_local.z) if spawn_local.is_finite() else PatnaRoadGraph.get_node_pos("daldali_park")
+	var focus := Vector2(spawn_local.x, spawn_local.z) if spawn_local.is_finite() else _patna_map.point("daldali_park")
 	chunks.open_cells(is_free_roam, bike, false, focus, BuildingKit.get_variant_mesh)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
@@ -183,17 +185,17 @@ static func build(
 
 	perf_t = WorldBuilder.perf_mark("  daldali_slice_scene", perf_t)
 
-	var spawn := PatnaRoadGraph.get_spawn_transform(origin, "daldali_park", "daldali_kabiraj")
+	var spawn := _patna_map.default_spawn(origin)
 	var checkpoints: Array[Vector3] = []
 	var turn_zones: Array[Dictionary] = []
 	if not is_free_roam:
 		# Multi-turn Patna exploration loop for standalone DaldaliGali / L08 / L09
 		var cp_nodes := ["daldali_janak", "janak_mid", "rajendra_janak", "kadamkuan_chauraha", "daldali_loha", "pirmohani_chowk"]
 		for nid: String in cp_nodes:
-			var np := PatnaRoadGraph.get_node_pos(nid)
+			var np := _patna_map.point(nid)
 			checkpoints.append(origin + Vector3(np.x, 0.4, np.y))
-		turn_zones.append({"pos": origin + Vector3(PatnaRoadGraph.get_node_pos("daldali_janak").x, 0.4, PatnaRoadGraph.get_node_pos("daldali_janak").y), "dir": "left", "checked": false})
-		turn_zones.append({"pos": origin + Vector3(PatnaRoadGraph.get_node_pos("rajendra_janak").x, 0.4, PatnaRoadGraph.get_node_pos("rajendra_janak").y), "dir": "right", "checked": false})
+		turn_zones.append({"pos": origin + Vector3(_patna_map.point("daldali_janak").x, 0.4, _patna_map.point("daldali_janak").y), "dir": "left", "checked": false})
+		turn_zones.append({"pos": origin + Vector3(_patna_map.point("rajendra_janak").x, 0.4, _patna_map.point("rajendra_janak").y), "dir": "right", "checked": false})
 
 	return {
 		"spawn": spawn,
@@ -205,9 +207,9 @@ static func build(
 
 static func _precompute_edge_segments() -> Array[Dictionary]:
 	var segs: Array[Dictionary] = []
-	for e: Dictionary in PatnaRoadGraph.EDGES:
-		var a := PatnaRoadGraph.get_node_pos(str(e["from"]))
-		var b := PatnaRoadGraph.get_node_pos(str(e["to"]))
+	for e: Dictionary in _patna_map.edges_data():
+		var a := _patna_map.point(str(e["from"]))
+		var b := _patna_map.point(str(e["to"]))
 		var ab := b - a
 		var length := ab.length()
 		if length < 1.0:
@@ -534,15 +536,15 @@ static func _build_roads_and_junctions(parent: Node3D, origin: Vector3, mats: Di
 		var seg_len: float = float(s["len"])
 		var is_divided: bool = bool(s["divided"])
 		var tier: String = str(s["tier"])
-		var from_rb: bool = str(PatnaRoadGraph.NODES[s["from"]].get("kind", "")) == "roundabout"
-		var to_rb: bool = str(PatnaRoadGraph.NODES[s["to"]].get("kind", "")) == "roundabout"
-		var m_start: float = float(PatnaRoadGraph.NODES[s["from"]].get("radius", 20.0)) + 0.5 if from_rb else (hw + 2.0)
-		var m_end: float = float(PatnaRoadGraph.NODES[s["to"]].get("radius", 20.0)) + 0.5 if to_rb else (hw + 2.0)
+		var from_rb: bool = str(_patna_map.nodes_data()[s["from"]].get("kind", "")) == "roundabout"
+		var to_rb: bool = str(_patna_map.nodes_data()[s["to"]].get("kind", "")) == "roundabout"
+		var m_start: float = float(_patna_map.nodes_data()[s["from"]].get("radius", 20.0)) + 0.5 if from_rb else (hw + 2.0)
+		var m_end: float = float(_patna_map.nodes_data()[s["to"]].get("radius", 20.0)) + 0.5 if to_rb else (hw + 2.0)
 		if _is_slice_edge(s):
 			continue
 
 		var edge_inset: float = hw - 0.26
-		if tier == PatnaRoadGraph.TIER_ARTERIAL or tier == PatnaRoadGraph.TIER_MARKET:
+		if tier == "arterial" or tier == "market":
 			if seg_len > m_start + m_end + 1.0:
 				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, edge_inset, 0.14, 0.020)
 				_add_line_strip_xz(st_white, a + dir * m_start, b - dir * m_end, right, -edge_inset, 0.14, 0.020)
@@ -820,7 +822,7 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 	var kept_parks: Array[String] = []
 	var dropped_parks: Array[String] = []
 
-	for pk: Dictionary in PatnaRoadGraph.PARKS:
+	for pk: Dictionary in _patna_map.parks_data():
 		var c: Vector2 = pk["center"]
 		var sz: Vector2 = pk["size"]
 		var pname := str(pk["name"])
@@ -859,7 +861,7 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 
 	# Roadside avenue trees along S Gandhi Maidan Rd & Exhibition Rd
 	for s: Dictionary in segs:
-		if str(s["tier"]) == PatnaRoadGraph.TIER_ARTERIAL:
+		if str(s["tier"]) == "arterial":
 			var a: Vector2 = s["a"]
 			var dir: Vector2 = s["dir"]
 			var right: Vector2 = s["right"]
@@ -877,7 +879,7 @@ static func _build_parks_and_greenery(parent: Node3D, mats: Dictionary, segs: Ar
 
 	# Scattered neem & peepal corner trees overhanging Daldali, Janak Kishore, Gali No 3, Kadamkuan & Thakurbari
 	for tc_node: String in ["daldali_park", "daldali_janak", "janak_mid", "kadamkuan_chauraha", "gali3_mid", "thakurbari_park", "pirmohani_chowk"]:
-		var np: Vector2 = PatnaRoadGraph.get_node_pos(tc_node)
+		var np: Vector2 = _patna_map.point(tc_node)
 		for _k: int in range(3):
 			var tx: float = np.x + rng.randf_range(-16.0, 16.0)
 			var tz: float = np.y + rng.randf_range(-16.0, 16.0)
@@ -1101,7 +1103,7 @@ static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats:
 		var yaw_deg: float = rad_to_deg(yaw)
 
 		# Overhead sagging electric wires, concrete utility poles & green transformer inside narrow galis
-		if tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI:
+		if tier == "gali" or tier == "tight_gali":
 			var wd: float = 10.0
 			var bi: int = 0
 			while wd < seg_len - 10.0:
@@ -1132,7 +1134,7 @@ static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats:
 			_place_speed_breaker(parent, load_model_cb, Vector3(bpos2.x, 0.0, bpos2.y), yaw_deg, w)
 
 		# Potholes scattered on worn lanes
-		if (tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI) and seg_len > 28.0:
+		if (tier == "gali" or tier == "tight_gali") and seg_len > 28.0:
 			var p2: Vector2 = a + dir * rng.randf_range(12.0, seg_len - 12.0) + right * rng.randf_range(-w * 0.24, w * 0.24)
 			_place_pothole(parent, load_model_cb, Vector3(p2.x, 0.0, p2.y), rng.randf_range(0.0, 180.0))
 
@@ -1174,8 +1176,8 @@ static func _build_street_details(parent: Node3D, load_model_cb: Callable, mats:
 
 
 static func _build_landmark_signboards(parent: Node3D, mats: Dictionary) -> void:
-	for lb: Dictionary in PatnaRoadGraph.LANDMARK_BOARDS:
-		var np: Vector2 = PatnaRoadGraph.get_node_pos(str(lb["node"]))
+	for lb: Dictionary in _patna_map.landmark_boards_data():
+		var np: Vector2 = _patna_map.point(str(lb["node"]))
 		var holder := Node3D.new()
 		holder.name = "Sign_%s" % str(lb["node"])
 		holder.position = Vector3(np.x + 3.4, 0.0, np.y - 3.4)
@@ -1279,7 +1281,7 @@ static func _populate_graph_traffic_and_hazards(
 		{"node": "lane2_s", "off": Vector2(-1.4, -4.0), "model": "props/stray_dog.glb", "kind": GaliHazardAI.HazardKind.STRAY_DOG, "dir": Vector3.RIGHT},
 	]
 	for hs: Dictionary in hazard_specs:
-		var np: Vector2 = PatnaRoadGraph.get_node_pos(str(hs["node"])) + (hs["off"] as Vector2)
+		var np: Vector2 = _patna_map.point(str(hs["node"])) + (hs["off"] as Vector2)
 		var hz := GaliHazardAI.new()
 		hz.position = Vector3(np.x, 0.0, np.y)
 		parent.add_child(hz)
@@ -1372,14 +1374,14 @@ static func _populate_living_patna_props(parent: Node3D, load_model_cb: Callable
 					cow_count += 1
 
 			# Colorful bunting festoons spanning narrow market galis
-			if bunting_ps != null and (tier == PatnaRoadGraph.TIER_GALI or tier == PatnaRoadGraph.TIER_TIGHT_GALI) and bunting_count < 28:
+			if bunting_ps != null and (tier == "gali" or tier == "tight_gali") and bunting_count < 28:
 				var bp: Vector2 = a + dir * (seg_len * 0.48)
 				var b_inst := _spawn_deco(parent, bunting_ps, Vector3(bp.x, 4.95, bp.y), yaw, clampf(w / 5.2, 0.85, 1.45), false, 68.0, 2)
 				if b_inst != null:
 					bunting_count += 1
 
 		# Coaching & commercial flex boards on main roads & chaurahas
-		if flex_ps != null and flex_count < 18 and seg_len > 34.0 and (tier == PatnaRoadGraph.TIER_ARTERIAL or bool(s["has_shops"])):
+		if flex_ps != null and flex_count < 18 and seg_len > 34.0 and (tier == "arterial" or bool(s["has_shops"])):
 			var fp: Vector2 = a + dir * (seg_len * 0.25) + right * ((w * 0.5 + 1.8) * (1.0 if flex_count % 2 == 0 else -1.0))
 			var fyaw := yaw + (PI * 0.5 if flex_count % 2 == 0 else -PI * 0.5)
 			_spawn_deco(parent, flex_ps, Vector3(fp.x, 0.0, fp.y), fyaw, 1.0, false, 88.0, 2)
@@ -1783,7 +1785,7 @@ static func _is_too_close_to_other_road(p: Vector2, pad: float, segs: Array[Dict
 
 
 static func _inside_any_park(p: Vector2, pad: float) -> bool:
-	for pk: Dictionary in PatnaRoadGraph.PARKS:
+	for pk: Dictionary in _patna_map.parks_data():
 		var c: Vector2 = pk["center"]
 		var hs: Vector2 = (pk["size"] as Vector2) * 0.5 + Vector2(pad, pad)
 		if absf(p.x - c.x) <= hs.x and absf(p.y - c.y) <= hs.y:
@@ -1793,7 +1795,7 @@ static func _inside_any_park(p: Vector2, pad: float) -> bool:
 
 static func _near_roundabout(p: Vector2, radius: float) -> bool:
 	for nid: String in ["jp_golambar", "ex_south"]:
-		var rp := PatnaRoadGraph.get_node_pos(nid)
+		var rp := _patna_map.point(nid)
 		if p.distance_to(rp) < radius:
 			return true
 	return false

@@ -1,6 +1,8 @@
 class_name PatnaDrivable
 extends RefCounted
 
+static var _patna_map := StreetMap.patna()
+
 ## Single source of truth for Patna / Daldali drivable road geometry (T1-T5, T8).
 ## Builds the exact 2D union of all road segments (rounded ends for smooth junction
 ## fillets), dead-end turnaround pads, and roundabout annuli using Geometry2D.
@@ -64,7 +66,7 @@ static func build_from_graph(segs: Array[Dictionary], include_west_entry: bool =
 		var b: Vector2 = s["b"]
 		var hw: float = float(s["width"]) * 0.5
 		var tier: String = str(s["tier"])
-		var is_wide: bool = (tier == PatnaRoadGraph.TIER_ARTERIAL or tier == PatnaRoadGraph.TIER_MARKET or float(s["width"]) >= 7.0)
+		var is_wide: bool = (tier == "arterial" or tier == "market" or float(s["width"]) >= 7.0)
 		var pad: float = FOOTPATH_OUTER_W if is_wide else GALI_DRAIN_W
 
 		pieces.append(_make_capsule(a, b, hw, 10))
@@ -78,8 +80,8 @@ static func build_from_graph(segs: Array[Dictionary], include_west_entry: bool =
 		wide_fp_pieces.append(_make_capsule(WEST_ENTRY_A, WEST_ENTRY_B, WEST_ENTRY_HALF_W + FOOTPATH_OUTER_W, 10))
 
 	# Node turnaround pads & roundabout outer discs
-	for nid: String in PatnaRoadGraph.NODES.keys():
-		var nd: Dictionary = PatnaRoadGraph.NODES[nid]
+	for nid: String in _patna_map.nodes_data().keys():
+		var nd: Dictionary = _patna_map.nodes_data()[nid]
 		var np: Vector2 = nd["pos"]
 		var kind: String = str(nd.get("kind", "t_junc"))
 		if kind == "roundabout":

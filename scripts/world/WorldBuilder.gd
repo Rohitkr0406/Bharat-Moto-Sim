@@ -1,6 +1,10 @@
 class_name WorldBuilder
 extends Node
 
+static var _marine_map := StreetMap.marine()
+
+static var _patna_map := StreetMap.patna()
+
 ## Procedurally assembles mobile-optimized 3D environments (TrainingYard,
 ## RTO_TestTrack, CityArterial, DaldaliGali, IndianHighway, FreeRoamWorld)
 ## by delegating to specialized builders and applying shared generated
@@ -95,9 +99,9 @@ static func get_free_roam_spawn_for_zone(zone_name: String) -> Transform3D:
 		"RTO_TestTrack":
 			return Transform3D(Basis.IDENTITY, FREE_ROAM_RTO_ORIGIN + Vector3(0.0, 0.35, -3.5))
 		"DaldaliGali":
-			return PatnaRoadGraph.get_spawn_transform(FREE_ROAM_DALDALI_ORIGIN, "daldali_park", "daldali_kabiraj")
+			return _patna_map.default_spawn(FREE_ROAM_DALDALI_ORIGIN)
 		"MarineDrive", "IndianHighway":
-			return MarineDriveRoadGraph.get_spawn_transform(FREE_ROAM_MARINE_DRIVE_ORIGIN)
+			return _marine_map.default_spawn(FREE_ROAM_MARINE_DRIVE_ORIGIN)
 		_:
 			return Transform3D(Basis.IDENTITY, FREE_ROAM_CITY_ORIGIN + Vector3(2.4, 0.35, -2.0))
 

@@ -111,3 +111,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Own drivetrain state, gears, ignition and stall events in Rust. Signed APK 73089B68A6A740D5F90C330230D2525FC5CB01ABFC6E7F5BA959E134E652533A arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Run lesson sessions and curriculum from native coach. Signed APK A948885EEF8597537C55119CA3C7DB604D2A33B4809540821E7908CACC3492C2 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Load Patna and Marine Drive road graphs with non-owning cache IDs. Signed APK 80670C5AF5C58588D265212749FEEFAEEAE85C21213EFCD3883C70102DDBACA4 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

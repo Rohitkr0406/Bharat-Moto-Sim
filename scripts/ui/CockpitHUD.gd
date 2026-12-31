@@ -1,6 +1,10 @@
 class_name CockpitHUD
 extends CanvasLayer
 
+static var _marine_map := StreetMap.marine()
+
+static var _patna_map := StreetMap.patna()
+
 ## Full mobile motorcycle HUD with Motorsport / PUBG Mobile tactical ergonomics:
 ## - Floating MotoGP translucent telemetry ribbon (44px speed, 38px saffron gear,
 ##   segmented 0-9k horizontal RPM bar, 13px 1·N·2·3·4·5 gear ladder, turn & warning icons)
@@ -2091,6 +2095,6 @@ func _process(delta: float) -> void:
 		if _navigator.bike_body != bike_body:
 			_navigator.bike_body = bike_body
 		if _navigator.map_active != show_mm or _navigator.map_origin != map_origin or _navigator.map_mode != m_mode or _navigator.allow_warp != _free_roam_active:
-			_navigator.set_map_context(map_origin, show_mm, _free_roam_active, m_mode, MarineDriveRoadGraph.streets if m_mode == "marine_drive" else PatnaRoadGraph.streets)
+			_navigator.set_map_context(map_origin, show_mm, _free_roam_active, m_mode, _marine_map if m_mode == "marine_drive" else _patna_map)
 
 	RideLayout.dashboard(self, bike_body, dt, COL_GREEN, COL_SAFFRON, COL_RED, COL_BLUE)

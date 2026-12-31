@@ -63,6 +63,11 @@ fn road_color(e: &VarDictionary, marine: bool) -> Color {
 struct StreetMap {
     base: Base<RefCounted>,
     marine: bool,
+    source_nodes: VarDictionary,
+    source_edges: Array<VarDictionary>,
+    source_parks: Array<VarDictionary>,
+    source_boards: Array<VarDictionary>,
+    uturns: Array<GString>,
     nodes: Vec<Junction>,
     index: HashMap<String, usize>,
     edges: Vec<Street>,
@@ -99,6 +104,98 @@ impl StreetMap {
 }
 #[godot_api]
 impl StreetMap {
+    fn district(marine: bool) -> Gd<Self> {
+        let mut engine = godot::classes::Engine::singleton();
+        let (key, source) = if marine {
+            ("_bharat_marine", include_str!("marine.variant"))
+        } else {
+            ("_bharat_patna", include_str!("patna.variant"))
+        };
+        if engine.has_meta(key) {
+            // A strong reference on Engine would outlive the GDExtension.
+            if let Some(id) = InstanceId::try_from_i64(engine.get_meta(key).to()) {
+                if let Ok(map) = Gd::<Self>::try_from_instance_id(id) {
+                    return map;
+                }
+            }
+        }
+        let data = godot::global::str_to_var(source).to::<VarDictionary>();
+        let rows = |id: &str| {
+            data.get(id)
+                .map(|v| {
+                    v.to::<VarArray>()
+                        .iter_shared()
+                        .map(|x| x.to::<VarDictionary>().into_read_only())
+                        .collect::<Array<VarDictionary>>()
+                        .into_read_only()
+                })
+                .unwrap_or_default()
+        };
+        let nodes = data.at("NODES").to::<VarDictionary>();
+        for (_, v) in nodes.iter_shared() {
+            v.to::<VarDictionary>().into_read_only();
+        }
+        let mut map = Self::create(
+            nodes.into_read_only(),
+            rows("EDGES"),
+            rows("LANDMARK_BOARDS"),
+            rows("PARKS"),
+            marine,
+        );
+        if marine {
+            map.bind_mut().uturns = data
+                .at("UTURN_NODES")
+                .to::<VarArray>()
+                .iter_shared()
+                .map(|v| v.to())
+                .collect::<Array<GString>>()
+                .into_read_only();
+        }
+        engine.set_meta(key, &map.instance_id().to_i64().to_variant());
+        map
+    }
+    #[func]
+    fn marine() -> Gd<Self> {
+        Self::district(true)
+    }
+    #[func]
+    fn patna() -> Gd<Self> {
+        Self::district(false)
+    }
+    #[func]
+    fn nodes_data(&self) -> VarDictionary {
+        self.source_nodes.clone()
+    }
+    #[func]
+    fn edges_data(&self) -> Array<VarDictionary> {
+        self.source_edges.clone()
+    }
+    #[func]
+    fn parks_data(&self) -> Array<VarDictionary> {
+        self.source_parks.clone()
+    }
+    #[func]
+    fn landmark_boards_data(&self) -> Array<VarDictionary> {
+        self.source_boards.clone()
+    }
+    #[func]
+    fn uturn_nodes_data(&self) -> Array<GString> {
+        self.uturns.clone()
+    }
+    #[func]
+    fn position_3d(&self, id: GString) -> Vector3 {
+        let p = self.point(id.clone());
+        Vector3::new(p.x, self.height(id), p.y)
+    }
+    #[func]
+    fn default_spawn(&self, origin: Vector3) -> Transform3D {
+        let (from, to) = if self.marine {
+            ("digha_se_entry", "kurji_park")
+        } else {
+            ("daldali_park", "daldali_kabiraj")
+        };
+        self.spawn(origin, from.into(), to.into())
+    }
     #[func]
     fn create(
         nodes: VarDictionary,
@@ -111,6 +208,10 @@ impl StreetMap {
         {
             let mut m = map.bind_mut();
             m.marine = marine;
+            m.source_nodes = nodes.clone();
+            m.source_edges = edges.clone();
+            m.source_parks = parks.clone();
+            m.source_boards = boards.clone();
             for (id, row) in nodes.iter_shared() {
                 let id = id.to::<GString>().to_string();
                 let data = row.to::<VarDictionary>();

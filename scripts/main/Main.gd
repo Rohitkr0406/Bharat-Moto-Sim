@@ -1,6 +1,8 @@
 class_name Main
 extends Node
 
+static var _patna_map := StreetMap.patna()
+
 ## Top-level game coordinator:
 ## - Live 3D Concrete & Steel Motorsport Workshop Bay (GarageShowroom) behind Main Menu
 ## - Console/Mobile Motorsport Main Menu (Barlow typography, matte #13151A carbon,
@@ -252,7 +254,7 @@ func _ready() -> void:
 		var prefetch := RidePrefetch.new()
 		prefetch.configure(BuildingKit.mesh_keys(), BuildingKit.directory(),
 			BuildingKit.ensure_loaded, BuildingKit.get_variant_mesh, PatnaMapBuilder._create_materials,
-			PatnaRoadGraph.get_spawn_transform(Vector3.ZERO).origin)
+			_patna_map.default_spawn(Vector3.ZERO).origin)
 		add_child(prefetch)
 
 
