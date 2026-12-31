@@ -317,110 +317,110 @@ fn ratios() -> VarDictionary {
 /// Default 150 cc commuter. Every bike owns its own mutable gear table.
 #[derive(GodotClass)]
 #[class(base=Resource,init)]
-struct BikeConfig {
-    base: Base<Resource>,
+pub(crate) struct BikeConfig {
+    pub(crate) base: Base<Resource>,
     #[export]
     #[init(val=GString::from("Bharat 150 Commuter"))]
-    bike_name: GString,
+    pub(crate) bike_name: GString,
     #[export]
     #[init(val = false)]
-    kick_only_mode: bool,
+    pub(crate) kick_only_mode: bool,
     #[export]
     #[init(val = 215.0)]
-    total_mass_kg: f64,
+    pub(crate) total_mass_kg: f64,
     #[export]
     #[init(val = 1.32)]
-    wheelbase_m: f64,
+    pub(crate) wheelbase_m: f64,
     #[export]
     #[init(val = 0.29)]
-    wheel_radius_m: f64,
+    pub(crate) wheel_radius_m: f64,
     #[export]
     #[init(val = 0.54)]
-    cg_height_m: f64,
+    pub(crate) cg_height_m: f64,
     #[export]
     #[init(val = 35.0)]
-    max_lean_deg: f64,
+    pub(crate) max_lean_deg: f64,
     #[export]
     #[init(val = 1300.0)]
-    idle_rpm: f64,
+    pub(crate) idle_rpm: f64,
     #[export]
     #[init(val = 820.0)]
-    stall_rpm: f64,
+    pub(crate) stall_rpm: f64,
     #[export]
     #[init(val = 9200.0)]
-    max_rpm: f64,
+    pub(crate) max_rpm: f64,
     #[export]
     #[init(val = 13.8)]
-    peak_torque_nm: f64,
+    pub(crate) peak_torque_nm: f64,
     #[export]
     #[init(val = 0.14)]
-    engine_inertia: f64,
+    pub(crate) engine_inertia: f64,
     #[export]
     #[init(val = 1.8)]
-    engine_friction_nm: f64,
+    pub(crate) engine_friction_nm: f64,
     #[export]
     #[init(val=ratios())]
-    gear_ratios: VarDictionary,
+    pub(crate) gear_ratios: VarDictionary,
     #[export]
     #[init(val = 3.05)]
-    primary_reduction: f64,
+    pub(crate) primary_reduction: f64,
     #[export]
     #[init(val = 3.15)]
-    final_drive_ratio: f64,
+    pub(crate) final_drive_ratio: f64,
     #[export]
     #[init(val = 0.30)]
-    clutch_free_play_end: f64,
+    pub(crate) clutch_free_play_end: f64,
     #[export]
     #[init(val = 0.65)]
-    clutch_bite_end: f64,
+    pub(crate) clutch_bite_end: f64,
     #[export]
     #[init(val = 38.0)]
-    max_clutch_torque_nm: f64,
+    pub(crate) max_clutch_torque_nm: f64,
     #[export]
     #[init(val = 0.55)]
-    min_kick_velocity: f64,
+    pub(crate) min_kick_velocity: f64,
     #[export]
     #[init(val = 0.72)]
-    cold_kick_velocity: f64,
+    pub(crate) cold_kick_velocity: f64,
     #[export]
     #[init(val = 0.02)]
-    cold_blip_min_throttle: f64,
+    pub(crate) cold_blip_min_throttle: f64,
     #[export]
     #[init(val = 0.80)]
-    flood_throttle_threshold: f64,
+    pub(crate) flood_throttle_threshold: f64,
     #[export]
     #[init(val = 0.45)]
-    shift_min_clutch_pulled: f64,
+    pub(crate) shift_min_clutch_pulled: f64,
     #[export]
     #[init(val = 450.0)]
-    shift_rev_match_band_rpm: f64,
+    pub(crate) shift_rev_match_band_rpm: f64,
     #[export]
     #[init(val = 950.0)]
-    rev_mismatch_rpm_threshold: f64,
+    pub(crate) rev_mismatch_rpm_threshold: f64,
     #[export]
     #[init(val = 6.0)]
-    rev_mismatch_min_speed_mps: f64,
+    pub(crate) rev_mismatch_min_speed_mps: f64,
     #[export]
     #[init(val = 2.4)]
-    clutch_dump_release_rate: f64,
+    pub(crate) clutch_dump_release_rate: f64,
     #[export]
     #[init(val = 1650.0)]
-    max_front_brake_n: f64,
+    pub(crate) max_front_brake_n: f64,
     #[export]
     #[init(val = 780.0)]
-    max_rear_brake_n: f64,
+    pub(crate) max_rear_brake_n: f64,
     #[export]
     #[init(val = 14.0)]
-    front_washout_lean_deg: f64,
+    pub(crate) front_washout_lean_deg: f64,
     #[export]
     #[init(val = 0.82)]
-    front_washout_brake_threshold: f64,
+    pub(crate) front_washout_brake_threshold: f64,
     #[export]
     #[init(val = 10.0)]
-    periscope_lean_deg: f64,
+    pub(crate) periscope_lean_deg: f64,
     #[export]
     #[init(val = 0.50)]
-    periscope_brake_threshold: f64,
+    pub(crate) periscope_brake_threshold: f64,
 }
 #[godot_api]
 impl BikeConfig {
@@ -456,83 +456,83 @@ impl BikeConfig {
 
 // Retain Godot's existing underscore-prefixed telemetry property names.
 #[allow(non_snake_case)]
-mod transmission {
+pub(crate) mod transmission {
     use super::*;
     const GEARS: [i32; 6] = [1, 0, 2, 3, 4, 5];
     #[derive(GodotClass)]
     #[class(base=RefCounted,init)]
-    struct RideTransmission {
-        base: Base<RefCounted>,
+    pub(crate) struct RideTransmission {
+        pub(crate) base: Base<RefCounted>,
         #[var]
-        config: Option<Gd<BikeConfig>>,
+        pub(crate) config: Option<Gd<BikeConfig>>,
         #[var]
         #[init(val = true)]
-        use_native: bool,
+        pub(crate) use_native: bool,
         #[var]
-        ignition_on: bool,
+        pub(crate) ignition_on: bool,
         #[var]
-        kill_switch_run: bool,
+        pub(crate) kill_switch_run: bool,
         #[var]
-        side_stand_down: bool,
+        pub(crate) side_stand_down: bool,
         #[var]
-        engine_running: bool,
+        pub(crate) engine_running: bool,
         #[var]
-        cold_engine: bool,
+        pub(crate) cold_engine: bool,
         #[var]
-        gear_order_idx: i32,
+        pub(crate) gear_order_idx: i32,
         #[var]
-        current_gear: i32,
+        pub(crate) current_gear: i32,
         #[var]
-        clutch_lever_pulled: f64,
+        pub(crate) clutch_lever_pulled: f64,
         #[var]
-        clutch_release: f64,
+        pub(crate) clutch_release: f64,
         #[var]
-        clutch_engagement: f64,
+        pub(crate) clutch_engagement: f64,
         #[var]
-        in_biting_zone: bool,
+        pub(crate) in_biting_zone: bool,
         #[var]
-        kick_lever_unfolded: bool,
+        pub(crate) kick_lever_unfolded: bool,
         #[var]
-        starter_cranking: bool,
+        pub(crate) starter_cranking: bool,
         #[var]
-        _crank_timer: f64,
+        pub(crate) _crank_timer: f64,
         #[var]
-        engine_rpm: f64,
+        pub(crate) engine_rpm: f64,
         #[var]
-        output_wheel_torque_nm: f64,
+        pub(crate) output_wheel_torque_nm: f64,
         #[var]
-        stall_risk: f64,
+        pub(crate) stall_risk: f64,
         #[var]
-        last_stall_reason: GString,
+        pub(crate) last_stall_reason: GString,
         #[var]
-        last_event: GString,
+        pub(crate) last_event: GString,
         #[var]
-        last_lurch_impulse: f64,
+        pub(crate) last_lurch_impulse: f64,
         #[var]
-        rev_mismatch_chirp_count: i32,
+        pub(crate) rev_mismatch_chirp_count: i32,
         #[var]
-        last_rev_mismatch_rpm_gap: f64,
+        pub(crate) last_rev_mismatch_rpm_gap: f64,
         #[var]
-        shift_grind_count: i32,
+        pub(crate) shift_grind_count: i32,
         #[var]
-        _prev_clutch_release: f64,
+        pub(crate) _prev_clutch_release: f64,
         #[var]
-        _low_rpm_timer: f64,
+        pub(crate) _low_rpm_timer: f64,
         #[var]
-        _clutch_dump_timer: f64,
+        pub(crate) _clutch_dump_timer: f64,
         #[var]
-        _recent_fast_release: f64,
+        pub(crate) _recent_fast_release: f64,
         #[var]
-        _downshift_mismatch_armed: bool,
+        pub(crate) _downshift_mismatch_armed: bool,
         #[var]
-        _last_wheel_angular_vel_rad: f64,
+        pub(crate) _last_wheel_angular_vel_rad: f64,
         #[var]
-        _last_bike_speed_mps: f64,
+        pub(crate) _last_bike_speed_mps: f64,
     }
     #[godot_api]
     impl RideTransmission {
         #[func]
-        fn create(config: Gd<BikeConfig>) -> Gd<Self> {
+        pub(crate) fn create(config: Gd<BikeConfig>) -> Gd<Self> {
             let mut dt = Self::new_gd();
             {
                 let mut v = dt.bind_mut();
@@ -632,7 +632,7 @@ mod transmission {
         }
 
         #[func]
-        fn reset(&mut self) {
+        pub(crate) fn reset(&mut self) {
             self.ignition_on = false;
             self.kill_switch_run = true;
             self.side_stand_down = true;
@@ -664,7 +664,7 @@ mod transmission {
             self._last_wheel_angular_vel_rad = 0.0;
             self._last_bike_speed_mps = 0.0;
         }
-        fn drive_clutch(&mut self, pulled: f64) {
+        pub(crate) fn drive_clutch(&mut self, pulled: f64) {
             let cfg = self.config.as_ref().unwrap().bind();
             self.clutch_lever_pulled = pulled.clamp(0., 1.);
             self.clutch_release = 1. - self.clutch_lever_pulled;
@@ -734,7 +734,7 @@ mod transmission {
             self.last_event = "shifted_to_N".into();
         }
         #[func]
-        fn get_gear_label(&self) -> GString {
+        pub(crate) fn get_gear_label(&self) -> GString {
             if self.current_gear == 0 {
                 "N".into()
             } else {
@@ -770,7 +770,7 @@ mod transmission {
         fn unfold_kick_lever(&mut self, unfolded: bool) {
             self.kick_lever_unfolded = unfolded;
         }
-        fn drive_kick(&mut self, velocity: f64, throttle: f64) -> VarDictionary {
+        pub(crate) fn drive_kick(&mut self, velocity: f64, throttle: f64) -> VarDictionary {
             const EVENTS: [&str; 9] = [
                 "kick_started",
                 "kick_ignored_running",
@@ -865,7 +865,7 @@ mod transmission {
             }
             stage == 6
         }
-        fn drive_step(
+        pub(crate) fn drive_step(
             &mut self,
             dt: f64,
             throttle: f64,

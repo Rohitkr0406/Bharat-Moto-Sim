@@ -1,77 +1,11 @@
-class_name MotorcycleBody
-extends RigidBody3D
+class_name ReferenceBike
+extends MotorcycleBody
 
-## Realistic commuter motorcycle RigidBody3D with dual-raycast suspension,
-## drivetrain/clutch integration, cornering dynamics, braking weight transfer,
-## periscoping, washout skids, and beginner tip-over physics.
-
-signal drivetrain_event(event_name: String, payload: Dictionary)
-signal coach_feedback(code: String, message: String)
-signal riding_fault(fault_code: String, details: Dictionary)
-
-@export var config: BikeConfig
-
-var use_native := false:
-	set(value):
-		use_native = value
-		if drivetrain != null:
-			drivetrain.use_native = value
-var drivetrain: RideTransmission
-var front_ray: RayCast3D
-var rear_ray: RayCast3D
-
-# Control inputs [0..1] or [-1..1]
-var steer_input: float = 0.0 # -1 left, +1 right
-var throttle_input: float = 0.0
-var front_brake_input: float = 0.0
-var rear_brake_input: float = 0.0
-var clutch_lever_input: float = 0.0 # 1.0 = pulled in, 0.0 = released
-var reverse_walk_input: bool = false
-
-# Switchgear & view state
-var left_indicator_on: bool = false
-var right_indicator_on: bool = false
-var headlight_high_beam: bool = false
-var horn_pressed: bool = false
-
-# Live dynamic state
-var speed_mps: float = 0.0
-var speed_kmh: float = 0.0
-var forward_speed_mps: float = 0.0
-var lean_angle_deg: float = 0.0
-var target_lean_deg: float = 0.0
-var steer_angle_deg: float = 0.0
-var fork_compression: float = 0.0 # 0..1
-var rear_compression: float = 0.0 # 0..1
-var front_wheel_spin_rad: float = 0.0
-var rear_wheel_spin_rad: float = 0.0
-var front_grounded: bool = false
-var rear_grounded: bool = false
-var current_surface: String = "asphalt"
-var road_grade_rad: float = 0.0
-
-# Failure & coaching telemetry
-var front_skid: bool = false
-var rear_skid: bool = false
-var periscoping_active: bool = false
-var foot_down_active: bool = false
-var walking_backward: bool = false
-var walk_step_phase: float = 0.0
-var tip_over_risk: float = 0.0
-var has_crashed: bool = false
-var pre_turn_speed_warning: bool = false
-var rear_drag_stability_active: bool = false
-var hill_hold_active: bool = false
-var peg_scrape_active: bool = false
-
-# Kick-start visual animation state
-var kick_sweep_progress: float = 0.0
+# Independent GDScript baseline for differential checks. Excluded from the APK.
 var _kick_sweep_timer: float = 0.0
-
 var _prev_in_bite: bool = false
 var _last_stall_emitted: String = ""
 var _indicator_timer: float = 0.0
-var indicator_blink_state: bool = false
 var _last_speed_breaker_time: float = -10.0
 var _sim_time: float = 0.0
 var _feedback_cooldowns: Dictionary = {}
@@ -87,10 +21,9 @@ var _impact_yaw_vel: float = 0.0
 var _last_safe_transform: Transform3D = Transform3D.IDENTITY
 var _has_safe_transform: bool = false
 
-
-func _init(native := false) -> void:
-	use_native = native
-	_ensure_drivetrain()
+func _init() -> void:
+	use_native = false
+	drivetrain = Drivetrain.new(config)
 
 
 func _ensure_drivetrain() -> void:
@@ -125,7 +58,7 @@ func _emit_throttled_feedback(code: String, message: String, fault_code: String 
 		riding_fault.emit(fault_code, fault_details)
 
 
-func _ready() -> void:
+func reference_ready() -> void:
 	_ensure_drivetrain()
 	mass = config.total_mass_kg
 	can_sleep = false
@@ -138,8 +71,8 @@ func _ready() -> void:
 
 	_ensure_rays_and_collider()
 	collision_mask = 1 | 2 | 4
-	if not body_entered.is_connected(_on_body_entered):
-		body_entered.connect(_on_body_entered)
+	if not body_entered.is_connected(reference_contact):
+		body_entered.connect(reference_contact)
 	contact_monitor = true
 	max_contacts_reported = 4
 
@@ -173,7 +106,7 @@ func _ensure_rays_and_collider() -> void:
 		add_child(rear_ray)
 
 
-func reset_bike(spawn_transform: Transform3D) -> void:
+func reference_reset(spawn_transform: Transform3D) -> void:
 	_ensure_drivetrain()
 	if is_inside_tree():
 		global_transform = spawn_transform
@@ -218,7 +151,7 @@ func reset_bike(spawn_transform: Transform3D) -> void:
 	drivetrain.reset()
 
 
-func trigger_kick_start(swipe_velocity: float) -> Dictionary:
+func reference_kick(swipe_velocity: float) -> Dictionary:
 	_ensure_drivetrain()
 	_kick_sweep_timer = 0.35
 	var res := drivetrain.attempt_kick_start(swipe_velocity, throttle_input)
@@ -246,7 +179,7 @@ func trigger_kick_start(swipe_velocity: float) -> Dictionary:
 	return res
 
 
-func _physics_process(delta: float) -> void:
+func reference_tick(delta: float) -> void:
 	if delta <= 0.0:
 		return
 
@@ -929,7 +862,7 @@ func _get_surface_grip(surface: String) -> float:
 			return 1.0
 
 
-func _on_body_entered(body: Node) -> void:
+func reference_contact(body: Node) -> void:
 	if body.is_in_group("road_barrier"):
 		# T2: glancing touch along kerb road barrier slides gently; no crash, fault, or launch.
 		if is_inside_tree():

@@ -2,7 +2,7 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct Chassis {
+pub(crate) struct Chassis {
     base: Base<RefCounted>,
 }
 fn lerp(a: f64, b: f64, t: f64) -> f64 {
@@ -16,7 +16,7 @@ fn sign(v: f64) -> f64 {
 impl Chassis {
     // Negative ray distance means that wheel has no ground contact.
     #[func]
-    fn springs(
+    pub(crate) fn springs(
         front: f64,
         rear: f64,
         velocity: f64,
@@ -46,7 +46,7 @@ impl Chassis {
     }
 
     #[func]
-    fn wheels(
+    pub(crate) fn wheels(
         state: PackedFloat64Array,
         config: PackedFloat64Array,
         front: bool,
@@ -150,7 +150,7 @@ impl Chassis {
     }
 
     #[func]
-    fn longitudinal(
+    pub(crate) fn longitudinal(
         state: PackedFloat64Array,
         reverse: bool,
         ground: bool,
@@ -205,7 +205,7 @@ impl Chassis {
     }
 
     #[func]
-    fn balance(
+    pub(crate) fn balance(
         state: PackedFloat64Array,
         skid: bool,
         lift: bool,
@@ -255,7 +255,7 @@ impl Chassis {
     }
 
     #[func]
-    fn attitude(
+    pub(crate) fn attitude(
         old: Vector3,
         dt: f64,
         yaw: f64,
@@ -273,7 +273,7 @@ impl Chassis {
     }
 
     #[func]
-    fn collision(offset: f64, speed: f64, lean: f64, max: f64) -> PackedFloat64Array {
+    pub(crate) fn collision(offset: f64, speed: f64, lean: f64, max: f64) -> PackedFloat64Array {
         let side = if offset.abs() > 0.05 {
             -sign(offset)
         } else {
@@ -290,7 +290,7 @@ impl Chassis {
     }
 
     #[func]
-    fn rear_stability(gear: i32, bite: bool, clutch: f64, kmh: f64, rear: f64, front: f64) -> bool {
+    pub(crate) fn rear_stability(gear: i32, bite: bool, clutch: f64, kmh: f64, rear: f64, front: f64) -> bool {
         gear != 0
             && (bite || (clutch > 0.05 && clutch < 0.85))
             && kmh < 18.
@@ -300,7 +300,7 @@ impl Chassis {
     }
 
     #[func]
-    fn turn_warning(input: f64, target: f64, lean: f64, kmh: f64, grip: f64, brake: f64) -> i32 {
+    pub(crate) fn turn_warning(input: f64, target: f64, lean: f64, kmh: f64, grip: f64, brake: f64) -> i32 {
         if ((input.abs() > 0.55 && target.abs() > 18.) || lean.abs() > 20.)
             && kmh > 36. * grip.sqrt()
             && brake < 0.15
@@ -312,7 +312,7 @@ impl Chassis {
     }
 
     #[func]
-    fn contact(
+    pub(crate) fn contact(
         normal: Vector3,
         grounded: bool,
         flat: Vector3,
@@ -352,7 +352,7 @@ impl Chassis {
         ])
     }
     #[func]
-    fn deflect(mut velocity: Vector3, forward: Vector3) -> Vector3 {
+    pub(crate) fn deflect(mut velocity: Vector3, forward: Vector3) -> Vector3 {
         let into = velocity.dot(forward);
         if into > 0. {
             velocity -= forward * ((into as f64 * 0.65) as f32);
@@ -361,7 +361,7 @@ impl Chassis {
         velocity
     }
     #[func]
-    fn grip(surface: GString) -> f64 {
+    pub(crate) fn grip(surface: GString) -> f64 {
         match surface.to_string().as_str() {
             "gravel" => 0.62,
             "wet" => 0.70,

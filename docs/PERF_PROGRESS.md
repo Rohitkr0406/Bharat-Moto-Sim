@@ -299,3 +299,5 @@ Remaining GDScript includes pool management and spawn validation, traffic event 
 - N8 | Move traffic registry, sleep transitions and safety coaching into Rust. Signed APK 815B63BAB083865864E7B88D26CD7781649E176B4D8369FCCAF81818CF5E2D61 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Run vehicle actors and traffic coordination entirely in Rust. Signed APK B14DEE0845FB6C928402B3A95573DC719F76ACDB0050860F9DE3CA86C132A4AB arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Integrate native motorcycle suspension, controls, drivetrain events and collisions with Jolt. Signed APK 355AE8BE9121053DDE039201D79BAC66DA226032CC260C886929FEEF5A8E01A3 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

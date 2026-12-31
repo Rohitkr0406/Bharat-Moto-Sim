@@ -50,7 +50,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	gravel_floor.position = Vector3(60.0, 0.0, 0.0)
 	root.add_child(gravel_floor)
 
-	var bike := MotorcycleBody.new()
+	var bike: MotorcycleBody = MotorcycleBody.new() if native else ReferenceBike.new()
 	bike.use_native = native
 	bike.config = BikeConfig.new()
 	root.add_child(bike)
@@ -66,7 +66,7 @@ static func run(tree: SceneTree, native := false) -> void:
 
 	# Settle rays onto 12-deg slope
 	for _i in range(10):
-		bike._physics_process(1.0 / 60.0)
+		bike.advance_bike(1.0 / 60.0)
 		bike.linear_velocity.y = 0.0
 	assert_true(bike.front_grounded and bike.rear_grounded, "Bike rays must ground on 12-deg slope")
 	assert_true(bike.road_grade_rad > 0.17, "Road grade must reflect ~12-deg uphill slope (got %.3f)" % bike.road_grade_rad)
@@ -74,11 +74,11 @@ static func run(tree: SceneTree, native := false) -> void:
 	# 1a. Rear-brake hill-hold vs insufficient brake on 12-deg slope
 	bike.linear_velocity = Vector3.ZERO
 	bike.rear_brake_input = 0.10 # Insufficient (~89 N vs ~438 N slope pull)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(not bike.hill_hold_active, "Light rear brake (< slope pull) must NOT trigger hill_hold_active")
 
 	bike.rear_brake_input = 0.85 # Sufficient rear brake holds stationary on 12-deg slope
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.hill_hold_active and bike.linear_velocity.x == 0.0 and bike.linear_velocity.z == 0.0,
 		"Firm rear brake on 12-deg slope must engage hill_hold_active with zero horizontal drift")
 
@@ -86,14 +86,14 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.rear_brake_input = 0.0
 	var fwd_slope := -bike.global_transform.basis.z
 	bike.linear_velocity = -fwd_slope * 0.6
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true("slope_rollback" in coaches_seen, "Rolling backward on uphill slope must emit slope_rollback coaching")
 
 	# Move onto flat asphalt floor at x=30 for cornering, braking, and tip-over checks
 	var flat_spawn := Transform3D(Basis.IDENTITY, Vector3(30.0, 0.10, 0.0))
 	bike.reset_bike(flat_spawn)
 	for _i in range(5):
-		bike._physics_process(1.0 / 60.0)
+		bike.advance_bike(1.0 / 60.0)
 		bike.linear_velocity.y = 0.0
 	assert_true(bike.front_grounded and bike.rear_grounded, "Bike rays must ground on flat floor")
 
@@ -105,7 +105,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.front_brake_input = 0.0
 	bike.rear_brake_input = 0.0
 	bike.linear_velocity = -bike.global_transform.basis.z * (48.0 / 3.6)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.pre_turn_speed_warning and "pre_turn_speed" in coaches_seen and "overspeed_corner_entry" in faults_seen,
 		"Entering sharp lean above 46 km/h without braking must trigger pre_turn_speed_warning & overspeed_corner_entry")
 
@@ -123,7 +123,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.front_brake_input = 0.0
 	bike.steer_input = 0.85
 	bike.linear_velocity = -bike.global_transform.basis.z * (11.0 / 3.6)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.rear_drag_stability_active and not bike.foot_down_active,
 		"Low-speed half-clutch + rear brake drag must engage Figure-8 stability without foot-down")
 
@@ -134,7 +134,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.steer_input = 0.45
 	bike.linear_velocity = -bike.global_transform.basis.z * (32.0 / 3.6)
 	bike.front_brake_input = 0.65
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.periscoping_active and not bike.front_skid,
 		"Moderate front brake mid-lean must trigger periscoping stand-up before washout")
 
@@ -145,7 +145,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.steer_input = 0.65
 	bike.linear_velocity = -bike.global_transform.basis.z * (38.0 / 3.6)
 	bike.front_brake_input = 0.92
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.periscoping_active and bike.front_skid and bike.fork_compression > 0.2,
 		"Heavy front brake while leaned at speed must induce fork dive, periscoping & front_skid washout")
 	assert_true("mid_turn_front_brake_grab" in faults_seen and "front_wheel_washout" in faults_seen,
@@ -166,7 +166,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.clutch_lever_input = 0.0
 	bike.drivetrain.set_clutch_lever(0.0)
 	assert_true(not bike.drivetrain.shift_down(), "Clutchless shift while running must be rejected (P4)")
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true("shift_grind_no_clutch" in events_seen and "shift_without_clutch" in faults_seen,
 		"Clutchless shift grind must forward shift_grind_no_clutch event and shift_without_clutch fault (P4)")
 
@@ -179,16 +179,16 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.throttle_input = 0.25
 	bike.linear_velocity = -bike.global_transform.basis.z * 16.5
 	for _i in range(20):
-		bike._physics_process(1.0 / 60.0)
+		bike.advance_bike(1.0 / 60.0)
 	# Pull clutch to downshift 3 -> 2, let engine drop toward idle, then snap-release without rev-match
 	bike.throttle_input = 0.0
 	bike.clutch_lever_input = 1.0
 	bike.drivetrain.set_clutch_lever(1.0)
 	assert_true(bike.drivetrain.shift_down(), "Downshift 3 -> 2 with clutch pulled must succeed")
 	for _i in range(25):
-		bike._physics_process(1.0 / 60.0)
+		bike.advance_bike(1.0 / 60.0)
 	bike.clutch_lever_input = 0.0
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true("rev_mismatch_chirp" in events_seen and bike.rear_skid,
 		"High-speed downshift without rev-match must emit rev_mismatch_chirp and brief rear_skid")
 
@@ -201,14 +201,14 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.lean_angle_deg = 0.0
 	bike.steer_input = 1.0
 	bike.linear_velocity = -bike.global_transform.basis.z * (34.0 / 3.6)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.steer_angle_deg < -0.1,
 		"Counter-steer initiation above 22 km/h must momentarily steer opposite to target lean (P6)")
 
 	events_seen.clear()
 	coaches_seen.clear()
 	bike.lean_angle_deg = 33.5
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.peg_scrape_active and "peg_scrape" in events_seen and "peg_scrape" in coaches_seen,
 		"Deep commuter lean > 32 deg at speed must trigger peg_scrape_active and event (P8)")
 
@@ -221,7 +221,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.front_brake_input = 0.85
 	bike.linear_velocity = -bike.global_transform.basis.z * (22.0 / 3.6)
 	faults_seen.clear()
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.current_surface == "gravel" and bike.front_skid and "front_wheel_lockup" in faults_seen,
 		"Upright heavy front brake on gravel must trigger front_skid and front_wheel_lockup fault (P5)")
 
@@ -237,10 +237,10 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.clutch_lever_input = 0.0
 	bike.throttle_input = 0.0
 	bike.linear_velocity = -bike.global_transform.basis.z * (10.0 / 3.6)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	coaches_seen.clear()
 	bike.throttle_input = 0.92 # Sudden heavy throttle dump on gravel
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.rear_skid and "gravel_wheelspin" in coaches_seen,
 		"Heavy throttle dump on gravel must trigger brief rear wheelspin & coaching (P8)")
 
@@ -254,12 +254,12 @@ static func run(tree: SceneTree, native := false) -> void:
 
 	faults_seen.clear()
 	bike.linear_velocity = -bike.global_transform.basis.z * (3.5 / 3.6)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	bike._on_body_entered(obs)
 	assert_true(not ("collision" in faults_seen), "Impact below 4.5 km/h must NOT emit collision fault (P7)")
 
 	bike.linear_velocity = -bike.global_transform.basis.z * (6.0 / 3.6)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	bike._on_body_entered(obs)
 	assert_true(bike.has_crashed and "collision" in faults_seen,
 		"Impact above 4.5 km/h must emit collision fault (P7)")
@@ -271,11 +271,11 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.throttle_input = 0.0
 	bike.steer_input = 0.0
 	for _i in range(4):
-		bike._physics_process(1.0 / 60.0) # Record _last_safe_transform at x=30
+		bike.advance_bike(1.0 / 60.0) # Record _last_safe_transform at x=30
 	faults_seen.clear()
 	coaches_seen.clear()
 	bike.global_position = Vector3(30.0, -3.2, 0.0)
-	bike._physics_process(1.0 / 60.0)
+	bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.global_position.y > -0.5 and "out_of_bounds_respawn" in coaches_seen and "off_road_fall" in faults_seen,
 		"Falling below y=-2.5 must auto-respawn to last safe transform with off_road_fall fault (E1)")
 
@@ -288,7 +288,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.linear_velocity = Vector3.ZERO
 	bike.steer_input = 0.0
 	for _i in range(10):
-		bike._physics_process(1.0 / 60.0)
+		bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.tip_over_risk == 0.0 and not bike.foot_down_active,
 		"Stopping with straight bars must not trigger tip-over risk or foot-down")
 
@@ -296,7 +296,7 @@ static func run(tree: SceneTree, native := false) -> void:
 	bike.front_brake_input = 0.60
 	bike.steer_input = 1.0
 	for _i in range(25):
-		bike._physics_process(1.0 / 60.0)
+		bike.advance_bike(1.0 / 60.0)
 	assert_true(bike.steer_angle_deg > 12.0 and bike.tip_over_risk > 0.3 and bike.foot_down_active,
 		"Stopping with bars sharply turned must raise tip-over risk & foot-down")
 	assert_true("stopped_with_bars_turned" in faults_seen,

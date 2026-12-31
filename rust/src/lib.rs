@@ -33,6 +33,7 @@ mod lanes;
 mod dynamics;
 
 mod chassis;
+mod bike;
 mod powertrain;
 mod rules;
 mod traffic;

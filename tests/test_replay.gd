@@ -18,7 +18,7 @@ func run():
 	var peak_speed := 0.0
 	var peak_lean := 0.0
 	for native in [false, true]:
-		var bike := MotorcycleBody.new()
+		var bike: MotorcycleBody = MotorcycleBody.new() if native else ReferenceBike.new()
 		root.add_child(bike)
 		bike.reset_bike(Transform3D(Basis.IDENTITY, Vector3.UP))
 		bike.use_native = native

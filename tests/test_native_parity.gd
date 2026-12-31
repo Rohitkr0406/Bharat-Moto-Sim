@@ -13,7 +13,7 @@ func _initialize() -> void:
 	call_deferred("compare")
 
 func compare() -> void:
-	var default_bike := MotorcycleBody.new()
+	var default_bike := ReferenceBike.new()
 	var native_bike := MotorcycleBody.new()
 	check(not default_bike.use_native and not default_bike.drivetrain.use_native, "default")
 	native_bike.use_native = true

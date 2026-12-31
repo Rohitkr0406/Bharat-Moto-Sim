@@ -2,7 +2,7 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct BikeMath {
+pub(crate) struct BikeMath {
     base: Base<RefCounted>,
 }
 
@@ -57,7 +57,7 @@ pub(crate) fn couple(state: [f64; 16], biting: bool, braking: bool) -> (f64, f64
 #[godot_api]
 impl BikeMath {
     #[func]
-    fn steering(
+    pub(crate) fn steering(
         kmh: f64,
         input: f64,
         max: f64,
@@ -96,7 +96,7 @@ impl BikeMath {
     }
 
     #[func]
-    fn lateral(v: f64, mass: f64, grip: f64, front: bool, rear: bool) -> f64 {
+    pub(crate) fn lateral(v: f64, mass: f64, grip: f64, front: bool, rear: bool) -> f64 {
         let (damping, traction) = if front {
             (0.28, 0.35)
         } else if rear {
@@ -109,7 +109,7 @@ impl BikeMath {
     }
 
     #[func]
-    fn yaw(
+    pub(crate) fn yaw(
         forward: f64,
         speed: f64,
         base: f64,
