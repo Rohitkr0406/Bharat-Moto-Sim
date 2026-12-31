@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct TrafficSpace {
+pub(crate) struct TrafficSpace {
     base: Base<RefCounted>,
     heads: HashMap<(i32, i32), usize>,
     next: Vec<Option<usize>>,
@@ -15,7 +15,7 @@ impl TrafficSpace {
     // Insert in reverse registration order. Linked indices preserve bucket iteration
     // order without allocating a vector for each occupied cell every frame.
     #[func]
-    fn rebuild(&mut self, positions: PackedVector3Array, inv: f64) {
+    pub(crate) fn rebuild(&mut self, positions: PackedVector3Array, inv: f64) {
         self.inv = inv;
         self.heads.clear();
         self.next.clear();
@@ -28,7 +28,7 @@ impl TrafficSpace {
         }
     }
     #[func]
-    fn nearby(&self, pos: Vector3, radius: f64) -> PackedInt32Array {
+    pub(crate) fn nearby(&self, pos: Vector3, radius: f64) -> PackedInt32Array {
         let cell = |v: f64| (v * self.inv).floor() as i32;
         let mut out = PackedInt32Array::new();
         for x in cell(pos.x as f64 - radius)..=cell(pos.x as f64 + radius) {

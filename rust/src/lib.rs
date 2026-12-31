@@ -39,6 +39,7 @@ mod traffic;
 mod population;
 mod hazard;
 mod life;
+mod registry;
 mod sound;
 mod session;
 mod view;

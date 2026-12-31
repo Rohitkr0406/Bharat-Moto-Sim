@@ -259,7 +259,7 @@ impl Population {
     }
 
     #[func]
-    fn coach(
+    pub(crate) fn coach(
         rel: Vector3,
         fwd: Vector3,
         right: Vector3,
@@ -296,7 +296,7 @@ impl Population {
     }
 
     #[func]
-    fn pass_state(
+    pub(crate) fn pass_state(
         rel: Vector3,
         fwd: Vector3,
         right: Vector3,

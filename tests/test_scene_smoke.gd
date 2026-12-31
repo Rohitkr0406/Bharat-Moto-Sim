@@ -93,7 +93,7 @@ static func run(tree: SceneTree) -> void:
 		for _f in range(30):
 			bike._physics_process(1.0 / 60.0)
 			cockpit._process(1.0 / 60.0)
-			td._process(1.0 / 60.0)
+			td.advance_traffic(1.0 / 60.0)
 		assert_true(bike.global_position.is_finite(), "Bike transform must remain finite in %s" % wname)
 		assert_true(bike.drivetrain.engine_running, "Engine must remain running at biting point in %s" % wname)
 		assert_true(bike.drivetrain.in_biting_zone, "Clutch 0.50 must engage biting zone in %s" % wname)

@@ -130,7 +130,7 @@ pub(crate) struct PatnaStream {
 #[godot_api]
 impl PatnaStream {
     #[constant]
-    const SIDE_METRES: i32 = 64;
+    pub(crate) const SIDE_METRES: i32 = 64;
     #[constant]
     const MAX_GROUPS: i32 = 8;
     #[constant]

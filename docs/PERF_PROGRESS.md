@@ -295,3 +295,5 @@ Remaining GDScript includes pool management and spawn validation, traffic event 
 - N8 | Port GaliHazardAI to native CharacterBody3D with selective Godot bindings. Signed APK ADA44CB822E86DDF20803B8CA23959F938C3AFE35C54C07E641264DD1674E035 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Move district population, lane sampling, pooled respawn and walker integration to Rust. Signed APK CAA0C7EFD45E96B34CE527F46BDF6FBA5726CCFB5B91769438C536C3725A8858 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Move traffic registry, sleep transitions and safety coaching into Rust. Signed APK 815B63BAB083865864E7B88D26CD7781649E176B4D8369FCCAF81818CF5E2D61 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
