@@ -1,5 +1,4 @@
-class_name MarineDriveBuilder
-extends RefCounted
+extends SceneTree
 
 static var _marine_map := StreetMap.marine()
 
@@ -44,68 +43,55 @@ const PALETTE_APARTMENTS: Array[Color] = [
 ]
 
 
-static func build(
-	parent: Node3D,
-	origin: Vector3,
-	load_model_cb: Callable,
-	bike: MotorcycleBody,
-	traffic_dir: TrafficDirector,
-	is_free_roam: bool = false
-) -> Dictionary:
-	var root := Node3D.new()
-	root.name = "MarineDriveWorld" if not is_free_roam else "MarineDriveBranch"
-	root.position = origin
-	parent.add_child(root)
+# Rendered authoring only. The runtime loads the finished scene in Rust.
+func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("Marine scenery requires a real rendering device")
+		quit(1)
+		return
+	call_deferred("_pack_river")
 
+
+func _own(node: Node, scene: Node) -> void:
+	for child in node.get_children():
+		child.owner = scene
+		if child.scene_file_path.is_empty():
+			_own(child, scene)
+
+
+func _pack_river() -> void:
+	var scene := Node3D.new()
+	scene.name = "MarineDriveWorld"
 	var mats := _create_materials()
 	var segs := _precompute_segments()
-
-	# 1. Ganga dual-tone river, diara sandbanks, embankment ground & green wetland belt
-	_build_river_and_terrain(root, mats)
-
-	# 2. Road ribbons (3D sloped decks + collision slabs), hubs, roundabouts & U-turn cuts
-	_build_roads_and_structures(root, mats, segs)
-	_build_marine_drive_road_barriers(root, segs)
-
-	# 3. JP Setu multi-span steel Warren/Pratt through-truss + parallel rail track deck
-	_build_jp_setu_truss(root, mats, segs)
-
-	# 4. Atal Path apartments, PMCH hospital/NIT buildings, food stalls & greenery
-	_build_context_and_greenery(root, mats, segs)
-
-	# 5. Overhead blue/green JP Ganga Path gantries, Atal VMS LED gantry & landmark boards
-	_build_gantries_and_signs(root, mats)
-
-	# 6. Circulating traffic loops (orbiting roundabouts cleanly) & shoulder/stall hazards
-	_populate_traffic_and_hazards(root, load_model_cb, bike, traffic_dir)
-
-	# 7. Living riverfront & expressway dressing: drifting Ganga boats, palm trees,
-	#    bougainvillea shrubs, Kurji food stalls, chairs, streetlights & circling birds
-	_populate_living_marine_drive(root, load_model_cb, segs)
-
-	# 8. GTA-style live proximity population streaming (30 vehicles + 26 promenade walkers)
-	var life_dir := CityLifeDirector.new()
-	life_dir.name = "MarineDriveCityLifeDirector"
-	root.add_child(life_dir)
-	life_dir.setup(root, "marine_drive", origin, bike, traffic_dir, load_model_cb, WorldBuilder.get_density_scale())
-	if WorldBuilder.time_of_day == "dusk":
-		life_dir.set_dusk_mode(true)
-
-	var spawn := _marine_map.default_spawn(origin)
-	var checkpoints: Array[Vector3] = []
-	var turn_zones: Array[Dictionary] = []
-	if not is_free_roam:
-		# Lesson 10: Marine Drive overtaking + PMCH U-turn route
-		for nid: String in ["kurji_park", "lct_ghat", "collectorate_gm_link", "pmch_junction", "nit_ghat_loop"]:
-			checkpoints.append(origin + _marine_map.position_3d(nid) + Vector3(0.0, 0.4, 0.0))
-		var pmch_p := _marine_map.position_3d("pmch_junction")
-		turn_zones.append({"pos": origin + pmch_p + Vector3(0.0, 0.4, 0.0), "dir": "right", "checked": false})
-
-	return {
-		"spawn": spawn,
-		"checkpoints": checkpoints,
-		"turn_zones": turn_zones,
-	}
+	_build_river_and_terrain(scene, mats)
+	_build_roads_and_structures(scene, mats, segs)
+	_build_marine_drive_road_barriers(scene, segs)
+	_build_jp_setu_truss(scene, mats, segs)
+	_build_context_and_greenery(scene, mats, segs)
+	_build_gantries_and_signs(scene, mats)
+	_populate_living_marine_drive(scene, Callable(), segs)
+	var counts := {}
+	for n in scene.find_children("*", "", true, false):
+		counts[n.get_class()] = counts.get(n.get_class(), 0) + 1
+	print("Marine assets ", counts)
+	var labels: Array[Dictionary] = []
+	for label: Label3D in scene.find_children("*", "Label3D", true, false):
+		label.get_parent().name = "RiverBoard_%d" % label.get_parent().get_index()
+		var row := {"parent": scene.get_path_to(label.get_parent())}
+		for field in ["text", "font_size", "pixel_size", "modulate", "transform", "billboard"]:
+			row[field] = label.get(field)
+		labels.append(row)
+		label.free()
+	scene.set_meta("river_labels", labels)
+	_own(scene, scene)
+	var packed := PackedScene.new()
+	var result := packed.pack(scene)
+	if result == OK:
+		result = ResourceSaver.save(packed, "res://scenes/worlds/MarineScenery.scn", ResourceSaver.FLAG_COMPRESS)
+	print("Marine scenery saved ", result, " nodes ", packed.get_state().get_node_count())
+	scene.free()
+	quit(result)
 
 
 static func _precompute_segments() -> Array[Dictionary]:
@@ -316,10 +302,6 @@ static func _build_river_and_terrain(parent: Node3D, mats: Dictionary) -> void:
 		sm.shader = load("res://assets/shaders/ganga_water.gdshader") as Shader
 		if ResourceLoader.exists(TEXTURE_WATER_NRM):
 			sm.set_shader_parameter("water_normal", load(TEXTURE_WATER_NRM) as Texture2D)
-		if WorldBuilder.time_of_day == "dusk":
-			sm.set_shader_parameter("sky_tint", Color(0.92, 0.48, 0.28, 1.0))
-			sm.set_shader_parameter("shallow_color", Color(0.06, 0.16, 0.24, 1.0))
-			sm.set_shader_parameter("deep_color", Color(0.14, 0.12, 0.14, 1.0))
 		ganga_mat = sm
 	_make_plane(parent, "MarineDriveGangaNear", Vector2(2900.0, 900.0), Vector3(740.0, -5.5, -420.0), ganga_mat)
 
@@ -652,7 +634,7 @@ static func _build_marine_drive_road_barriers(parent: Node3D, segs: Array[Dictio
 	sb.collision_layer = 4
 	sb.collision_mask = 0
 	sb.physics_material_override = pm
-	sb.add_to_group("road_barrier")
+	sb.add_to_group("road_barrier", true)
 	var circles := _get_all_circles()
 	var barrier_h := 1.5
 	var thick := 0.36
@@ -857,7 +839,7 @@ static func _build_digha_8wedge_island(parent: Node3D, mats: Dictionary, center:
 
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
-	sb.add_to_group("world_obstacle")
+	sb.add_to_group("world_obstacle", true)
 	sb.position = center + Vector3(0.0, 0.4, 0.0)
 	var cs := CollisionShape3D.new()
 	var sh := CylinderShape3D.new(); sh.radius = radius; sh.height = 0.8
@@ -892,7 +874,7 @@ static func _build_simple_island(parent: Node3D, mats: Dictionary, center: Vecto
 	parent.add_child(lawn)
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
-	sb.add_to_group("world_obstacle")
+	sb.add_to_group("world_obstacle", true)
 	sb.position = center + Vector3(0.0, 0.4, 0.0)
 	var cs := CollisionShape3D.new()
 	var sh := CylinderShape3D.new(); sh.radius = radius; sh.height = 0.8
@@ -1171,65 +1153,6 @@ static func _place_overhead_gantry(parent: Node3D, mats: Dictionary, pos: Vector
 			lbl.rotation.y = PI
 		h.add_child(lbl)
 	parent.add_child(h)
-
-
-static func _populate_traffic_and_hazards(parent: Node3D, load_model_cb: Callable, bike: MotorcycleBody, traffic_dir: TrafficDirector) -> void:
-	var loops: Array[Dictionary] = [
-		{"model": "vehicles/indian_car.glb", "type": "indian_car", "speed": 18.0, "off": -5.2, "nodes": ["digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "viaduct_rise", "pmch_west", "pmch_junction", "krishna_ghat", "pmch_junction", "pmch_west", "viaduct_rise", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park"]},
-		{"model": "vehicles/indian_bus.glb", "type": "indian_bus", "speed": 15.0, "off": -6.2, "nodes": ["digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park"]},
-		{"model": "vehicles/indian_truck.glb", "type": "indian_truck", "speed": 13.5, "off": -5.6, "nodes": ["krishna_ghat", "pmch_junction", "pmch_west", "viaduct_rise", "collectorate_gm_link", "bans_ghat", "lct_ghat", "kurji_park", "digha_se_entry", "kurji_park", "lct_ghat", "bans_ghat", "collectorate_gm_link", "viaduct_rise", "pmch_west", "pmch_junction"]},
-		{"model": "vehicles/indian_car.glb", "type": "indian_car", "speed": 19.5, "off": -4.8, "nodes": ["atal_digha_exit", "atal_fci", "atal_durga_n", "atal_durga_flyover", "atal_durga_s", "atal_boring", "atal_durga_s", "atal_durga_flyover", "atal_durga_n", "atal_fci"]},
-		{"model": "vehicles/indian_bus.glb", "type": "indian_bus", "speed": 14.0, "off": -4.8, "nodes": ["atal_boring", "atal_durga_s", "atal_durga_flyover", "atal_durga_n", "atal_fci", "atal_digha_exit", "atal_fci", "atal_durga_n", "atal_durga_flyover", "atal_durga_s"]},
-		{"model": "vehicles/auto_rickshaw.glb", "type": "auto_rickshaw", "speed": 9.5, "off": -1.8, "nodes": ["svc_w_1", "svc_w_2", "svc_w_3", "svc_w_4", "svc_e_4", "svc_e_3", "svc_e_2", "svc_e_1", "svc_e_2", "svc_e_3", "svc_e_4", "svc_w_4", "svc_w_3", "svc_w_2"]},
-		{"model": "vehicles/parked_scooter.glb", "type": "wrong_side_scooter", "speed": 8.5, "off": 8.8, "wrong_side": true, "nodes": ["lct_ghat", "kurji_park", "digha_se_entry"]},
-	]
-	for lp: Dictionary in loops:
-		var wps: Array[Vector3] = []
-		var nids: Array = lp["nodes"]
-		var is_wrong := bool(lp.get("wrong_side", false))
-		var lat := float(lp["off"])
-		var lat_abs := absf(lat) if is_wrong else maxf(absf(lat), 1.8)
-		var count: int = nids.size()
-		for i: int in range(count):
-			var p3_prev := _marine_map.position_3d(str(nids[(i - 1 + count) % count]))
-			var c3 := _marine_map.position_3d(str(nids[i]))
-			var n3 := _marine_map.position_3d(str(nids[(i + 1) % count]))
-			var in_v := Vector2(c3.x - p3_prev.x, c3.z - p3_prev.z)
-			var out_v := Vector2(n3.x - c3.x, n3.z - c3.z)
-			var in_d := in_v.normalized() if in_v.length_squared() > 0.01 else Vector2.RIGHT
-			var out_d := out_v.normalized() if out_v.length_squared() > 0.01 else in_d
-			var in_r := Vector2(-in_d.y, in_d.x)
-			var out_r := Vector2(-out_d.y, out_d.x)
-			var avg_r := in_r + out_r
-			if not is_wrong and in_d.dot(out_d) < -0.5:
-				wps.append(parent.position + Vector3(c3.x - in_r.x * lat_abs, c3.y, c3.z - in_r.y * lat_abs))
-				wps.append(parent.position + Vector3(c3.x - out_r.x * lat_abs, c3.y, c3.z - out_r.y * lat_abs))
-				continue
-			if avg_r.length_squared() < 0.01:
-				avg_r = out_r
-			else:
-				avg_r = avg_r.normalized()
-			var miter := clampf(1.0 / maxf(avg_r.dot(out_r), 0.55), 1.0, 1.45)
-			var signed_off := lat if is_wrong else -lat_abs * miter
-			wps.append(parent.position + Vector3(c3.x + avg_r.x * signed_off, c3.y, c3.z + avg_r.y * signed_off))
-		var ag := TrafficAgent.new()
-		ag.lane_offset_from_center = lat_abs
-		parent.add_child(ag)
-		ag.setup_vehicle(_load_scene(load_model_cb, str(lp["model"])), str(lp["type"]), wps, float(lp["speed"]), bike, is_wrong)
-		if traffic_dir != null:
-			traffic_dir.register_agent(ag)
-
-	# Pedestrians near Kurji street-food stall pull-off
-	for hz_spec: Array in [
-		[_marine_map.position_3d("kurji_park") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
-		[_marine_map.position_3d("lct_ghat") + Vector3(0.0, 0.0, 11.2), Vector3.FORWARD],
-	]:
-		var hz := GaliHazardAI.new()
-		hz.position = hz_spec[0] as Vector3
-		parent.add_child(hz)
-		hz.setup_hazard(_load_scene(load_model_cb, "props/ped_kurta.glb"), GaliHazardAI.HazardKind.PEDESTRIAN, hz_spec[1] as Vector3, bike)
-		if traffic_dir != null:
-			traffic_dir.register_hazard(hz)
 
 
 static func _populate_living_marine_drive(parent: Node3D, load_model_cb: Callable, segs: Array[Dictionary]) -> void:
@@ -1586,7 +1509,7 @@ static func _add_ring_xz(st: SurfaceTool, c2: Vector2, r_in: float, r_out: float
 static func _add_solid_median_box(parent: Node3D, pos: Vector3, sz: Vector3, basis_rot: Basis) -> void:
 	var sb := StaticBody3D.new()
 	sb.collision_layer = 1
-	sb.add_to_group("world_obstacle")
+	sb.add_to_group("world_obstacle", true)
 	sb.position = pos
 	sb.transform.basis = basis_rot
 	var cs := CollisionShape3D.new()
@@ -1640,8 +1563,7 @@ static func _add_mm(parent: Node3D, mm_name: String, mesh: Mesh, xforms: Array[T
 	var inst := MultiMeshInstance3D.new()
 	inst.name = mm_name
 	inst.multimesh = mm
-	if DisplayServer.get_name() == "headless":
-		inst.set_meta("source_xforms", xforms)
+	inst.set_meta("source_xforms", xforms)
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.visibility_range_end = 0.0
 	parent.add_child(inst)
@@ -1667,8 +1589,7 @@ static func _add_colored_mm(parent: Node3D, mm_name: String, mesh: Mesh, xforms:
 	inst.name = mm_name
 	inst.multimesh = mm
 	inst.material_override = mat
-	if DisplayServer.get_name() == "headless":
-		inst.set_meta("source_xforms", xforms)
+	inst.set_meta("source_xforms", xforms)
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.visibility_range_end = 0.0
 	parent.add_child(inst)

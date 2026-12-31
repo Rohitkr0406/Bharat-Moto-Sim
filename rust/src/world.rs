@@ -10,6 +10,23 @@ struct RideWorld {
 #[godot_api]
 impl RideWorld {
     #[func]
+    fn marine(
+        parent: Gd<Node3D>,
+        origin: Vector3,
+        model: Callable,
+        bike: Variant,
+        traffic: Variant,
+        free: bool,
+        density: f64,
+        dusk: bool,
+        actors: VarArray,
+    ) -> VarDictionary {
+        crate::river::assemble(
+            parent, origin, model, bike, traffic, free, density, dusk, actors,
+        )
+    }
+
+    #[func]
     fn assemble(
         mut builder: Gd<Node>,
         name: GString,

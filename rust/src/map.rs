@@ -60,7 +60,7 @@ fn road_color(e: &VarDictionary, marine: bool) -> Color {
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct StreetMap {
+pub(crate) struct StreetMap {
     base: Base<RefCounted>,
     marine: bool,
     source_nodes: VarDictionary,
@@ -155,7 +155,7 @@ impl StreetMap {
         map
     }
     #[func]
-    fn marine() -> Gd<Self> {
+    pub(crate) fn marine() -> Gd<Self> {
         Self::district(true)
     }
     #[func]
@@ -183,12 +183,12 @@ impl StreetMap {
         self.uturns.clone()
     }
     #[func]
-    fn position_3d(&self, id: GString) -> Vector3 {
+    pub(crate) fn position_3d(&self, id: GString) -> Vector3 {
         let p = self.point(id.clone());
         Vector3::new(p.x, self.height(id), p.y)
     }
     #[func]
-    fn default_spawn(&self, origin: Vector3) -> Transform3D {
+    pub(crate) fn default_spawn(&self, origin: Vector3) -> Transform3D {
         let (from, to) = if self.marine {
             ("digha_se_entry", "kurji_park")
         } else {
