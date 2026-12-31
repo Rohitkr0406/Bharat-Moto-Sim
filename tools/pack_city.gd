@@ -1,150 +1,7 @@
-class_name CityAndHighwayBuilder
-extends RefCounted
-
-## Builds the enriched CityArterial and IndianHighway 3D environments with
-## cycling traffic signals & red-light violation sensors, cross-street traffic,
-## crosswalks, bus blind-spot pedestrians, sudden car-door hazards, 4-lane
-## divided National Highway geometry, rumble strips, police barricade chicanes,
-## wrong-side shoulder two-wheelers, and standalone end-of-road barriers.
+extends SceneTree
 
 const TEXTURE_ASPHALT := "res://assets/textures/asphalt_road.png"
 const TEXTURE_HIGHWAY_SIGN := "res://assets/textures/highway_nh_sign.png"
-
-
-class TrafficSignalController extends Node3D:
-	const GREEN_SEC := 8.0
-	const AMBER_SEC := 2.0
-	const RED_SEC := 7.0
-	const CYCLE_SEC := GREEN_SEC + AMBER_SEC + RED_SEC
-
-	var current_phase: String = "green"
-	var lesson_mgr: RideCoach = null
-	var intersection_origin: Vector3 = Vector3.ZERO
-	var _elapsed: float = 0.0
-	var _triggered_this_red: bool = false
-	var _lamp_mats: Array[Dictionary] = []
-	var _cross_agents: Array[Dictionary] = []
-
-	func configure(p_origin: Vector3, p_phase_offset: float, p_lesson_mgr: RideCoach) -> void:
-		intersection_origin = p_origin
-		_elapsed = fposmod(p_phase_offset, CYCLE_SEC)
-		lesson_mgr = p_lesson_mgr
-		_update_phase(false)
-
-	func is_red() -> bool:
-		return current_phase == "red"
-
-	func register_signal_prop(sig_node: Node3D) -> void:
-		if sig_node == null:
-			return
-		var red_mi := sig_node.find_child("LampRed", true, false) as MeshInstance3D
-		var amber_mi := sig_node.find_child("LampAmber", true, false) as MeshInstance3D
-		var green_mi := sig_node.find_child("LampGreen", true, false) as MeshInstance3D
-		var entry := {
-			"red": _ensure_lamp_material(red_mi, Color(0.95, 0.12, 0.10)),
-			"amber": _ensure_lamp_material(amber_mi, Color(0.95, 0.65, 0.05)),
-			"green": _ensure_lamp_material(green_mi, Color(0.10, 0.92, 0.25)),
-		}
-		_lamp_mats.append(entry)
-		_apply_lamp_visuals()
-
-	func register_cross_agent(agent: TrafficAgent, base_speed: float) -> void:
-		if agent == null:
-			return
-		_cross_agents.append({"agent": agent, "base_speed": base_speed})
-
-	func attach_red_light_sensor(local_pos: Vector3, box_size: Vector3) -> void:
-		var area := Area3D.new()
-		area.name = "RedLightSensor"
-		area.position = local_pos
-		area.collision_layer = 0
-		area.collision_mask = 1
-		var col := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = box_size
-		col.shape = box
-		area.add_child(col)
-		area.body_entered.connect(_on_sensor_body_entered)
-		add_child(area)
-
-	func _process(delta: float) -> void:
-		if delta > 0.0:
-			_elapsed = fposmod(_elapsed + delta, CYCLE_SEC)
-			_update_phase(true)
-		_update_cross_traffic()
-
-	func _update_phase(apply_visuals: bool) -> void:
-		var next_phase := "green"
-		if _elapsed >= GREEN_SEC + AMBER_SEC:
-			next_phase = "red"
-		elif _elapsed >= GREEN_SEC:
-			next_phase = "amber"
-		if next_phase != current_phase:
-			current_phase = next_phase
-			if current_phase != "red":
-				_triggered_this_red = false
-			if apply_visuals:
-				_apply_lamp_visuals()
-		elif not apply_visuals:
-			_apply_lamp_visuals()
-
-	func _update_cross_traffic() -> void:
-		var cross_has_green := (current_phase == "red")
-		for item: Dictionary in _cross_agents:
-			var ag := item["agent"] as TrafficAgent
-			if ag == null or not is_instance_valid(ag):
-				continue
-			var base_spd := float(item["base_speed"])
-			if cross_has_green:
-				ag.cruise_speed_mps = base_spd
-				continue
-			var dx := ag.position.x - intersection_origin.x
-			var fwd := ag.get_forward_dir()
-			var approaching_center := (fwd.x * (-dx)) > 0.2
-			if approaching_center and absf(dx) > 6.8 and absf(dx) < 12.2:
-				ag.cruise_speed_mps = 0.0
-			else:
-				ag.cruise_speed_mps = base_spd
-
-	func _on_sensor_body_entered(body: Node) -> void:
-		if current_phase != "red" or _triggered_this_red:
-			return
-		if body is MotorcycleBody:
-			_triggered_this_red = true
-			if lesson_mgr != null and lesson_mgr.has_method("red_light"):
-				lesson_mgr.red_light({})
-			else:
-				var bike := body as MotorcycleBody
-				bike.coach_feedback.emit("red_light_violation", "Ran a RED traffic signal! Stop behind the white stop line.")
-
-	func _ensure_lamp_material(mi: MeshInstance3D, base_color: Color) -> StandardMaterial3D:
-		if mi == null:
-			return null
-		var mat: StandardMaterial3D = null
-		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
-			var src := mi.mesh.surface_get_material(0)
-			if src is StandardMaterial3D:
-				mat = (src as StandardMaterial3D).duplicate() as StandardMaterial3D
-		if mat == null:
-			mat = StandardMaterial3D.new()
-			mat.albedo_color = base_color
-		mat.emission_enabled = true
-		mat.emission = base_color
-		mi.material_override = mat
-		return mat
-
-	func _apply_lamp_visuals() -> void:
-		for entry: Dictionary in _lamp_mats:
-			_set_lamp_state(entry.get("red") as StandardMaterial3D, current_phase == "red", Color(0.98, 0.12, 0.10))
-			_set_lamp_state(entry.get("amber") as StandardMaterial3D, current_phase == "amber", Color(0.98, 0.68, 0.06))
-			_set_lamp_state(entry.get("green") as StandardMaterial3D, current_phase == "green", Color(0.12, 0.94, 0.28))
-
-	func _set_lamp_state(mat: StandardMaterial3D, lit: bool, base_color: Color) -> void:
-		if mat == null:
-			return
-		mat.albedo_color = base_color if lit else base_color * 0.22
-		mat.emission = base_color
-		mat.emission_energy_multiplier = 3.2 if lit else 0.06
 
 
 static func build_city(
@@ -212,7 +69,7 @@ static func build_city(
 		origin + Vector3(-cross_span, 0.0, -87.2),
 	]
 	var cross_car := _spawn_traffic(city_root, load_model_cb, "vehicles/indian_car.glb", "indian_car", cross_car_wps, 8.0, bike, traffic_dir)
-	sig_ctrl_1.register_cross_agent(cross_car, 8.0)
+	cross_car.set_meta("cross_signal", sig_ctrl_1.name)
 
 	var cross_auto_wps: Array = [
 		origin + Vector3(cross_span, 0.0, -192.6),
@@ -221,7 +78,7 @@ static func build_city(
 		origin + Vector3(cross_span, 0.0, -197.4),
 	]
 	var cross_auto := _spawn_traffic(city_root, load_model_cb, "vehicles/auto_rickshaw.glb", "auto_rickshaw", cross_auto_wps, 6.8, bike, traffic_dir)
-	sig_ctrl_2.register_cross_agent(cross_auto, 6.8)
+	cross_auto.set_meta("cross_signal", sig_ctrl_2.name)
 
 	# Roadside shopfronts with OccluderInstance3D (leaving intersections & Z=-130 +X mouth clear)
 	for i in range(14):
@@ -243,7 +100,7 @@ static func build_city(
 
 	# Sudden car-door opening hazards on both sides of the arterial
 	_spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.HazardKind.CAR_DOOR, origin + Vector3(-4.1, 0.0, -58.0), Vector3.RIGHT, bike, traffic_dir)
-	var right_door_hz: GaliHazardAI = _spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.HazardKind.CAR_DOOR, origin + Vector3(4.6, 0.0, -158.0), Vector3.LEFT, bike, traffic_dir)
+	var right_door_hz: Node3D = _spawn_hazard(city_root, load_model_cb, "vehicles/indian_car.glb", GaliHazardAI.HazardKind.CAR_DOOR, origin + Vector3(4.6, 0.0, -158.0), Vector3.LEFT, bike, traffic_dir)
 	right_door_hz.rotation_degrees.y = 180.0
 
 	# Crosswalk pedestrian stepping off curb before Intersection 2
@@ -276,14 +133,6 @@ static func build_city(
 		_place_prop(city_root, load_model_cb, p_model, origin + p_off, -90.0)
 
 	# GTA-style streaming city population for CityArterial
-	var life_dir := CityLifeDirector.new()
-	life_dir.name = "CityArterialLifeDirector"
-	city_root.add_child(life_dir)
-	life_dir.setup(city_root, "city_arterial", origin, bike, traffic_dir, load_model_cb, WorldBuilder.get_density_scale())
-	if WorldBuilder.time_of_day == "dusk":
-		life_dir.set_dusk_mode(true)
-
-	# Standalone end-of-road barriers (Bug E1)
 	if is_standalone:
 		_build_end_barrier(city_root, "CityBarrierStart", Vector3(12.2, 1.3, 0.9), origin + Vector3(0.0, 0.65, 9.2), load_model_cb, mats)
 		_build_end_barrier(city_root, "CityBarrierEnd", Vector3(12.2, 1.3, 0.9), origin + Vector3(0.0, 0.65, -269.2), load_model_cb, mats)
@@ -300,7 +149,7 @@ static func build_city(
 	c_sb.collision_layer = 4
 	c_sb.collision_mask = 0
 	c_sb.physics_material_override = c_pm
-	c_sb.add_to_group("road_barrier")
+	c_sb.add_to_group("road_barrier", true)
 	var x_edge := 6.0
 	var cross_hw := cross_width * 0.5
 	var c_walls: Array = [
@@ -451,7 +300,7 @@ static func build_highway(
 	h_sb.collision_layer = 4
 	h_sb.collision_mask = 0
 	h_sb.physics_material_override = h_pm
-	h_sb.add_to_group("road_barrier")
+	h_sb.add_to_group("road_barrier", true)
 	var h_walls: Array = [
 		[Vector3(0.36, 1.5, hw_len + 0.8), origin + Vector3(12.5, 0.75, hw_center_z)],
 		[Vector3(0.36, 1.5, hw_len + 0.8), origin + Vector3(-12.5, 0.75, hw_center_z)],
@@ -502,7 +351,7 @@ static func _build_city_intersection(
 	load_model_cb: Callable,
 	lesson_mgr: RideCoach,
 	mats: Dictionary
-) -> TrafficSignalController:
+) -> Node3D:
 	var id_num: int = int(absf(z_center))
 	# Cross-street asphalt decks split flush at CityRoad edges (X = ±5.8) so nothing overlaps/Z-fights
 	var side_w: float = maxf((cross_width - 11.6) * 0.5, 1.0)
@@ -532,17 +381,28 @@ static func _build_city_intersection(
 	_build_multimesh_boxes(parent, "Crosswalk_%d" % id_num, Vector3(0.65, 0.02, 2.2), mats["white_paint"], zebra_positions)
 
 	# Cycling traffic signal controller + signals + red-light violation sensor
-	var ctrl := TrafficSignalController.new()
+	var ctrl := Node3D.new()
 	ctrl.name = "TrafficSignalController_%d" % id_num
 	ctrl.position = origin + Vector3(0.0, 0.0, z_center)
 	parent.add_child(ctrl)
 
 	var sig_n := _place_prop(parent, load_model_cb, "props/traffic_signal.glb", origin + Vector3(5.9, 0.0, z_center + 6.5), 0.0)
 	var sig_s := _place_prop(parent, load_model_cb, "props/traffic_signal.glb", origin + Vector3(-5.9, 0.0, z_center - 6.5), 180.0)
-	ctrl.register_signal_prop(sig_n)
-	ctrl.register_signal_prop(sig_s)
-	ctrl.attach_red_light_sensor(Vector3(2.8, 1.0, 4.8), Vector3(5.6, 2.4, 2.2))
-	ctrl.configure(origin + Vector3(0.0, 0.0, z_center), phase_offset, lesson_mgr)
+	sig_n.name = "North_%d" % id_num
+	sig_s.name = "South_%d" % id_num
+	ctrl.set_meta("lamps", [sig_n.name, sig_s.name])
+	ctrl.set_meta("offset", phase_offset)
+	var area := Area3D.new()
+	area.name = "RedLightSensor"
+	area.position = Vector3(2.8, 1.0, 4.8)
+	area.collision_layer = 0
+	area.collision_mask = 1
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(5.6, 2.4, 2.2)
+	col.shape = box
+	area.add_child(col)
+	ctrl.add_child(area)
 	return ctrl
 
 
@@ -672,7 +532,7 @@ static func _make_box_static(
 	sb.rotation_degrees = rot_deg
 	sb.collision_layer = 1
 	if not group_tag.is_empty():
-		sb.add_to_group(group_tag)
+		sb.add_to_group(group_tag, true)
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -735,7 +595,7 @@ static func _place_prop(
 		holder.add_child(inst)
 	if not group_tag.is_empty():
 		var sb := StaticBody3D.new()
-		sb.add_to_group(group_tag)
+		sb.add_to_group(group_tag, true)
 		var col := CollisionShape3D.new()
 		var b := BoxShape3D.new()
 		if group_tag == "surface_speed_breaker":
@@ -771,16 +631,14 @@ static func _spawn_traffic(
 	bike: MotorcycleBody,
 	traffic_dir: TrafficDirector,
 	is_wrong_side: bool = false
-) -> TrafficAgent:
+) -> Node3D:
 	var typed_wps: Array[Vector3] = []
 	for p: Variant in wps:
 		typed_wps.append(p as Vector3)
-	var ag := TrafficAgent.new()
-	parent.add_child(ag)
-	ag.setup_vehicle(_resolve_model(load_model_cb, rel_model), vtype, typed_wps, speed_mps, bike, is_wrong_side)
-	if traffic_dir != null:
-		traffic_dir.register_agent(ag)
-	return ag
+	var marker := Node3D.new()
+	marker.set_meta("vehicle", [rel_model, vtype, typed_wps, speed_mps, is_wrong_side])
+	parent.add_child(marker)
+	return marker
 
 
 static func _spawn_hazard(
@@ -792,11 +650,49 @@ static func _spawn_hazard(
 	cross_dir: Vector3,
 	bike: MotorcycleBody,
 	traffic_dir: TrafficDirector
-) -> GaliHazardAI:
-	var hz := GaliHazardAI.new()
-	hz.position = pos
-	parent.add_child(hz)
-	hz.setup_hazard(_resolve_model(load_model_cb, rel_model), kind, cross_dir, bike)
-	if traffic_dir != null:
-		traffic_dir.register_hazard(hz)
-	return hz
+) -> Node3D:
+	var marker := Node3D.new()
+	marker.position = pos
+	marker.set_meta("hazard", [rel_model, kind, cross_dir])
+	parent.add_child(marker)
+	return marker
+
+
+func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("A rendering device is required for MultiMesh data")
+		quit(1)
+		return
+	call_deferred("_pack")
+
+
+func _assign(branch: Node, scene: Node) -> void:
+	for child in branch.get_children():
+		child.owner = scene
+		if child.scene_file_path.is_empty():
+			_assign(child, scene)
+
+
+func _pack() -> void:
+	for road: String in ["City", "Highway"]:
+		for solo in [true, false]:
+			var holder := Node3D.new()
+			var data: Dictionary
+			if road == "City":
+				data = build_city(holder, Vector3.ZERO, Callable(), null, null, null, solo)
+			else:
+				data = build_highway(holder, Vector3.ZERO, Callable(), null, null, solo)
+			var branch := holder.get_child(0)
+			branch.set_meta("course_plan", data)
+			_assign(branch, branch)
+			var packed := PackedScene.new()
+			var result := packed.pack(branch)
+			var file := road + ("Solo" if solo else "Free")
+			if result == OK:
+				result = ResourceSaver.save(packed, "res://scenes/worlds/%s.scn" % file, ResourceSaver.FLAG_COMPRESS)
+			print(file, " nodes ", packed.get_state().get_node_count(), " result ", result)
+			holder.free()
+			if result != OK:
+				quit(result)
+				return
+	quit()

@@ -85,26 +85,7 @@ pub(crate) fn attach(
         .instantiate()
         .unwrap()
         .cast::<Node3D>();
-    let mut plan = scene
-        .get_meta("course_plan")
-        .to::<VarDictionary>()
-        .duplicate_deep();
-    let mut spawn = plan.at("spawn").to::<Transform3D>();
-    spawn.origin += origin;
-    plan.set("spawn", spawn);
-    let mut points = plan.at("checkpoints").to::<Array<Vector3>>();
-    for i in 0..points.len() {
-        let p = points.at(i) + origin;
-        points.set(i, p);
-    }
-    for mut row in plan
-        .at("turn_zones")
-        .to::<Array<VarDictionary>>()
-        .iter_shared()
-    {
-        let pos = row.at("pos").to::<Vector3>() + origin;
-        row.set("pos", pos);
-    }
+    let plan = plan_at(&scene, origin);
     if rto && coach.is_some() {
         let mut sensors = CourseSensors::new_alloc();
         sensors.bind_mut().coach = coach;
@@ -137,5 +118,29 @@ pub(crate) fn attach(
         parent.add_child(&spatial);
     }
     scene.free();
+    plan
+}
+
+pub(crate) fn plan_at(scene: &Gd<Node3D>, origin: Vector3) -> VarDictionary {
+    let mut plan = scene
+        .get_meta("course_plan")
+        .to::<VarDictionary>()
+        .duplicate_deep();
+    let mut spawn = plan.at("spawn").to::<Transform3D>();
+    spawn.origin += origin;
+    plan.set("spawn", spawn);
+    let mut points = plan.at("checkpoints").to::<Array<Vector3>>();
+    for i in 0..points.len() {
+        let p = points.at(i) + origin;
+        points.set(i, p);
+    }
+    for mut row in plan
+        .at("turn_zones")
+        .to::<Array<VarDictionary>>()
+        .iter_shared()
+    {
+        let pos = row.at("pos").to::<Vector3>() + origin;
+        row.set("pos", pos);
+    }
     plan
 }

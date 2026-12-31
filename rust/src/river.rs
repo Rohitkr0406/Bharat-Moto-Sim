@@ -131,30 +131,6 @@ pub(crate) fn assemble(
             label.set(field, &row.at(field));
         }
     }
-    let actor = |i| {
-        actors
-            .at(i)
-            .to::<Gd<Resource>>()
-            .call("new", &[])
-            .to::<Gd<Node>>()
-    };
-    let asset = |name: GString| {
-        if model.is_valid() {
-            let mut args = VarArray::new();
-            args.push(&name.to_variant());
-            let scene = model.callv(&args);
-            if !scene.is_nil() {
-                return scene;
-            }
-        }
-        let path = format!("res://assets/models/{name}");
-        let mut loader = ResourceLoader::singleton();
-        if loader.exists(&path) {
-            loader.load(&path).to_variant()
-        } else {
-            Variant::nil()
-        }
-    };
     let mut director = traffic.try_to::<Gd<Node>>().ok();
     let graph = StreetMap::marine();
     let map = graph.bind();
@@ -169,13 +145,13 @@ pub(crate) fn assemble(
         let spec = item.to::<VarDictionary>();
         let wrong = spec.get("wrong_side").is_some_and(|v| v.to::<bool>());
         let (width, wps) = route(&map, &spec, origin, wrong);
-        let mut a = actor(0);
+        let mut a = actor(&actors, 0);
         a.set("lane_offset_from_center", &width.to_variant());
         root.add_child(&a);
         a.call(
             "setup_vehicle",
             &[
-                asset(spec.at("model").to()),
+                asset(&model, spec.at("model").to()),
                 spec.at("type"),
                 wps.to_variant(),
                 spec.at("speed"),
@@ -188,7 +164,7 @@ pub(crate) fn assemble(
         }
     }
     for id in ["kurji_park", "lct_ghat"] {
-        let mut h = actor(1);
+        let mut h = actor(&actors, 1);
         h.set(
             "position",
             &(map.position_3d(id.into()) + Vector3::new(0., 0., 11.2)).to_variant(),
@@ -197,7 +173,7 @@ pub(crate) fn assemble(
         h.call(
             "setup_hazard",
             &[
-                asset("props/ped_kurta.glb".into()),
+                asset(&model, "props/ped_kurta.glb".into()),
                 0.to_variant(),
                 Vector3::FORWARD.to_variant(),
                 bike.clone(),
@@ -207,7 +183,7 @@ pub(crate) fn assemble(
             td.call("register_hazard", &[h.to_variant()]);
         }
     }
-    let mut life = actor(2);
+    let mut life = actor(&actors, 2);
     life.set_name("MarineDriveCityLifeDirector");
     root.add_child(&life);
     life.call(
@@ -248,4 +224,28 @@ pub(crate) fn assemble(
     result.set("checkpoints", &checkpoints);
     result.set("turn_zones", &turns);
     result
+}
+pub(crate) fn actor(actors: &VarArray, i: usize) -> Gd<Node> {
+    actors
+        .at(i)
+        .to::<Gd<Resource>>()
+        .call("new", &[])
+        .to::<Gd<Node>>()
+}
+pub(crate) fn asset(model: &Callable, name: GString) -> Variant {
+    if model.is_valid() {
+        let mut args = VarArray::new();
+        args.push(&name.to_variant());
+        let scene = model.callv(&args);
+        if !scene.is_nil() {
+            return scene;
+        }
+    }
+    let path = format!("res://assets/models/{name}");
+    let mut loader = ResourceLoader::singleton();
+    if loader.exists(&path) {
+        loader.load(&path).to_variant()
+    } else {
+        Variant::nil()
+    }
 }

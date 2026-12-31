@@ -10,6 +10,38 @@ struct RideWorld {
 #[godot_api]
 impl RideWorld {
     #[func]
+    fn city(
+        parent: Gd<Node3D>,
+        origin: Vector3,
+        model: Callable,
+        bike: Variant,
+        traffic: Variant,
+        lessons: Option<Gd<Node>>,
+        solo: bool,
+        density: f64,
+        dusk: bool,
+        actors: VarArray,
+    ) -> VarDictionary {
+        crate::city::build(
+            parent, origin, model, bike, traffic, lessons, solo, density, dusk, actors, false,
+        )
+    }
+    #[func]
+    fn highway(
+        parent: Gd<Node3D>,
+        origin: Vector3,
+        model: Callable,
+        bike: Variant,
+        traffic: Variant,
+        solo: bool,
+        actors: VarArray,
+    ) -> VarDictionary {
+        crate::city::build(
+            parent, origin, model, bike, traffic, None, solo, 1., false, actors, true,
+        )
+    }
+
+    #[func]
     fn yard(
         parent: Gd<Node3D>,
         origin: Vector3,
