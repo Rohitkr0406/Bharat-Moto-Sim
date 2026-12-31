@@ -86,23 +86,8 @@ func _build(key: Vector2i) -> void:
 	# CPU data only. No rendering or physics server calls while the scene tree
 	# might be waiting for this task during teardown.
 	var rec: Dictionary = records[key]
-	var modules: Dictionary = rec.modules.duplicate()
-	modules.merge(rec.props)
-	var origin := Vector3(center(key).x,0,center(key).y)
-	for id: String in modules:
-		var entry: Dictionary = modules[id].duplicate()
-		var shop := id.begins_with("patna_shopfront") or id.begins_with("patna_narrow_shop")
-		var tint := int(id.get_slice("|",1))
-		var shutters: Array[int] = entry.shutters
-		if not shop:
-			shutters = []
-			shutters.resize(entry.xfs.size())
-		var buffer := RideMath.instances(entry.xfs,shutters,origin,true)
-		for i in range(17,buffer.size(),20):
-			buffer[i] = tint + 1
-		entry.buffer = buffer
-		modules[id] = entry
-	prepared = modules
+	var pos := center(key)
+	prepared = RideMath.build_cell(rec.modules, rec.props, Vector3(pos.x, 0, pos.y))
 
 func _attach(key: Vector2i) -> void:
 	var branch := _new_cell(key)

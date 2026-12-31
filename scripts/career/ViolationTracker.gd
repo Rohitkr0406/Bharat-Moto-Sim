@@ -74,55 +74,15 @@ func set_rto_section(section_id: String) -> void:
 func complete_rto_section(section_id: String, passed: bool = true, penalty: int = 0, note: String = "") -> void:
 	if not rto_sections.has(section_id):
 		return
-	var sec_dict: Dictionary = rto_sections[section_id]
-	if str(sec_dict.get("status", "")) == "failed":
-		return
-	if penalty > 0:
-		sec_dict["score"] = maxi(0, int(sec_dict.get("score", 100)) - penalty)
-	if not note.is_empty():
-		(sec_dict["notes"] as Array).append(note)
-	if not passed or int(sec_dict.get("score", 0)) <= 0:
-		sec_dict["status"] = "failed"
-		sec_dict["score"] = 0
-	else:
-		sec_dict["status"] = "passed"
+	RideRules.finish_section(rto_sections[section_id], passed, penalty, note)
 
 
 func finalize_rto_sections() -> void:
-	for sec in RTO_SECTION_ORDER:
-		var sec_dict: Dictionary = rto_sections[sec]
-		var st := str(sec_dict.get("status", "pending"))
-		if st == "pending":
-			if rto_failed:
-				sec_dict["status"] = "not_reached"
-				sec_dict["score"] = 0
-			else:
-				sec_dict["status"] = "passed"
-		elif st == "in_progress":
-			if rto_failed:
-				sec_dict["status"] = "failed"
-				if int(sec_dict.get("score", 100)) == 100:
-					sec_dict["score"] = 0
-			else:
-				sec_dict["status"] = "passed"
+	RideMath.finalize(rto_sections, rto_failed)
 
 
 func record_milestone(code: String, label: String = "", details: Dictionary = {}) -> bool:
-	var is_first := not milestones.has(code)
-	if is_first:
-		milestones[code] = {
-			"count": 1,
-			"label": label if not label.is_empty() else code,
-			"details": details.duplicate(),
-			"t_ms": Time.get_ticks_msec(),
-		}
-	else:
-		var entry: Dictionary = milestones[code]
-		entry["count"] = int(entry.get("count", 0)) + 1
-		if not details.is_empty():
-			entry["details"] = details.duplicate()
-		entry["t_ms"] = Time.get_ticks_msec()
-	return is_first
+	return RideRules.milestone(milestones, code, label, details, Time.get_ticks_msec())
 
 
 func has_milestone(code: String) -> bool:
@@ -134,36 +94,11 @@ func get_milestone_count() -> int:
 
 
 func record_fault(code: String, details: Dictionary = {}) -> void:
-	faults[code] = int(faults.get(code, 0)) + 1
-	event_log.append({
-		"code": code,
-		"details": details,
-		"t_ms": Time.get_ticks_msec(),
-	})
-
-	var section := _resolve_fault_section(code, details)
-	if rto_mode and rto_sections.has(section):
-		var sec_dict: Dictionary = rto_sections[section]
-		sec_dict["faults"] = int(sec_dict.get("faults", 0)) + 1
-		(sec_dict["notes"] as Array).append(code)
-		var is_fatal := (code in RTO_INSTANT_FAIL_CODES) or code.begins_with("stall_")
-		if is_fatal:
-			sec_dict["status"] = "failed"
-			sec_dict["score"] = 0
-			if not rto_failed:
-				rto_failed = true
-				rto_fail_reason = code
-		else:
-			var penalty := _non_fatal_section_penalty(code)
-			var new_score := maxi(0, int(sec_dict.get("score", 100)) - penalty)
-			sec_dict["score"] = new_score
-			if new_score <= 0:
-				sec_dict["status"] = "failed"
-	elif rto_mode:
-		if (code in RTO_INSTANT_FAIL_CODES) or code.begins_with("stall_"):
-			if not rto_failed:
-				rto_failed = true
-				rto_fail_reason = code
+	var fatal := RideMath.record_fault(faults, event_log, rto_sections, code, details,
+		_resolve_fault_section(code, details), Time.get_ticks_msec(), rto_mode, code in RTO_INSTANT_FAIL_CODES)
+	if fatal and not rto_failed:
+		rto_failed = true
+		rto_fail_reason = code
 
 
 func _resolve_fault_section(code: String, details: Dictionary) -> String:
@@ -182,11 +117,7 @@ func get_fault_count(code: String) -> int:
 
 
 func get_stall_count() -> int:
-	var count := 0
-	for k in faults.keys():
-		if str(k).begins_with("stall_"):
-			count += int(faults[k])
-	return count
+	return RideMath.tally(faults, true)
 
 
 func get_rto_counts() -> Dictionary:
@@ -218,17 +149,11 @@ func get_rto_subscores() -> Dictionary:
 
 
 func compute_rto_score() -> int:
-	var total := 0
-	for sec in RTO_SECTION_ORDER:
-		total += int(rto_sections.get(sec, {}).get("score", 0))
-	return int(round(float(total) / float(RTO_SECTION_ORDER.size())))
+	return RideRules.score(rto_sections)
 
 
 func total_faults() -> int:
-	var sum := 0
-	for k in faults.keys():
-		sum += int(faults[k])
-	return sum
+	return RideMath.tally(faults, false)
 
 
 func compute_stars() -> int:

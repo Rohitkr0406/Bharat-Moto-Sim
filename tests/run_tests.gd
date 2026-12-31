@@ -15,9 +15,13 @@ func _process(_delta: float) -> bool:
 	print("=== Bharat Moto Sim Headless Test Suite ===")
 	TestDrivetrain.run()
 	TestPhysics.run(self)
+	var baseline_failures := TestDrivetrain._failures + TestPhysics._failures
+	print("=== Repeat drivetrain and physics assertions on Rust ===")
+	TestDrivetrain.run(true)
+	TestPhysics.run(self, true)
 	TestRtoHud.run(self)
 	TestSmoke.run(self)
-	if TestDrivetrain._failures > 0 or TestPhysics._failures > 0 or TestRtoHud._failures > 0 or TestSmoke._failures > 0:
+	if baseline_failures > 0 or TestDrivetrain._failures > 0 or TestPhysics._failures > 0 or TestRtoHud._failures > 0 or TestSmoke._failures > 0:
 		push_error("=== HEADLESS TESTS FAILED ===")
 		quit(1)
 		return false

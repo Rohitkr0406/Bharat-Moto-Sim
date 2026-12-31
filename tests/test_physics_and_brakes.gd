@@ -10,7 +10,7 @@ static func assert_true(cond: bool, msg: String) -> void:
 		assert(false, msg)
 
 
-static func run(tree: SceneTree) -> void:
+static func run(tree: SceneTree, native := false) -> void:
 	_failures = 0
 	print("[TEST] Running test_physics_and_brakes...")
 	var root := Node3D.new()
@@ -51,6 +51,7 @@ static func run(tree: SceneTree) -> void:
 	root.add_child(gravel_floor)
 
 	var bike := MotorcycleBody.new()
+	bike.use_native = native
 	bike.config = BikeConfig.new()
 	root.add_child(bike)
 

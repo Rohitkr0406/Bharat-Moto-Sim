@@ -23,7 +23,7 @@ def capture(adb, path, seconds):
                     raise RuntimeError("Game restarted. Start a fresh capture.")
                 game = pid
                 for line in read("logcat", "-d", "--pid=" + pid, "-s", "godot").splitlines():
-                    if line not in seen and re.search(r"PERF (tick|hitch|event|load|chunk|cost|BENCH)\b", line):
+                    if line not in seen and re.search(r"PERF (tick|hitch|event|load|mode|chunk|cost|BENCH)\b", line):
                         seen.add(line)
                         print(line, file=log)
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired):

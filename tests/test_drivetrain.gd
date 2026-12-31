@@ -10,7 +10,7 @@ static func assert_true(cond: bool, msg: String) -> void:
 		assert(false, msg)
 
 
-static func run() -> void:
+static func run(native := false) -> void:
 	_failures = 0
 	print("[TEST] Running test_drivetrain...")
 	var cfg := BikeConfig.new()
@@ -19,6 +19,7 @@ static func run() -> void:
 		"Total gear ratio must include primary_reduction (P1)")
 	assert_true(absf(cfg.max_lean_deg - 35.0) < 0.1, "Commuter max_lean_deg must be 35.0 deg (P8)")
 	var dt := Drivetrain.new(cfg)
+	dt.use_native = native
 
 	# 1. Pre-ride safety & Kick-Start checks
 	# Ignition OFF & Kill switch OFF fail cleanly

@@ -323,14 +323,8 @@ func _is_cone_target(target_name: String) -> bool:
 func _on_riding_fault(code: String, details: Dictionary) -> void:
 	if _is_finished:
 		return
-	if active_lesson.get("rto", false) and code == "stopped_with_bars_turned":
-		tracker.record_fault("rto_foot_down", details)
-	elif code == "shift_grind_no_clutch" or code == "shift_without_clutch":
-		tracker.record_fault("shift_without_clutch", details)
-	elif code == "collision" and _is_cone_target(str(details.get("target", ""))):
-		tracker.record_fault("cone_hit", details)
-	else:
-		tracker.record_fault(code, details)
+	var mapped := RideRules.riding_fault(code, bool(active_lesson.get("rto", false)), str(details.get("target", "")))
+	tracker.record_fault(mapped, details)
 	if code == "blind_spot_no_horn":
 		_blind_spot_horn_misses += 1
 	if tracker.rto_failed and active_lesson.get("rto", false):
@@ -374,30 +368,32 @@ func _process(delta: float) -> void:
 			var r_col: Object = bike_ref.rear_ray.get_collider()
 			var f_name: String = str((f_col as Node).name) if f_col is Node else ""
 			var r_name: String = str((r_col as Node).name) if r_col is Node else ""
-			if f_name == "RTOBalancePlank" or r_name == "RTOBalancePlank":
+			var distance := bike_ref.global_position.distance_to(checkpoints[current_cp_idx]) if current_cp_idx < checkpoints.size() else 0.0
+			var plank := RideMath.plank(f_name == "RTOBalancePlank" or r_name == "RTOBalancePlank",
+				_on_balance_plank, bike_ref.front_grounded and bike_ref.rear_grounded, distance)
+			if plank > 0:
 				_on_balance_plank = true
-			elif _on_balance_plank and bike_ref.front_grounded and bike_ref.rear_grounded:
-				if f_name != "RTOBalancePlank" and r_name != "RTOBalancePlank":
-					if current_cp_idx < checkpoints.size() and bike_ref.global_position.distance_to(checkpoints[current_cp_idx]) > 4.8:
-						notify_rto_plank_off()
-						return
+			elif plank < 0:
+				notify_rto_plank_off()
+				return
 
 		if tracker.active_rto_section == "slope_hold":
-			if bike_ref.road_grade_rad > 0.08 and bike_ref.speed_kmh < 2.2 and (bike_ref.rear_brake_input > 0.15 or bike_ref.drivetrain.in_biting_zone):
-				_slope_stop_timer += maxf(delta, 0.0)
-				if _slope_stop_timer >= 0.4:
-					_slope_hold_verified = true
+			_slope_stop_timer = RideMath.slope_time(_slope_stop_timer, delta, bike_ref.road_grade_rad,
+				bike_ref.speed_kmh, bike_ref.rear_brake_input, bike_ref.drivetrain.in_biting_zone)
+			if _slope_stop_timer >= 0.4:
+				_slope_hold_verified = true
 
 	# Indicator-before-turn verification
 	for tz in _turn_check_zones:
 		if bool(tz.get("checked", false)):
 			continue
 		var tz_pos: Vector3 = tz["pos"]
-		if bike_ref.global_position.distance_to(tz_pos) < 6.0:
+		var need := str(tz["dir"])
+		var signal_result := RideMath.turn(bike_ref.global_position.distance_to(tz_pos), need,
+			bike_ref.left_indicator_on, bike_ref.right_indicator_on)
+		if signal_result != 0:
 			tz["checked"] = true
-			var need := str(tz["dir"])
-			var ok := (need == "left" and bike_ref.left_indicator_on) or (need == "right" and bike_ref.right_indicator_on)
-			if not ok:
+			if signal_result < 0:
 				var fault_details := {"expected": need}
 				if active_lesson.get("rto", false):
 					fault_details["section"] = "t_junction"
@@ -409,8 +405,9 @@ func _process(delta: float) -> void:
 	# Checkpoint progression (disabled in mission-free Free Roam mode)
 	if not free_roam_mode and current_cp_idx < checkpoints.size():
 		var target := checkpoints[current_cp_idx]
-		if bike_ref.global_position.distance_to(target) < 4.5:
-			current_cp_idx += 1
+		var next := RideMath.checkpoint(current_cp_idx, checkpoints.size(), free_roam_mode, bike_ref.global_position.distance_to(target))
+		if next != current_cp_idx:
+			current_cp_idx = next
 			if active_lesson.get("rto", false):
 				_advance_rto_section_on_checkpoint(current_cp_idx, checkpoints.size())
 			if current_cp_idx >= checkpoints.size():
@@ -447,26 +444,15 @@ func _update_clutch_stop_and_relaunch_milestones() -> void:
 
 
 func _advance_rto_section_on_checkpoint(cp_idx: int, total_cps: int) -> void:
-	match cp_idx:
-		2:
-			tracker.complete_rto_section("figure_8", true)
-			tracker.set_rto_section("balance_plank")
-			rto_section_changed.emit("balance_plank", str(ViolationTracker.RTO_SECTION_LABELS["balance_plank"]))
-		3:
-			tracker.complete_rto_section("balance_plank", true)
-			tracker.set_rto_section("slope_hold")
-			rto_section_changed.emit("slope_hold", str(ViolationTracker.RTO_SECTION_LABELS["slope_hold"]))
-		4:
-			var note := "slope_stop_verified" if _slope_hold_verified else ""
-			tracker.complete_rto_section("slope_hold", true, 0, note)
-			if total_cps > 4:
-				tracker.set_rto_section("t_junction")
-				rto_section_changed.emit("t_junction", str(ViolationTracker.RTO_SECTION_LABELS["t_junction"]))
-			else:
-				tracker.complete_rto_section("t_junction", true)
-		_:
-			if cp_idx >= 5 and cp_idx >= total_cps:
-				tracker.complete_rto_section("t_junction", true)
+	var transitions := RideRules.sections(cp_idx, total_cps)
+	for i in ViolationTracker.RTO_SECTION_ORDER.size():
+		var id: String = ViolationTracker.RTO_SECTION_ORDER[i]
+		if transitions & (1 << i):
+			var note := "slope_stop_verified" if id == "slope_hold" and _slope_hold_verified else ""
+			tracker.complete_rto_section(id, true, 0, note)
+		if transitions & (16 << i):
+			tracker.set_rto_section(id)
+			rto_section_changed.emit(id, str(ViolationTracker.RTO_SECTION_LABELS[id]))
 
 
 func _finish_lesson() -> void:

@@ -151,6 +151,14 @@ func cycle_control_mode() -> ControlMode:
 
 
 func filter_gyro_roll(raw_roll: float, delta: float, gyro_z_rate: float = 0.0) -> float:
+	if is_instance_valid(bike_body) and bike_body.use_native:
+		var state := RideRules.gyro(PackedFloat64Array([raw_roll, _prev_raw_roll, _filtered_roll,
+			_filtered_roll_rate, gyro_z_rate, delta]), PackedFloat64Array([gyro_derivative_hz,
+			gyro_smooth_min_hz, gyro_smooth_max_hz, tilt_deadzone, gyro_countersteer_boost]))
+		_prev_raw_roll = raw_roll
+		_filtered_roll = state[0]
+		_filtered_roll_rate = state[1]
+		return _filtered_roll
 	var dt := maxf(delta, 0.0001)
 	var err := wrapf(raw_roll - _filtered_roll, -PI, PI)
 	var inst_rate := wrapf(raw_roll - _prev_raw_roll, -PI, PI) / dt
@@ -191,6 +199,9 @@ func compute_speed_steer_scale(speed_kmh: float) -> float:
 
 
 func _apply_steer_response(raw_steer: float, speed_kmh: float) -> float:
+	if is_instance_valid(bike_body) and bike_body.use_native:
+		return RideRules.response(raw_steer, speed_kmh, speed_steer_low_kmh,
+			speed_steer_high_kmh, speed_steer_min_scale, steer_nonlinearity)
 	var clamped := clampf(raw_steer, -1.0, 1.0)
 	var mag := absf(clamped)
 	var shaped := signf(clamped) * lerpf(mag, mag * mag, clampf(steer_nonlinearity, 0.0, 1.0))
@@ -231,10 +242,14 @@ func _process(delta: float) -> void:
 				steer = _apply_steer_response(active_roll * tilt_sensitivity, speed_kmh)
 	else:
 		# Dual-Thumb Touch, 4-Finger Claw, or desktop mouse-touch testing
-		var target_touch := (1.0 if touch_steer_right else 0.0) - (1.0 if touch_steer_left else 0.0)
-		var is_reversing := (target_touch != 0.0 and signf(target_touch) != signf(_touch_steer_smoothed) and absf(_touch_steer_smoothed) > 0.05)
-		var rate := touch_steer_return_rate if (target_touch == 0.0 or is_reversing) else touch_steer_rise_rate
-		_touch_steer_smoothed = move_toward(_touch_steer_smoothed, target_touch, rate * delta)
+		if bike_body.use_native:
+			_touch_steer_smoothed = RideRules.touch(touch_steer_left, touch_steer_right, _touch_steer_smoothed,
+				delta, touch_steer_rise_rate, touch_steer_return_rate)
+		else:
+			var target_touch := (1.0 if touch_steer_right else 0.0) - (1.0 if touch_steer_left else 0.0)
+			var is_reversing := (target_touch != 0.0 and signf(target_touch) != signf(_touch_steer_smoothed) and absf(_touch_steer_smoothed) > 0.05)
+			var rate := touch_steer_return_rate if (target_touch == 0.0 or is_reversing) else touch_steer_rise_rate
+			_touch_steer_smoothed = move_toward(_touch_steer_smoothed, target_touch, rate * delta)
 
 		if absf(touch_steer_drag) > 0.01:
 			steer = _apply_steer_response(touch_steer_drag, speed_kmh)

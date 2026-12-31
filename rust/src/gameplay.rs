@@ -9,13 +9,44 @@ struct RideMath {
 #[godot_api]
 impl RideMath {
     #[func]
+    fn build_cell(modules: VarDictionary, props: VarDictionary, origin: Vector3) -> VarDictionary {
+        // Operate on a private output map. The recipes stay read-only on the worker.
+        let mut result = VarDictionary::new();
+        for source in [modules, props] {
+            for (key, value) in source.iter_shared() {
+                if result.contains_key(&key) {
+                    continue;
+                }
+                let id = key.to::<GString>().to_string();
+                let shop = id.starts_with("patna_shopfront") || id.starts_with("patna_narrow_shop");
+                let tint = id
+                    .split('|')
+                    .nth(1)
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .unwrap_or(0);
+                let mut entry = value.to::<VarDictionary>().duplicate_shallow();
+                let buffer = Self::instances(
+                    entry.at("xfs").to(),
+                    entry.at("shutters").to(),
+                    origin,
+                    shop,
+                    tint,
+                );
+                entry.set("buffer", &buffer);
+                result.set(&key, &entry);
+            }
+        }
+        result
+    }
+
     fn instances(
         xfs: Array<Transform3D>,
         shutters: Array<i64>,
         origin: Vector3,
         shop: bool,
+        tint: u8,
     ) -> PackedFloat32Array {
-        let mut buffer = Vec::with_capacity(xfs.len() * if shop { 20 } else { 16 });
+        let mut buffer = Vec::with_capacity(xfs.len() * 20);
         for (i, xf) in xfs.iter_shared().enumerate() {
             let o = xf.origin - origin;
             for (row, offset) in xf.basis.rows.iter().zip([o.x, o.y, o.z]) {
@@ -23,9 +54,8 @@ impl RideMath {
             }
             let w = 0.89 + ((i * 37 + (o.z.abs() * 13.) as usize) % 17) as f32 * 0.01;
             buffer.extend([w, w * 0.99, w * 0.97, 1.]);
-            if shop {
-                buffer.extend([(shutters.at(i) as f32 + 0.5) / 8., 0., 0., 0.]);
-            }
+            let shutter = if shop { shutters.at(i) as f32 } else { 0. };
+            buffer.extend([(shutter + 0.5) / 8., tint as f32 + 1., 0., 0.]);
         }
         PackedFloat32Array::from(buffer.as_slice())
     }
@@ -110,5 +140,132 @@ impl RideMath {
             }
         }
         state
+    }
+
+    #[func]
+    fn turn(distance: f64, side: GString, left: bool, right: bool) -> i32 {
+        if distance >= 6. {
+            return 0;
+        }
+        if (side == "left" && left) || (side == "right" && right) {
+            1
+        } else {
+            -1
+        }
+    }
+
+    #[func]
+    fn checkpoint(index: i32, total: i32, free: bool, distance: f64) -> i32 {
+        if !free && index < total && distance < 4.5 {
+            index + 1
+        } else {
+            index
+        }
+    }
+
+    #[func]
+    fn slope_time(timer: f64, dt: f64, grade: f64, speed: f64, rear: f64, bite: bool) -> f64 {
+        if grade > 0.08 && speed < 2.2 && (rear > 0.15 || bite) {
+            timer + dt.max(0.)
+        } else {
+            timer
+        }
+    }
+
+    #[func]
+    fn plank(on_plank: bool, entered: bool, grounded: bool, distance: f64) -> i32 {
+        if on_plank {
+            1
+        } else if entered && grounded && distance > 4.8 {
+            -1
+        } else {
+            0
+        }
+    }
+
+    #[func]
+    fn fault(code: GString, score: i32, fatal_code: bool) -> i32 {
+        // -1 is an immediate failure. A zero only fails the section.
+        if fatal_code || code.to_string().starts_with("stall_") {
+            -1
+        } else {
+            (score - Self::penalty(code)).max(0)
+        }
+    }
+
+    #[func]
+    fn tally(faults: VarDictionary, stalls_only: bool) -> i64 {
+        faults
+            .iter_shared()
+            .filter(|(key, _)| {
+                !stalls_only || key.to::<GString>().to_string().starts_with("stall_")
+            })
+            .map(|(_, v)| v.to::<i64>())
+            .sum()
+    }
+
+    #[func]
+    fn finalize(sections: VarDictionary, failed: bool) -> i32 {
+        let mut total = 0;
+        for (_, item) in sections.iter_shared() {
+            let mut row = item.to::<VarDictionary>();
+            let status = row.at("status").to::<GString>().to_string();
+            if status == "pending" || status == "in_progress" {
+                if failed {
+                    row.set(
+                        "status",
+                        if status == "pending" {
+                            "not_reached"
+                        } else {
+                            "failed"
+                        },
+                    );
+                    if status == "pending" || row.at("score").to::<i32>() == 100 {
+                        row.set("score", 0);
+                    }
+                } else {
+                    row.set("status", "passed");
+                }
+            }
+            total += row.at("score").to::<i32>();
+        }
+        total
+    }
+
+    #[func]
+    fn record_fault(
+        mut faults: VarDictionary,
+        mut log: Array<VarDictionary>,
+        rows: VarDictionary,
+        code: GString,
+        details: VarDictionary,
+        section: GString,
+        time: i64,
+        rto: bool,
+        fatal_code: bool,
+    ) -> bool {
+        let count = faults.get(&code).map(|v| v.to::<i64>()).unwrap_or(0);
+        faults.set(&code, count + 1);
+        let mut event = VarDictionary::new();
+        event.set("code", &code);
+        event.set("details", &details);
+        event.set("t_ms", time);
+        log.push(&event);
+        if !rto {
+            return false;
+        }
+        let Some(item) = rows.get(&section) else {
+            return Self::fault(code, 100, fatal_code) < 0;
+        };
+        let mut row = item.to::<VarDictionary>();
+        let n = row.at("faults").to::<i64>();
+        row.set("faults", n + 1);
+        row.at("notes").to::<VarArray>().push(&code.to_variant());
+        let score = Self::fault(code, row.at("score").to(), fatal_code);
+        row.set("score", score.max(0));
+        if score <= 0 {
+            row.set("status", "failed");
+        }
+        score < 0
     }
 }

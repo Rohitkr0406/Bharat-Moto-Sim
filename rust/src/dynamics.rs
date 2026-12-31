@@ -6,61 +6,56 @@ struct BikeMath {
     base: Base<RefCounted>,
 }
 
+pub(crate) fn couple(state: [f64; 16], biting: bool, braking: bool) -> (f64, f64) {
+    let [
+        rpm,
+        wheel,
+        c,
+        capacity,
+        net,
+        throttle,
+        idle,
+        spike,
+        first,
+        ratio,
+        grade,
+        gear,
+        speed,
+        inertia,
+        dt,
+        limit,
+    ] = state;
+    let gap = rpm - wheel;
+    let cap = capacity * c;
+    let mut torque = (net + gap * 0.011 * c).clamp(-cap, cap);
+    if throttle < 0.04 && wheel > idle + 350. {
+        torque = torque.min(-((wheel - idle) * 0.0018).clamp(0.25, 4.2) * c);
+    }
+    torque = (torque + spike).clamp(-cap, cap);
+    let difficulty = (first / ratio.max(0.5)).powf(1.55);
+    let base = if gear == 1. { 1.8 } else { 3.6 * difficulty };
+    let launch = (1. - (speed / 2.8).clamp(0., 1.)) * (base + grade.sin().max(0.) * 20.) * c;
+    let holding = braking && (!biting || (c > 0.8 && throttle < 0.04));
+    let drag = launch
+        + gap.max(0.) * 0.0028 * difficulty * c
+        + if holding && speed < 2.2 { 6.5 * c } else { 0. };
+    let lock = if wheel > rpm {
+        c * if biting { 0.45 } else { 1. }
+    } else if !biting || holding {
+        c
+    } else if gear >= 2. && speed < 2.2 {
+        (c.powf(1.4) * 0.55 * difficulty * 0.5).clamp(0., 1.)
+    } else {
+        0.
+    };
+    let delta = (net - drag) / inertia * 9.549 * dt;
+    let next = (rpm + delta * (1. - 0.6 * lock) - gap * (lock * 12. * dt).clamp(0., 0.85))
+        .clamp(0., limit);
+    (next, torque * ratio)
+}
+
 #[godot_api]
 impl BikeMath {
-    // The caller handles ignition, shift events and stall timers in both modes.
-    #[func]
-    fn couple(state: PackedFloat64Array, biting: bool, braking: bool) -> PackedFloat64Array {
-        let &[
-            rpm,
-            wheel,
-            c,
-            capacity,
-            net,
-            throttle,
-            idle,
-            spike,
-            first,
-            ratio,
-            grade,
-            gear,
-            speed,
-            inertia,
-            dt,
-            limit,
-        ] = state.as_slice()
-        else {
-            panic!("invalid coupling state")
-        };
-        let gap = rpm - wheel;
-        let cap = capacity * c;
-        let mut torque = (net + gap * 0.011 * c).clamp(-cap, cap);
-        if throttle < 0.04 && wheel > idle + 350. {
-            torque = torque.min(-((wheel - idle) * 0.0018).clamp(0.25, 4.2) * c);
-        }
-        torque = (torque + spike).clamp(-cap, cap);
-        let difficulty = (first / ratio.max(0.5)).powf(1.55);
-        let base = if gear == 1. { 1.8 } else { 3.6 * difficulty };
-        let launch = (1. - (speed / 2.8).clamp(0., 1.)) * (base + grade.sin().max(0.) * 20.) * c;
-        let holding = braking && (!biting || (c > 0.8 && throttle < 0.04));
-        let drag = launch
-            + gap.max(0.) * 0.0028 * difficulty * c
-            + if holding && speed < 2.2 { 6.5 * c } else { 0. };
-        let lock = if wheel > rpm {
-            c * if biting { 0.45 } else { 1. }
-        } else if !biting || holding {
-            c
-        } else if gear >= 2. && speed < 2.2 {
-            (c.powf(1.4) * 0.55 * difficulty * 0.5).clamp(0., 1.)
-        } else {
-            0.
-        };
-        let delta = (net - drag) / inertia * 9.549 * dt;
-        let next = (rpm + delta * (1. - 0.6 * lock) - gap * (lock * 12. * dt).clamp(0., 0.85))
-            .clamp(0., limit);
-        PackedFloat64Array::from(&[next, torque * ratio][..])
-    }
-
     #[func]
     fn steering(
         kmh: f64,

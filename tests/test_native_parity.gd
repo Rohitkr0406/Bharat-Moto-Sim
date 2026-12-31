@@ -1,0 +1,105 @@
+extends SceneTree
+
+# Recorded input samples are applied to the default path before the native path.
+# The separate test_replay runs the complete rigid body through Jolt.
+var failed := false
+
+func check(ok: bool, label: String) -> void:
+	if not ok and not failed:
+		push_error("Native parity mismatch " + label)
+		failed = true
+
+func _initialize() -> void:
+	call_deferred("compare")
+
+func compare() -> void:
+	var default_bike := MotorcycleBody.new()
+	var native_bike := MotorcycleBody.new()
+	check(not default_bike.use_native and not default_bike.drivetrain.use_native, "default")
+	native_bike.use_native = true
+	var a := InputController.new()
+	var b := InputController.new()
+	a.bike_body = default_bike
+	b.bike_body = native_bike
+	var ref := default_bike.drivetrain
+	var port := native_bike.drivetrain
+	check(port.use_native, "pre-physics ignition")
+	var dt := 1.0/60.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 918273
+	var cases := 0
+	var peak := 0.0
+	for mode in 64:
+		for d in [ref, port]:
+			d.reset()
+			d.config.kick_only_mode = bool(mode & 32)
+			d.set_ignition(bool(mode & 1))
+			d.set_kill_switch(bool(mode & 2))
+			d.set_side_stand(bool(mode & 4))
+			if mode & 8:
+				d.shift_down()
+			d.set_clutch_lever(float(bool(mode & 16)))
+		for i in 52:
+			var gas := 0.95 if i < 30 else 0.1
+			check(ref.update_electric_starter(dt, i > 0, gas) == port.update_electric_starter(dt, i > 0, gas), "starter")
+			check(ref.last_event == port.last_event and ref.starter_cranking == port.starter_cranking and ref._crank_timer == port._crank_timer, "starter state")
+		check(ref.attempt_kick_start(0.85,0.1) == port.attempt_kick_start(0.85,0.1), "kick")
+	for gear in 6:
+		for run in 16:
+			for d in [ref, port]:
+				d.reset()
+				d.current_gear = gear
+				d.side_stand_down = false
+				d.engine_running = true
+				d.engine_rpm = 1100.0 + run*450.0
+				d._downshift_mismatch_armed = run % 2 == 1
+			for frame in 100:
+				var raw := rng.randf_range(-PI,PI)
+				var gyro := rng.randf_range(-3,3)
+				var speed := rng.randf_range(0,30) if run%3 else 0.1
+				var lever := clampf(1.0-frame/70.0,0,1) if run%4 else 0.0
+				var gas := rng.randf()
+				var grade := rng.randf_range(-0.2,0.2)
+				var wheel := speed / ref.config.wheel_radius_m
+				var braking := frame>60
+				check(absf(a.filter_gyro_roll(raw,dt,gyro)-b.filter_gyro_roll(raw,dt,gyro))<0.000001,"tilt")
+				check(absf(a._apply_steer_response(raw,speed*3.6)-b._apply_steer_response(raw,speed*3.6))<0.000001,"steering")
+				for d in [ref, port]:
+					d.set_clutch_lever(lever)
+					d.step(dt,gas,wheel,speed,braking,grade)
+				peak = maxf(peak,absf(ref.engine_rpm-port.engine_rpm))
+				check(absf(ref.output_wheel_torque_nm-port.output_wheel_torque_nm)<0.0001, "wheel torque")
+				check(ref.last_event == port.last_event and ref.last_stall_reason == port.last_stall_reason and ref.rev_mismatch_chirp_count == port.rev_mismatch_chirp_count, "events")
+				cases += 1
+	var touch := 0.0
+	for i in 360:
+		var target := [-1.0, 0.0, 1.0, -1.0][(i / 30) % 4] as float
+		var reversing := target != 0.0 and signf(touch) != signf(target) and absf(touch) > 0.05
+		var next := move_toward(touch, target, (4.0 if target == 0.0 or reversing else 2.0) * dt)
+		check(absf(RideRules.touch(target < 0.0, target > 0.0, touch, dt, 2.0, 4.0) - next) < 0.000001, "touch")
+		touch = next
+	check(peak<0.001,"RPM")
+	var tracker := ViolationTracker.new()
+	tracker.reset(true)
+	tracker.set_rto_section("t_junction")
+	tracker.record_fault("missed_indicator")
+	tracker.set_rto_section("figure_8")
+	tracker.record_fault("collision")
+	tracker.record_fault("stall_new_reason")
+	tracker.finalize_rto_sections()
+	check(tracker.event_log.size() == 3 and tracker.rto_fail_reason == "collision", "first fatal fault")
+	check(tracker.get_stall_count() == 1 and tracker.rto_sections.t_junction.score == 60, "RTO score")
+	check(RideRules.cow(4,dt,2.0,3.0,true,0.04,2.0)[2] == 5.0, "cow yield")
+	check(RideRules.cow(5,dt,10.0,3.0,true,0.04,2.0)[2] == 6.0, "cow clear")
+	check(RideRules.sections(4,4)==12 and RideRules.sections(4,5)==132,"four and five CP exams")
+	check(RideRules.riding_fault("collision",true,"Sensor_Pole3")=="cone_hit","cone")
+	check(RideMath.turn(6.0,"left",false,true)==0 and RideMath.turn(5.9,"left",false,true)==-1,"turn boundary")
+	check(RideMath.checkpoint(0,1,true,0.1)==0 and RideMath.checkpoint(0,1,false,4.49)==1,"free roam")
+	check(RideRules.crossing(3,true,dt,0.0,3.0,true,0.0,2.0,0.5)[0]==4.2,"dog speed")
+	check(RideRules.horn(0.1,0.99,1.0,dt)[3]==1.0,"persistent horn")
+	print("PARITY starter cases=64 samples=",cases," peak rpm error=",peak)
+	a.free()
+	b.free()
+	default_bike.free()
+	native_bike.free()
+	quit(1 if failed else 0)

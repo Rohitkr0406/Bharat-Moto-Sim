@@ -301,78 +301,37 @@ func _animate_limbs(delta: float) -> void:
 
 
 func _process_pedestrian_or_dog(delta: float, dist: float) -> void:
-	if phase == HazardPhase.PEEKING:
-		var peek_target := minf(peek_offset_m, cross_distance_m * 0.35)
-		if kind == HazardKind.STRAY_DOG:
-			peek_target = minf(0.45, cross_distance_m * 0.30)
-		if _moved_dist < peek_target:
-			var peek_speed := 1.45 if kind == HazardKind.STRAY_DOG else 1.05
-			var step_dist := minf(peek_speed * delta, peek_target - _moved_dist)
-			_moved_dist += step_dist
-			velocity = cross_direction * (step_dist / maxf(delta, 0.0001))
-			_safe_look_along(cross_direction)
-			move_and_slide()
-		else:
-			velocity = Vector3.ZERO
-			# Subtle attentive look toward oncoming rider while peeking from blind corner
-			var to_bike := bike_ref.global_position - global_position
-			to_bike.y = 0.0
-			if to_bike.length_squared() > 0.04:
-				_safe_look_along(to_bike.normalized())
-		return
-
-	if phase == HazardPhase.HOLDING:
-		# If alerted after peeking out slightly, step back toward edge so rider has clear passage
-		if _moved_dist > 0.12:
-			var retreat_speed := 0.95
-			var step_back := minf(retreat_speed * delta, _moved_dist - 0.10)
-			_moved_dist -= step_back
-			velocity = -cross_direction * (step_back / maxf(delta, 0.0001))
-			_safe_look_along(cross_direction)
-			move_and_slide()
-		else:
-			velocity = Vector3.ZERO
-			if triggered and dist > trigger_distance_m + 6.0:
-				phase = HazardPhase.COMPLETED
-				completed = true
-		return
-
-	if phase == HazardPhase.DARTING:
-		var dart_speed := 4.2 if kind == HazardKind.STRAY_DOG else 2.45
-		if _moved_dist < cross_distance_m:
-			var step_dist := minf(dart_speed * delta, cross_distance_m - _moved_dist)
-			_moved_dist += step_dist
-			velocity = cross_direction * dart_speed
-			_safe_look_along(cross_direction)
-			move_and_slide()
-		else:
-			velocity = Vector3.ZERO
-			phase = HazardPhase.COMPLETED
-			completed = true
-		return
-
-	velocity = Vector3.ZERO
+	var motion := RideRules.crossing(phase, kind == HazardKind.STRAY_DOG, delta, dist, trigger_distance_m,
+		triggered, _moved_dist, cross_distance_m, peek_offset_m)
+	_moved_dist = motion[1]
+	phase = int(motion[2]) as HazardPhase
+	velocity = cross_direction * motion[0]
+	if phase == HazardPhase.COMPLETED:
+		completed = true
+	elif motion[0] != 0.0:
+		_safe_look_along(cross_direction)
+		move_and_slide()
+	elif phase == HazardPhase.PEEKING:
+		var to_bike := bike_ref.global_position - global_position
+		to_bike.y = 0.0
+		if to_bike.length_squared() > 0.04:
+			_safe_look_along(to_bike.normalized())
 
 
 func _process_cow_horn_persistence(delta: float) -> void:
-	if _cow_yielded:
+	if _cow_yielded or (_horn_feed_timer <= 0.0 and _cow_horn_accum <= 0.0):
 		return
-
-	if _horn_feed_timer > 0.0:
-		_horn_feed_timer = maxf(0.0, _horn_feed_timer - delta)
-		_cow_horn_accum += delta
-		horn_persistence_progress = clampf(_cow_horn_accum / cow_persistent_horn_sec, 0.0, 1.0)
-		if _cow_horn_accum >= cow_persistent_horn_sec:
-			_cow_yielded = true
-			alerted_by_horn = true
-			phase = HazardPhase.YIELDING
-			if _is_beginner_coach_active() and not _coach_yield_hint_sent:
-				_coach_yield_hint_sent = true
-				bike_ref.coach_feedback.emit("cow_horn_yield", "Persistent horn worked! Stray cow is clearing the gali.")
-	elif _cow_horn_accum > 0.0:
-		# Brief single horn taps decay quickly so rider must hold horn persistently
-		_cow_horn_accum = maxf(0.0, _cow_horn_accum - delta * 0.45)
-		horn_persistence_progress = clampf(_cow_horn_accum / cow_persistent_horn_sec, 0.0, 1.0)
+	var state := RideRules.horn(_horn_feed_timer, _cow_horn_accum, cow_persistent_horn_sec, delta)
+	_horn_feed_timer = state[0]
+	_cow_horn_accum = state[1]
+	horn_persistence_progress = state[2]
+	if state[3] != 0:
+		_cow_yielded = true
+		alerted_by_horn = true
+		phase = HazardPhase.YIELDING
+		if _is_beginner_coach_active() and not _coach_yield_hint_sent:
+			_coach_yield_hint_sent = true
+			bike_ref.coach_feedback.emit("cow_horn_yield", "Persistent horn worked! Stray cow is clearing the gali.")
 
 
 func _process_stray_cow(delta: float, dist: float) -> void:
@@ -389,53 +348,23 @@ func _process_stray_cow(delta: float, dist: float) -> void:
 		else:
 			hazard_surprise_triggered.emit(name)
 
-	if phase == HazardPhase.YIELDING:
-		if _model_root != null:
+	var motion := RideRules.cow(phase, delta, dist, trigger_distance_m, triggered, _moved_dist,
+		minf(cow_block_distance_m, cross_distance_m))
+	if _model_root != null:
+		if phase == HazardPhase.YIELDING or phase == HazardPhase.HOLDING:
 			_model_root.rotation.y = lerpf(_model_root.rotation.y, 0.0, 6.0 * delta)
-		# Retreat back toward the road shoulder (-cross_direction) to clear the blocked half-gali
-		if _moved_dist > 0.08:
-			var yield_speed := 1.05
-			var step_back := minf(yield_speed * delta, _moved_dist)
-			_moved_dist -= step_back
-			velocity = -cross_direction * (step_back / maxf(delta, 0.0001))
-			_safe_look_along(-cross_direction)
-			move_and_slide()
-		else:
-			velocity = Vector3.ZERO
-			phase = HazardPhase.HOLDING
-		return
-
-	if phase == HazardPhase.HOLDING:
-		if _model_root != null:
-			_model_root.rotation.y = lerpf(_model_root.rotation.y, 0.0, 6.0 * delta)
-		velocity = Vector3.ZERO
-		if triggered and dist > trigger_distance_m + 6.0:
-			phase = HazardPhase.COMPLETED
-			completed = true
-		return
-
-	if phase == HazardPhase.BLOCKING:
-		var block_target := minf(cow_block_distance_m, cross_distance_m)
-		if _moved_dist < block_target:
-			var step_dist := minf(1.15 * delta, block_target - _moved_dist)
-			_moved_dist += step_dist
-			velocity = cross_direction * 1.15
-			_safe_look_along(cross_direction)
-			move_and_slide()
-		else:
-			velocity = Vector3.ZERO
-			# Subtle stubborn head-sway when receiving insufficient short honks
-			if _model_root != null:
-				if horn_persistence_progress > 0.05:
-					_model_root.rotation.y = sin(_hint_pulse_t * 14.0) * 0.10
-				else:
-					_model_root.rotation.y = lerpf(_model_root.rotation.y, 0.0, 6.0 * delta)
-			if triggered and dist > trigger_distance_m + 8.0:
-				phase = HazardPhase.COMPLETED
-				completed = true
-		return
-
-	velocity = Vector3.ZERO
+		elif phase == HazardPhase.BLOCKING and motion[0] == 0.0:
+			if horn_persistence_progress > 0.05:
+				_model_root.rotation.y = sin(_hint_pulse_t * 14.0) * 0.10
+			else:
+				_model_root.rotation.y = lerpf(_model_root.rotation.y, 0.0, 6.0 * delta)
+	phase = int(motion[2]) as HazardPhase
+	completed = phase == HazardPhase.COMPLETED
+	_moved_dist = motion[1]
+	velocity = cross_direction * motion[0]
+	if motion[0] != 0.0:
+		_safe_look_along(-cross_direction if motion[0] < 0.0 else cross_direction)
+		move_and_slide()
 
 
 func _safe_look_along(dir: Vector3) -> void:

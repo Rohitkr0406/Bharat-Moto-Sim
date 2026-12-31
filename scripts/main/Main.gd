@@ -2406,6 +2406,9 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	_stored_zone_id = zone_id
 
 	_bike.reset_bike(_stored_spawn)
+	print("PERF mode bike=%s drivetrain=%s" % [
+		"rust" if _bike.use_native else "gdscript",
+		"rust" if _bike.drivetrain.use_native else "gdscript"])
 	if _traffic != null:
 		_traffic.update_sleep_states(true)
 
@@ -2461,6 +2464,9 @@ func _restart_session() -> void:
 	# Order matters: reset bike FIRST, then reset all traffic/hazards (including sleeping),
 	# then recompute per-node sleep states immediately.
 	_bike.reset_bike(_stored_spawn)
+	print("PERF mode bike=%s drivetrain=%s" % [
+		"rust" if _bike.use_native else "gdscript",
+		"rust" if _bike.drivetrain.use_native else "gdscript"])
 	var perf_t := WorldBuilder.perf_mark("restart_bike", perf_start)
 
 	if _cockpit != null:
