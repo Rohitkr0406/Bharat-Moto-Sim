@@ -127,15 +127,15 @@ impl GaliHazardAI {
     fn hazard_surprise_triggered(hazard_name: GString);
 
     #[func]
-    fn profile(enabled: bool) {
+    pub(crate) fn profile(enabled: bool) {
         PROFILE.store(enabled, Relaxed);
     }
     #[func]
-    fn profile_us() -> i64 {
+    pub(crate) fn profile_us() -> i64 {
         MICROS.load(Relaxed)
     }
     #[func]
-    fn profile_ticks() -> i64 {
+    pub(crate) fn profile_ticks() -> i64 {
         TICKS.load(Relaxed)
     }
     #[func]

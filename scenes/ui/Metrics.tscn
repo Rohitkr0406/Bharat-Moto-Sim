@@ -1,0 +1,126 @@
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_3djjh"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.05, 0.06, 0.08, 0.84)
+border_width_left = 3
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.96, 0.62, 0.04, 0.85)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_v4m86"]
+bg_color = Color(0.1, 0.12, 0.16, 0.86)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.96, 0.62, 0.04, 0.92)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_a2obh"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.04, 0.05, 0.08, 0.93)
+border_width_left = 3
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.96, 0.62, 0.04, 0.92)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="Metrics" type="Control" unique_id=471291100]
+layout_mode = 3
+anchors_preset = 0
+mouse_filter = 2
+
+[node name="Stats" type="PanelContainer" parent="." unique_id=1256360056]
+visible = false
+layout_mode = 0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 12.0
+offset_bottom = 12.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_3djjh")
+
+[node name="Values" type="Label" parent="Stats" unique_id=83180282]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.96, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "PERF..."
+
+[node name="DebugBenchButton" type="Button" parent="." unique_id=1801460020]
+visible = false
+custom_minimum_size = Vector2(78, 32)
+layout_mode = 0
+offset_left = 280.0
+offset_top = 10.0
+offset_right = 280.0
+offset_bottom = 10.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_v4m86")
+text = "BENCH"
+
+[node name="Status" type="Label" parent="." unique_id=474962412]
+visible = false
+layout_mode = 0
+offset_left = 366.0
+offset_top = 16.0
+offset_right = 366.0
+offset_bottom = 16.0
+theme_override_colors/font_color = Color(0.98, 0.82, 0.28, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="BenchResultsTable" type="PanelContainer" parent="." unique_id=1283637917]
+visible = false
+layout_mode = 0
+offset_left = 12.0
+offset_top = 122.0
+offset_right = 12.0
+offset_bottom = 122.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_a2obh")
+
+[node name="Layout" type="VBoxContainer" parent="BenchResultsTable" unique_id=722942184]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="BenchResultsTable/Layout" unique_id=796507454]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="BenchResultsTable/Layout/Header" unique_id=1197213706]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.98, 0.82, 0.28, 1)
+theme_override_font_sizes/font_size = 13
+text = "BENCH RESULTS"
+
+[node name="Close" type="Button" parent="BenchResultsTable/Layout/Header" unique_id=1522882198]
+custom_minimum_size = Vector2(60, 24)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Close"
+
+[node name="Grid" type="GridContainer" parent="BenchResultsTable/Layout" unique_id=1045001531]
+layout_mode = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 4
+columns = 7

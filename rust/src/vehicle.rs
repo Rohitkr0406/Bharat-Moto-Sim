@@ -303,7 +303,7 @@ impl TrafficAgent {
         }
     }
     #[func]
-    fn counter(i: i32) -> i64 {
+    pub(crate) fn counter(i: i32) -> i64 {
         COUNTERS.get(i as usize).map_or(0, |n| n.load(Relaxed))
     }
     fn id(&self) -> i64 {

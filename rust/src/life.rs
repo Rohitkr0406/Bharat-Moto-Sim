@@ -156,11 +156,11 @@ impl CityLifeDirector {
         }
     }
     #[func]
-    fn walkers_us() -> i64 {
+    pub(crate) fn walkers_us() -> i64 {
         WALK.load(Relaxed)
     }
     #[func]
-    fn recycle_us() -> i64 {
+    pub(crate) fn recycle_us() -> i64 {
         RECYCLE.load(Relaxed)
     }
     #[func]

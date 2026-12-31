@@ -159,7 +159,7 @@ impl TrafficDirector {
     #[signal]
     fn overtake_clearance_changed(is_clear: bool, details: VarDictionary);
     #[func]
-    fn profile_us() -> i64 {
+    pub(crate) fn profile_us() -> i64 {
         MICROS.load(Relaxed)
     }
     #[func]
@@ -167,7 +167,7 @@ impl TrafficDirector {
         FRAMES.load(Relaxed)
     }
     #[func]
-    fn reset_prof_counters() {
+    pub(crate) fn reset_prof_counters() {
         crate::vehicle::TrafficAgent::reset_profile();
         crate::life::CityLifeDirector::reset_profile();
         GaliHazardAI::reset_profile();

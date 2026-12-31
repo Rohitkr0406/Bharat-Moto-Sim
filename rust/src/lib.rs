@@ -42,6 +42,7 @@ mod hazard;
 mod life;
 mod registry;
 mod vehicle;
+mod metrics;
 mod sound;
 mod session;
 mod view;
