@@ -9,7 +9,11 @@ pub(crate) struct RideMath {
 #[godot_api]
 impl RideMath {
     #[func]
-    fn build_cell(modules: VarDictionary, props: VarDictionary, origin: Vector3) -> VarDictionary {
+    pub(crate) fn build_cell(
+        modules: VarDictionary,
+        props: VarDictionary,
+        origin: Vector3,
+    ) -> VarDictionary {
         // Operate on a private output map. The recipes stay read-only on the worker.
         let mut result = VarDictionary::new();
         for source in [modules, props] {
@@ -277,7 +281,7 @@ impl RideMath {
     }
 
     #[func]
-    fn schedule_cells(
+    pub(crate) fn schedule_cells(
         records: VarDictionary,
         active: VarDictionary,
         focus: Vector2,

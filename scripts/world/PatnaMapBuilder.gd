@@ -98,10 +98,13 @@ static func build(
 	perf_t = WorldBuilder.perf_mark("  daldali_roads", perf_t)
 
 	# 4. Dense MultiMesh urban canyon along unified kerb outline (T4: NO off-road backrow!)
-	var chunks := preload("res://scripts/world/PatnaChunks.gd").new()
+	var chunks := PatnaStream.new()
 	chunks.name = "PatnaChunks"
 	root.add_child(chunks)
-	chunks.setup(is_free_roam, bike, false, spawn_hint-origin)
+	PatnaModularKit.ensure_loaded()
+	var spawn_local := spawn_hint - origin
+	var focus := Vector2(spawn_local.x, spawn_local.z) if spawn_local.is_finite() else PatnaRoadGraph.get_node_pos("daldali_park")
+	chunks.open_cells(is_free_roam, bike, false, focus, PatnaModularKit.get_variant_mesh)
 
 	perf_t = WorldBuilder.perf_mark("  daldali_buildings", perf_t)
 
