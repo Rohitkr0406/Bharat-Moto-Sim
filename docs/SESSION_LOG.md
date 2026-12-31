@@ -115,3 +115,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Load Patna and Marine Drive road graphs with non-owning cache IDs. Signed APK 80670C5AF5C58588D265212749FEEFAEEAE85C21213EFCD3883C70102DDBACA4 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Assemble Marine Drive in Rust with packed scenery and live routes. Signed APK 00DB79E12BC8E56DB3104A04FDFC2FEC99A2D6EDD1F6BE55E42B34508E5CAEAE arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Load authored training and RTO courses with native sensor handling. Signed APK 9ECD6CF1B62F0C805A6872530ED273F7100CEFB7280AF8EFCF6412B2770C1155 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

@@ -10,6 +10,25 @@ struct RideWorld {
 #[godot_api]
 impl RideWorld {
     #[func]
+    fn yard(
+        parent: Gd<Node3D>,
+        origin: Vector3,
+        _model: Callable,
+        _lessons: Option<Gd<Node>>,
+    ) -> VarDictionary {
+        crate::course::attach(parent, origin, None, false)
+    }
+    #[func]
+    fn rto(
+        parent: Gd<Node3D>,
+        origin: Vector3,
+        _model: Callable,
+        lessons: Option<Gd<Node>>,
+    ) -> VarDictionary {
+        crate::course::attach(parent, origin, lessons, true)
+    }
+
+    #[func]
     fn marine(
         parent: Gd<Node3D>,
         origin: Vector3,

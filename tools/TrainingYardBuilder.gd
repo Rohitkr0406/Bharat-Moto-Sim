@@ -9,7 +9,7 @@ extends RefCounted
 ## - 12-degree Hill-Start slope ramp with stop line & plateau
 
 
-static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, _lesson_mgr: RideCoach = null) -> Dictionary:
+static func author(parent: Node3D, origin: Vector3, load_model_cb: Callable, _lesson_mgr: RideCoach = null) -> Dictionary:
 	# Main asphalt yard (110m x 140m)
 	_make_box_static(parent, "YardFloor", Vector3(110.0, 0.5, 140.0), origin + Vector3(0.0, -0.25, -55.0), Color(0.18, 0.19, 0.21))
 
@@ -141,7 +141,7 @@ static func _build_perimeter_curbs(parent: Node3D, origin: Vector3) -> void:
 	sb.collision_layer = 4
 	sb.collision_mask = 0
 	sb.physics_material_override = pm
-	sb.add_to_group("road_barrier")
+	sb.add_to_group("road_barrier", true)
 	var walls: Array = [
 		[Vector3(0.36, 1.5, 140.8), origin + Vector3(-54.75, 0.75, -55.0)],
 		[Vector3(110.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, 14.75)],
@@ -169,7 +169,7 @@ static func _make_box_static(parent: Node3D, bname: String, size: Vector3, pos: 
 	sb.rotation_degrees = rot_deg
 	sb.collision_layer = 1
 	if not group_tag.is_empty():
-		sb.add_to_group(group_tag)
+		sb.add_to_group(group_tag, true)
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -234,7 +234,7 @@ static func _place_prop(parent: Node3D, load_model_cb: Callable, rel: String, po
 		effective_tag = "world_obstacle"
 	if not effective_tag.is_empty():
 		var sb := StaticBody3D.new()
-		sb.add_to_group(effective_tag)
+		sb.add_to_group(effective_tag, true)
 		var col := CollisionShape3D.new()
 		if rel == "props/rto_cone.glb":
 			sb.name = "RTOConeObstacle"
@@ -262,3 +262,7 @@ static func _place_prop(parent: Node3D, load_model_cb: Callable, rel: String, po
 		holder.add_child(sb)
 	parent.add_child(holder)
 	return holder
+
+
+static func build(parent: Node3D, origin: Vector3, load_model: Callable, lessons: RideCoach = null) -> Dictionary:
+	return RideWorld.yard(parent, origin, load_model, lessons)

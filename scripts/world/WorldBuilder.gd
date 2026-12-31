@@ -137,7 +137,7 @@ func build_world(
 ) -> Dictionary:
 	var origins := PackedVector3Array([Vector3.ZERO, FREE_ROAM_RTO_ORIGIN, FREE_ROAM_CITY_ORIGIN,
 		FREE_ROAM_DALDALI_ORIGIN, FREE_ROAM_MARINE_DRIVE_ORIGIN])
-	var parts: Array[Callable] = [TrainingYardBuilder.build, RTOTrackBuilder.build, CityAndHighwayBuilder.build_city,
+	var parts: Array[Callable] = [RideWorld.yard, RideWorld.rto, CityAndHighwayBuilder.build_city,
 		PatnaMapBuilder.build, RideWorld.marine.bind(get_density_scale(), time_of_day == "dusk", [TrafficAgent, GaliHazardAI, CityLifeDirector])]
 	var hint := get_free_roam_spawn_for_zone(free_roam_spawn_zone).origin if world_name == "FreeRoamWorld" else Vector3.INF
 	return RideWorld.assemble(self, world_name, free_roam_spawn_zone, origins, hint, parts, bike, traffic_dir, lesson_mgr)

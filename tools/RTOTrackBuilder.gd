@@ -8,42 +8,7 @@ extends RefCounted
 ## 4. T-Junction Signal with right-turn indicator zone
 
 
-class SlopeRollbackDetector extends Area3D:
-	var lesson_mgr: RideCoach = null
-	var uphill_dir: Vector3 = Vector3(0.0, 0.199, -0.980)
-	var _bike: MotorcycleBody = null
-	var _peak_proj: float = 0.0
-	var _triggered: bool = false
-
-	func _ready() -> void:
-		uphill_dir = Vector3(0.0, sin(deg_to_rad(11.5)), -cos(deg_to_rad(11.5))).normalized()
-		body_entered.connect(_on_body_entered)
-		body_exited.connect(_on_body_exited)
-
-	func _on_body_entered(b: Node) -> void:
-		if b is MotorcycleBody:
-			_bike = b as MotorcycleBody
-			_peak_proj = _bike.global_position.dot(uphill_dir)
-			_triggered = false
-
-	func _on_body_exited(b: Node) -> void:
-		if b == _bike:
-			_bike = null
-			_triggered = false
-
-	func _physics_process(_delta: float) -> void:
-		if _bike == null or _triggered or lesson_mgr == null:
-			return
-		var proj := _bike.global_position.dot(uphill_dir)
-		if proj > _peak_proj:
-			_peak_proj = proj
-		# Official RTO ADTT rule: rolling back > 30cm on slope fails the test
-		if (_peak_proj - proj) > 0.32 and _bike.forward_speed_mps < -0.25:
-			_triggered = true
-			lesson_mgr.notify_rto_slope_rollback()
-
-
-static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, lesson_mgr: RideCoach = null) -> Dictionary:
+static func author(parent: Node3D, origin: Vector3, load_model_cb: Callable, lesson_mgr: RideCoach = null) -> Dictionary:
 	# Official Indian ADTT Concrete Ground (52m x 110m)
 	_make_box_static(parent, "RTOGround", Vector3(52.0, 0.5, 110.0), origin + Vector3(0.0, -0.25, -45.0), Color(0.26, 0.27, 0.29))
 	_build_rto_perimeter_curbs(parent, origin)
@@ -131,9 +96,8 @@ static func build(parent: Node3D, origin: Vector3, load_model_cb: Callable, less
 	parent.add_child(stop_line)
 
 	# Rollback Area3D Trigger on the ascending slope
-	var rollback_area := SlopeRollbackDetector.new()
+	var rollback_area := Area3D.new()
 	rollback_area.name = "SlopeRollbackTrigger"
-	rollback_area.lesson_mgr = lesson_mgr
 	rollback_area.position = origin + Vector3(8.0, 1.90, -61.6)
 	rollback_area.rotation_degrees = Vector3(11.5, 0.0, 0.0)
 	var rb_col := CollisionShape3D.new()
@@ -176,11 +140,6 @@ static func _add_rto_line_sensor(parent: Node3D, pos: Vector3, size: Vector3, le
 	box.size = size
 	col.shape = box
 	area.add_child(col)
-	if lesson_mgr != null:
-		area.body_entered.connect(func(b: Node):
-			if b is MotorcycleBody:
-				lesson_mgr.notify_rto_line_touch()
-		)
 	parent.add_child(area)
 
 
@@ -191,7 +150,7 @@ static func _make_box_static(parent: Node3D, bname: String, size: Vector3, pos: 
 	sb.rotation_degrees = rot_deg
 	sb.collision_layer = 1
 	if not group_tag.is_empty():
-		sb.add_to_group(group_tag)
+		sb.add_to_group(group_tag, true)
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -236,14 +195,6 @@ static func _add_rto_plank_off_sensor(parent: Node3D, pos: Vector3, size: Vector
 	box.size = size
 	col.shape = box
 	area.add_child(col)
-	if lesson_mgr != null:
-		area.body_entered.connect(func(b: Node):
-			if b is MotorcycleBody:
-				if lesson_mgr.has_method("notify_rto_plank_off"):
-					lesson_mgr.notify_rto_plank_off()
-				else:
-					lesson_mgr.notify_rto_line_touch()
-		)
 	parent.add_child(area)
 
 
@@ -265,7 +216,7 @@ static func _build_rto_perimeter_curbs(parent: Node3D, origin: Vector3) -> void:
 	sb.collision_layer = 4
 	sb.collision_mask = 0
 	sb.physics_material_override = pm
-	sb.add_to_group("road_barrier")
+	sb.add_to_group("road_barrier", true)
 	var walls: Array = [
 		[Vector3(0.36, 1.5, 110.8), origin + Vector3(25.75, 0.75, -45.0)],
 		[Vector3(52.8, 1.5, 0.36), origin + Vector3(0.0, 0.75, -99.75)],
@@ -304,7 +255,7 @@ static func _place_prop(parent: Node3D, load_model_cb: Callable, rel: String, po
 		holder.add_child(inst)
 	if rel == "props/rto_cone.glb" or rel == "props/rto_sensor_pole.glb":
 		var sb := StaticBody3D.new()
-		sb.add_to_group("world_obstacle")
+		sb.add_to_group("world_obstacle", true)
 		var col := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()
 		if rel == "props/rto_cone.glb":
@@ -322,3 +273,7 @@ static func _place_prop(parent: Node3D, load_model_cb: Callable, rel: String, po
 		holder.add_child(sb)
 	parent.add_child(holder)
 	return holder
+
+
+static func build(parent: Node3D, origin: Vector3, load_model: Callable, lessons: RideCoach = null) -> Dictionary:
+	return RideWorld.rto(parent, origin, load_model, lessons)

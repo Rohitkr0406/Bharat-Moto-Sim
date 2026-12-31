@@ -1,0 +1,141 @@
+use godot::classes::PackedScene;
+use godot::prelude::*;
+
+#[derive(GodotClass)]
+#[class(base=Node,init)]
+struct CourseSensors {
+    base: Base<Node>,
+    coach: Option<Gd<Node>>,
+    bike: Option<Gd<Node3D>>,
+    peak: f32,
+    triggered: bool,
+}
+fn uphill() -> Vector3 {
+    let (s, c) = 11.5_f32.to_radians().sin_cos();
+    Vector3::new(0., s, -c).normalized()
+}
+fn rider(node: &Gd<Node3D>) -> bool {
+    node.has_signal("riding_fault") && node.has_method("reset_bike")
+}
+#[godot_api]
+impl CourseSensors {
+    fn notify_coach(&mut self, method: &str) {
+        if let Some(mut coach) = self.coach.clone().filter(|c| c.is_instance_valid()) {
+            let _guard = self.base_mut();
+            coach.call(method, &[]);
+        }
+    }
+    #[func]
+    fn line(&mut self, body: Gd<Node3D>) {
+        if rider(&body) {
+            self.notify_coach("notify_rto_line_touch");
+        }
+    }
+    #[func]
+    fn plank(&mut self, body: Gd<Node3D>) {
+        if rider(&body) {
+            self.notify_coach("notify_rto_plank_off");
+        }
+    }
+    #[func]
+    fn enter(&mut self, body: Gd<Node3D>) {
+        if rider(&body) {
+            self.peak = body.get_global_position().dot(uphill());
+            self.bike = Some(body);
+            self.triggered = false;
+        }
+    }
+    #[func]
+    fn leave(&mut self, body: Gd<Node3D>) {
+        if self.bike.as_ref() == Some(&body) {
+            self.bike = None;
+            self.triggered = false;
+        }
+    }
+}
+#[godot_api]
+impl INode for CourseSensors {
+    fn physics_process(&mut self, _delta: f64) {
+        if self.triggered {
+            return;
+        }
+        let Some(b) = self.bike.as_ref().filter(|b| b.is_instance_valid()) else {
+            return;
+        };
+        let projection = b.get_global_position().dot(uphill());
+        self.peak = self.peak.max(projection);
+        if self.peak - projection > 0.32 && b.get("forward_speed_mps").to::<f64>() < -0.25 {
+            self.triggered = true;
+            self.notify_coach("notify_rto_slope_rollback");
+        }
+    }
+}
+pub(crate) fn attach(
+    mut parent: Gd<Node3D>,
+    origin: Vector3,
+    coach: Option<Gd<Node>>,
+    rto: bool,
+) -> VarDictionary {
+    let path = if rto {
+        "res://scenes/worlds/RTOCourse.scn"
+    } else {
+        "res://scenes/worlds/TrainingCourse.scn"
+    };
+    let mut scene = godot::tools::load::<PackedScene>(path)
+        .instantiate()
+        .unwrap()
+        .cast::<Node3D>();
+    let mut plan = scene
+        .get_meta("course_plan")
+        .to::<VarDictionary>()
+        .duplicate_deep();
+    let mut spawn = plan.at("spawn").to::<Transform3D>();
+    spawn.origin += origin;
+    plan.set("spawn", spawn);
+    let mut points = plan.at("checkpoints").to::<Array<Vector3>>();
+    for i in 0..points.len() {
+        let p = points.at(i) + origin;
+        points.set(i, p);
+    }
+    for mut row in plan
+        .at("turn_zones")
+        .to::<Array<VarDictionary>>()
+        .iter_shared()
+    {
+        let pos = row.at("pos").to::<Vector3>() + origin;
+        row.set("pos", pos);
+    }
+    if rto && coach.is_some() {
+        let mut sensors = CourseSensors::new_alloc();
+        sensors.bind_mut().coach = coach;
+        parent.add_child(&sensors);
+        for mut area in scene
+            .get_children()
+            .iter_shared()
+            .filter(|n| n.is_class("Area3D"))
+        {
+            let name = area.get_name().to_string();
+            let method = if name == "SlopeRollbackTrigger" {
+                area.connect("body_exited", &sensors.callable("leave"));
+                "enter"
+            } else if name.starts_with("RTOLineSensor_") {
+                "line"
+            } else if name.starts_with("RTOPlankOffSensor_") {
+                "plank"
+            } else {
+                continue;
+            };
+            area.connect("body_entered", &sensors.callable(method));
+        }
+    }
+    // Keep the original direct children and world-space offsets for terrain queries.
+    for child in scene.get_children().iter_shared() {
+        scene.remove_child(&child);
+        let mut spatial = child.cast::<Node3D>();
+        let p = spatial.get_position() + origin;
+        spatial.set_position(p);
+        parent.add_child(&spatial);
+    }
+    scene.free();
+    plan
+}
