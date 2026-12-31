@@ -172,7 +172,10 @@ impl RideRules {
     }
 
     #[func]
-    fn gyro(sample: PackedFloat64Array, tuning: PackedFloat64Array) -> PackedFloat64Array {
+    pub(crate) fn gyro(
+        sample: PackedFloat64Array,
+        tuning: PackedFloat64Array,
+    ) -> PackedFloat64Array {
         use std::f64::consts::{PI, TAU};
         let &[raw, prev, roll, rate, gyro, delta] = sample.as_slice() else {
             return PackedFloat64Array::new();
@@ -205,7 +208,7 @@ impl RideRules {
     }
 
     #[func]
-    fn response(input: f64, speed: f64, lo: f64, hi: f64, min: f64, shape: f64) -> f64 {
+    pub(crate) fn response(input: f64, speed: f64, lo: f64, hi: f64, min: f64, shape: f64) -> f64 {
         let t = ((speed - lo) / (hi - lo).max(1.)).clamp(0., 1.);
         let scale = 1. + (min - 1.) * (t * t * (3. - 2. * t));
         let v = input.clamp(-1., 1.);
@@ -214,7 +217,14 @@ impl RideRules {
     }
 
     #[func]
-    fn touch(left: bool, right: bool, prior: f64, dt: f64, rise: f64, release: f64) -> f64 {
+    pub(crate) fn touch(
+        left: bool,
+        right: bool,
+        prior: f64,
+        dt: f64,
+        rise: f64,
+        release: f64,
+    ) -> f64 {
         let target = (i32::from(right) - i32::from(left)) as f64;
         let reversing = target != 0. && target.signum() != prior.signum() && prior.abs() > 0.05;
         let step = if target == 0. || reversing {
@@ -257,7 +267,7 @@ impl RideRules {
     }
 
     #[func]
-    fn controls(
+    pub(crate) fn controls(
         dt: f64,
         throttle: f64,
         front: f64,

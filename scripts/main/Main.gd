@@ -173,16 +173,16 @@ var _rain := false
 var _bike: MotorcycleBody
 var _cockpit: CockpitAnimator
 var _audio: RideSound
-var _input: InputController
+var _input: RideInput
 var _hud: CockpitHUD
 var _hud_preview: CockpitHUD
-var _input_preview: InputController
+var _input_preview: RideInput
 var _traffic: TrafficDirector
 var _lessons: LessonManager
 var _builder: WorldBuilder
 
 var _tilt_enabled := true
-var _selected_mode: int = InputController.ControlMode.TILT_GYRO
+var _selected_mode: int = RideInput.TILT_GYRO
 var _kick_only_override: bool = false
 var _mirrors_enabled: bool = true
 var _coach_enabled: bool = true
@@ -1380,9 +1380,9 @@ func _build_settings_panel() -> void:
 	mode_v.add_child(mode_row)
 	_mode_buttons.clear()
 	for pair in [
-		["Classic", InputController.ControlMode.TILT_GYRO, "clutch.png"],
-		["2-Finger", InputController.ControlMode.DUAL_THUMB, "steer_left.png"],
-		["4-Finger Claw", InputController.ControlMode.CLAW_4F, "clutch.png"],
+		["Classic", RideInput.TILT_GYRO, "clutch.png"],
+		["2-Finger", RideInput.DUAL_THUMB, "steer_left.png"],
+		["4-Finger Claw", RideInput.CLAW_4F, "clutch.png"],
 	]:
 		var b := Button.new()
 		b.text = pair[0]
@@ -1720,7 +1720,7 @@ func _build_hud_preview_backdrop() -> void:
 	_hud_preview_layer.add_child(bg)
 
 	var hint := Label.new()
-	hint.text = "HUD LAYOUT PREVIEW (%s)" % InputController.mode_to_name(_selected_mode)
+	hint.text = "HUD LAYOUT PREVIEW (%s)" % RideInput.mode_to_name(_selected_mode)
 	hint.name = "PreviewHint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.anchor_left = 0.0
@@ -1742,10 +1742,10 @@ func _enter_menu_hud_preview() -> void:
 	if _hud_preview_layer != null:
 		var hint := _hud_preview_layer.get_node_or_null("PreviewHint") as Label
 		if hint != null:
-			hint.text = "HUD LAYOUT PREVIEW (%s)" % InputController.mode_to_name(_selected_mode)
+			hint.text = "HUD LAYOUT PREVIEW (%s)" % RideInput.mode_to_name(_selected_mode)
 		_hud_preview_layer.visible = true
 
-	_input_preview = InputController.new()
+	_input_preview = RideInput.new()
 	_input_preview.control_mode = _selected_mode
 	_input_preview.tilt_override = int(_tilt_enabled)
 	add_child(_input_preview)
@@ -2230,7 +2230,7 @@ func _start_session(lesson_idx: int, free_roam_zone: String = "") -> void:
 	RideSession.enter(self, false)
 	var kick := _kick_only_override or bool(lesson.get("kick_only", false))
 	RideSession.mount(self, MotorcycleBody.new(), BikeConfig.new(), CockpitAnimator.new(),
-		RideSound.new(), InputController.new(), CockpitHUD.new(), kick,
+		RideSound.new(), RideInput.new(), CockpitHUD.new(), kick,
 		WorldBuilder.get_mirror_update_stride(WorldBuilder.quality_preset))
 	perf_t = WorldBuilder.perf_mark("bike_and_hud", perf_t)
 	var built := RideSession.build(self, str(lesson.get("world", "")), is_free_roam, zone_id)

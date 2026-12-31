@@ -36,7 +36,7 @@ const COL_RED := Color("#ff526b")
 const COL_BLUE := Color("#4bbdff")
 
 @export var bike_body: MotorcycleBody
-@export var input_ctrl: InputController
+@export var input_ctrl: RideInput
 
 var customizer: HUDCustomizer = HUDCustomizer.new()
 var widgets: Dictionary = {} # widget_id -> Control
@@ -154,7 +154,7 @@ var _editor_snap_btn: CheckButton
 var _edit_pulse_t: float = 0.0
 
 var _root: Control
-var _connected_input_ctrl: InputController
+var _connected_input_ctrl: RideInput
 var _cached_chase_cam: Camera3D
 var _last_chase_cam_active: bool = false
 var _active_slider_touches: Dictionary = {} # touch_index (int) -> slider_id (String)
@@ -189,7 +189,7 @@ func _ready() -> void:
 		bike_body.coach_feedback.connect(_on_coach_feedback)
 	_ensure_input_signals()
 
-	for mode: int in [InputController.ControlMode.TILT_GYRO, InputController.ControlMode.DUAL_THUMB, InputController.ControlMode.CLAW_4F]:
+	for mode: int in [RideInput.TILT_GYRO, RideInput.DUAL_THUMB, RideInput.CLAW_4F]:
 		customizer.load_mode(mode)
 
 	get_viewport().size_changed.connect(_apply_current_layout)
@@ -1433,7 +1433,7 @@ func _should_show_widget(wid: String) -> bool:
 
 
 func _current_mode() -> int:
-	return input_ctrl.control_mode if input_ctrl != null else InputController.ControlMode.TILT_GYRO
+	return input_ctrl.control_mode if input_ctrl != null else RideInput.TILT_GYRO
 
 
 func _layout_top_chrome(vp_size: Vector2) -> void:
@@ -2037,9 +2037,9 @@ func _process(delta: float) -> void:
 
 	if input_ctrl != null:
 		match int(input_ctrl.control_mode):
-			InputController.ControlMode.TILT_GYRO:
+			RideInput.TILT_GYRO:
 				_dash_mode_short = "TILT" if _tilt_active() else "STD"
-			InputController.ControlMode.DUAL_THUMB:
+			RideInput.DUAL_THUMB:
 				_dash_mode_short = "THUMB"
 			_:
 				_dash_mode_short = "CLAW"
