@@ -2,7 +2,7 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct RideMath {
+pub(crate) struct RideMath {
     base: Base<RefCounted>,
 }
 
@@ -61,7 +61,7 @@ impl RideMath {
     }
 
     #[func]
-    fn section(code: GString, active: GString) -> GString {
+    pub(crate) fn section(code: GString, active: GString) -> GString {
         match code.to_string().as_str() {
             "rto_slope_rollback" => "slope_hold".into(),
             "rto_plank_off" => "balance_plank".into(),
@@ -83,7 +83,7 @@ impl RideMath {
     }
 
     #[func]
-    fn stars(faults: i32, failed: bool) -> i32 {
+    pub(crate) fn stars(faults: i32, failed: bool) -> i32 {
         if failed {
             0
         } else {
@@ -98,7 +98,7 @@ impl RideMath {
 
     // Bit flags preserve milestone state between ticks. Bits 4 and 5 are edge events.
     #[func]
-    fn milestones(
+    pub(crate) fn milestones(
         flags: i32,
         run: bool,
         gear: i32,
@@ -143,7 +143,7 @@ impl RideMath {
     }
 
     #[func]
-    fn turn(distance: f64, side: GString, left: bool, right: bool) -> i32 {
+    pub(crate) fn turn(distance: f64, side: GString, left: bool, right: bool) -> i32 {
         if distance >= 6. {
             return 0;
         }
@@ -155,7 +155,7 @@ impl RideMath {
     }
 
     #[func]
-    fn checkpoint(index: i32, total: i32, free: bool, distance: f64) -> i32 {
+    pub(crate) fn checkpoint(index: i32, total: i32, free: bool, distance: f64) -> i32 {
         if !free && index < total && distance < 4.5 {
             index + 1
         } else {
@@ -164,7 +164,14 @@ impl RideMath {
     }
 
     #[func]
-    fn slope_time(timer: f64, dt: f64, grade: f64, speed: f64, rear: f64, bite: bool) -> f64 {
+    pub(crate) fn slope_time(
+        timer: f64,
+        dt: f64,
+        grade: f64,
+        speed: f64,
+        rear: f64,
+        bite: bool,
+    ) -> f64 {
         if grade > 0.08 && speed < 2.2 && (rear > 0.15 || bite) {
             timer + dt.max(0.)
         } else {
@@ -173,7 +180,7 @@ impl RideMath {
     }
 
     #[func]
-    fn plank(on_plank: bool, entered: bool, grounded: bool, distance: f64) -> i32 {
+    pub(crate) fn plank(on_plank: bool, entered: bool, grounded: bool, distance: f64) -> i32 {
         if on_plank {
             1
         } else if entered && grounded && distance > 4.8 {
@@ -194,7 +201,7 @@ impl RideMath {
     }
 
     #[func]
-    fn tally(faults: VarDictionary, stalls_only: bool) -> i64 {
+    pub(crate) fn tally(faults: VarDictionary, stalls_only: bool) -> i64 {
         faults
             .iter_shared()
             .filter(|(key, _)| {
@@ -205,7 +212,7 @@ impl RideMath {
     }
 
     #[func]
-    fn finalize(sections: VarDictionary, failed: bool) -> i32 {
+    pub(crate) fn finalize(sections: VarDictionary, failed: bool) -> i32 {
         let mut total = 0;
         for (_, item) in sections.iter_shared() {
             let mut row = item.to::<VarDictionary>();
@@ -233,7 +240,7 @@ impl RideMath {
     }
 
     #[func]
-    fn record_fault(
+    pub(crate) fn record_fault(
         mut faults: VarDictionary,
         mut log: Array<VarDictionary>,
         rows: VarDictionary,
@@ -308,7 +315,7 @@ impl RideMath {
     }
 
     #[func]
-    fn section_rows(labels: VarDictionary, rto: bool) -> VarDictionary {
+    pub(crate) fn section_rows(labels: VarDictionary, rto: bool) -> VarDictionary {
         let mut rows = VarDictionary::new();
         for (key, label) in labels.iter_shared() {
             let mut row = VarDictionary::new();
@@ -330,7 +337,7 @@ impl RideMath {
     }
 
     #[func]
-    fn report_counts(faults: VarDictionary) -> VarDictionary {
+    pub(crate) fn report_counts(faults: VarDictionary) -> VarDictionary {
         let mut counts = VarDictionary::new();
         for (field, code) in [
             ("line_touches", "rto_line_touch"),
@@ -350,7 +357,7 @@ impl RideMath {
     }
 
     #[func]
-    fn report_scores(rows: VarDictionary, faults: VarDictionary) -> VarDictionary {
+    pub(crate) fn report_scores(rows: VarDictionary, faults: VarDictionary) -> VarDictionary {
         let mut scores = Self::report_counts(faults);
         let _ = scores.remove("plank_offs");
         for id in ["figure_8", "balance_plank", "slope_hold", "t_junction"] {

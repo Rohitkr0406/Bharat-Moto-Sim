@@ -2465,7 +2465,7 @@ func _on_lesson_completed(summary: Dictionary) -> void:
 	var rto_sections: Variant = summary.get("rto_sections", {})
 	if rto_mode and typeof(rto_sections) == TYPE_DICTIONARY and not rto_sections.is_empty():
 		_add_score_bar("Overall ADTT Score", float(summary.get("rto_total_score", 0)), 100.0, COL_GREEN if rto_passed else COL_RED)
-		for sec_id in ViolationTracker.RTO_SECTION_ORDER:
+		for sec_id in ViolationTracker.labels().keys():
 			if rto_sections.has(sec_id) and typeof(rto_sections[sec_id]) == TYPE_DICTIONARY:
 				var sec: Dictionary = rto_sections[sec_id]
 				var sc_val := float(sec.get("score", 0))

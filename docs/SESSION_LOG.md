@@ -97,3 +97,5 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Static mesh batching and fleet LOD setup in Rust, cached street graphs and minimap rendering in Rust. Road data and overlay controls still use Godot scripts. Signed APK C05BD4E0DFCB275F6B3668E209EAB0885EF3FE1F2F122BF22F4C4B14214BBB5E arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Port rider IK and cockpit cameras, lamps and mirrors to Rust. Signed APK 87B9F57D19260C30F2C0169F0689477E3B0273AFE26E8079080B7AE82AB1A499 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Port RTO tracking, lesson progression and coaching to Rust. Signed APK B0A6609F3247840C4957E7715643919DC36E8F6DF0F8D0BEF75CB3E4B0AEABAB arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

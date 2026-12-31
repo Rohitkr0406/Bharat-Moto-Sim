@@ -2,14 +2,14 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct RideRules {
+pub(crate) struct RideRules {
     base: Base<RefCounted>,
 }
 
 #[godot_api]
 impl RideRules {
     #[func]
-    fn riding_fault(code: GString, rto: bool, target: GString) -> GString {
+    pub(crate) fn riding_fault(code: GString, rto: bool, target: GString) -> GString {
         match code.to_string().as_str() {
             "stopped_with_bars_turned" if rto => "rto_foot_down".into(),
             "shift_grind_no_clutch" => "shift_without_clutch".into(),
@@ -30,7 +30,7 @@ impl RideRules {
 
     // Low four bits mark completed sections, high bits select the next section.
     #[func]
-    fn sections(checkpoint: i32, total: i32) -> i32 {
+    pub(crate) fn sections(checkpoint: i32, total: i32) -> i32 {
         match checkpoint {
             2 => 1 | 32,
             3 => 2 | 64,
@@ -42,7 +42,12 @@ impl RideRules {
     }
 
     #[func]
-    fn finish_section(mut row: VarDictionary, passed: bool, penalty: i32, note: GString) {
+    pub(crate) fn finish_section(
+        mut row: VarDictionary,
+        passed: bool,
+        penalty: i32,
+        note: GString,
+    ) {
         if row.at("status").to::<GString>() == "failed" {
             return;
         }
@@ -62,7 +67,7 @@ impl RideRules {
     }
 
     #[func]
-    fn score(rows: VarDictionary) -> i32 {
+    pub(crate) fn score(rows: VarDictionary) -> i32 {
         let total: i32 = ["figure_8", "balance_plank", "slope_hold", "t_junction"]
             .iter()
             .filter_map(|name| rows.get(*name))
@@ -72,7 +77,7 @@ impl RideRules {
     }
 
     #[func]
-    fn milestone(
+    pub(crate) fn milestone(
         mut milestones: VarDictionary,
         code: GString,
         label: GString,
