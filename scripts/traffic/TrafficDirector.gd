@@ -383,53 +383,42 @@ func _monitor_traffic_safety(bike_pos: Vector3, bike_fwd: Vector3, bike_right: V
 	for a in active:
 		if a.is_sleeping:
 			continue
-		# 1. Heavy vehicle blindspot dwell coaching
-		if a.is_heavy_vehicle() and a.current_blindspot_zone != "" and a.blindspot_dwell_sec >= 1.1:
-			if bike_body.speed_kmh > 8.0 and _blindspot_warn_cooldown <= 0.0 and not recently_signaled:
-				_blindspot_warn_cooldown = 6.5
-				blindspot_warning.emit(a, a.current_blindspot_zone)
-				if a.current_blindspot_zone == "rear":
-					bike_body.coach_feedback.emit(
-						"truck_blindspot",
-						"Heavy vehicle rear blindspot! Drop back or shift to check mirrors before overtaking."
-					)
-				else:
-					bike_body.coach_feedback.emit(
-						"truck_blindspot",
-						"Truck %s blindspot! Don't linger beside heavy vehicles — pass decisively or drop back." % a.current_blindspot_zone
-					)
-
-		var rel := Vector3(a.global_position.x - bike_pos.x, 0.0, a.global_position.z - bike_pos.z)
-		var long_d := rel.dot(bike_fwd)
-		var lat_d := rel.dot(bike_right)
-		var same_dir := a.get_forward_dir().dot(bike_fwd) > 0.45
-
-		# 2. Wrong-side shoulder two-wheeler warning
-		if a.wrong_side and long_d > 3.0 and long_d < 34.0 and absf(lat_d) < 5.5:
-			if bike_body.speed_kmh > 18.0 and _wrong_side_warn_cooldown <= 0.0:
-				_wrong_side_warn_cooldown = 8.0
+		var rel := a.global_position - bike_pos
+		rel.y = 0
+		var flags := Population.coach(rel, bike_fwd, bike_right, a.get_forward_dir().dot(bike_fwd),
+			a.get_half_width(), Vector2(a.velocity.x, a.velocity.z).length(), bike_body.speed_mps,
+			a.is_heavy_vehicle(), a.vehicle_type == "parked_scooter", a.wrong_side, a.blindspot_dwell_sec,
+			a.current_blindspot_zone != "", recently_signaled)
+		if flags & 1 and _blindspot_warn_cooldown <= 0.0:
+			_blindspot_warn_cooldown = 6.5
+			blindspot_warning.emit(a, a.current_blindspot_zone)
+			if a.current_blindspot_zone == "rear":
 				bike_body.coach_feedback.emit(
-					"wrong_side_ahead",
-					"Wrong-side two-wheeler flashing headlights ahead! Ease throttle & keep safe clearance."
+					"truck_blindspot",
+					"Heavy vehicle rear blindspot! Drop back or shift to check mirrors before overtaking."
 				)
-
-		# 3. Track overtaking candidate ahead in player's lane
-		if same_dir and a.vehicle_type != "parked_scooter" and long_d > 2.5 and long_d < 16.0 and absf(lat_d) < (a.get_half_width() + 0.9):
-			var a_speed := Vector2(a.velocity.x, a.velocity.z).length()
-			if bike_body.speed_mps > a_speed + 1.5 or a.is_heavy_vehicle():
-				_overtake_candidate = a
-				_overtake_signaled = bike_body.left_indicator_on or bike_body.right_indicator_on or bike_body.headlight_high_beam or recently_signaled
+			else:
+				bike_body.coach_feedback.emit(
+					"truck_blindspot",
+					"Truck %s blindspot! Don't linger beside heavy vehicles — pass decisively or drop back." % a.current_blindspot_zone
+				)
+		if flags & 2 and _wrong_side_warn_cooldown <= 0.0:
+			_wrong_side_warn_cooldown = 8.0
+			bike_body.coach_feedback.emit("wrong_side_ahead",
+				"Wrong-side two-wheeler flashing headlights ahead! Ease throttle & keep safe clearance.")
+		if flags & 4:
+			_overtake_candidate = a
+			_overtake_signaled = bike_body.left_indicator_on or bike_body.right_indicator_on or bike_body.headlight_high_beam or recently_signaled
 
 	# 4. Overtaking clearance check when player signals or begins passing
 	if _overtake_candidate != null and is_instance_valid(_overtake_candidate):
 		var cand_rel := Vector3(_overtake_candidate.global_position.x - bike_pos.x, 0.0, _overtake_candidate.global_position.z - bike_pos.z)
-		var cand_long := cand_rel.dot(bike_fwd)
-		var cand_lat := cand_rel.dot(bike_right)
-
+		var state := Population.pass_state(cand_rel, bike_fwd, bike_right, bike_body.speed_kmh,
+			bike_body.left_indicator_on, bike_body.right_indicator_on, bike_body.headlight_high_beam, bike_body.has_crashed)
 		if bike_body.left_indicator_on or bike_body.right_indicator_on or bike_body.headlight_high_beam:
 			_overtake_signaled = true
-			if cand_long > 0.0 and cand_long < 18.0 and bike_body.speed_kmh > 20.0:
-				var side := 1.0 if bike_body.right_indicator_on else (-1.0 if bike_body.left_indicator_on else (-1.0 if cand_lat >= 0.0 else 1.0))
+			if state.x != 0:
+				var side := float(state.x)
 				var clearance := check_overtaking_clearance(bike_pos, bike_fwd, side, 42.0, 2.6)
 				if not bool(clearance["clear"]) and clearance["blocker"] != _overtake_candidate and _overtake_warn_cooldown <= 0.0:
 					_overtake_warn_cooldown = 4.5
@@ -440,13 +429,13 @@ func _monitor_traffic_safety(bike_pos: Vector3, bike_fwd: Vector3, bike_right: V
 					)
 
 		# Recognize clean completed pass
-		if cand_long < -7.0 and bike_body.speed_kmh > 22.0 and not bike_body.has_crashed:
+		if state.y > 0:
 			if _overtake_signaled and _clean_overtake_cooldown <= 0.0:
 				_clean_overtake_cooldown = 8.0
 				bike_body.coach_feedback.emit("overtake_clean", "Clean overtake with safe clearance & signal!")
 			_overtake_candidate = null
 			_overtake_signaled = false
-		elif cand_rel.length() > 40.0:
+		elif state.y < 0:
 			_overtake_candidate = null
 			_overtake_signaled = false
 

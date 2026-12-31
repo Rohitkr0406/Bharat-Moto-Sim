@@ -288,26 +288,8 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 			best_spec = cand
 			continue
 
-		var dist := start_p.distance_to(bpos)
-		if dist < 20.0:
-			continue
-		var to_p := Vector3(start_p.x - bpos.x, 0.0, start_p.z - bpos.z).normalized()
-		var in_view := to_p.dot(bike_fwd) > 0.35
-		if network != null and (dist < 60 or in_view):
-			continue
-		var in_band := (dist >= RESPAWN_MIN_M and dist <= RESPAWN_MAX_M)
-		var in_fallback := (dist >= 40.0 and dist <= CULL_DIST_M - 10.0)
-		var score := 0.0
-		if in_band:
-			score += 100.0
-		elif in_fallback:
-			score += 40.0
-		else:
-			score -= absf(dist - 120.0) * 0.2
-		if not in_view:
-			score += 30.0
-		# Prefer closer side of band (80-150m) so streets stay lively
-		score -= absf(dist - 115.0) * 0.1
+		var rank := Population.rank(start_p, bpos, bike_fwd, network != null, RESPAWN_MIN_M, RESPAWN_MAX_M, CULL_DIST_M)
+		var score := rank[0]
 		# Only a better score can change the result. Reject inferior
 		# candidates before scanning the traffic registry. Keep every RNG draw.
 		if score > best_score:
@@ -315,7 +297,7 @@ func _pick_edge_spec(seed_idx: int, prefer_respawn_band: bool) -> Dictionary:
 				continue
 			best_score = score
 			best_spec = cand
-			if in_band and not in_view:
+			if rank[1] != 0.0:
 				return cand
 
 	return best_spec
@@ -409,7 +391,7 @@ func _recycle_far_vehicles() -> void:
 		if not is_instance_valid(ag):
 			continue
 		var seen := camera != null and camera.is_position_in_frustum(ag.global_position)
-		if (ag.reached_path_end or ag.global_position.distance_to(bpos) > CULL_DIST_M) and (network == null or (not seen and ag.global_position.distance_to(bpos) > 60.0)):
+		if Population.recycle(ag.global_position.distance_to(bpos), ag.reached_path_end, seen, network != null, CULL_DIST_M):
 			if traffic_director != null:
 				traffic_director.unregister_agent(ag)
 			ag.set_pooled_inactive()

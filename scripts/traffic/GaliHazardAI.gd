@@ -204,18 +204,10 @@ func notify_horn(bike_pos: Vector3) -> bool:
 		return false
 
 	var d := global_position.distance_to(bike_pos)
-	if kind == HazardKind.STRAY_COW:
-		if _cow_yielded:
-			return false
-		# Stubborn stray cows react to horn within 2..26m, requiring sustained honking
-		if d <= 26.0 and d >= 2.0:
-			_horn_feed_timer = 0.28
-			return _cow_yielded
-		return false
-
-	if triggered:
-		return false
-	if d <= 26.0 and d >= 5.0:
+	var response := Population.warning(d, kind == HazardKind.STRAY_COW, _cow_yielded, triggered)
+	if response == 1:
+		_horn_feed_timer = 0.28
+	elif response == 2:
 		alerted_by_horn = true
 		if phase == HazardPhase.PEEKING or phase == HazardPhase.IDLE:
 			phase = HazardPhase.HOLDING
@@ -247,23 +239,7 @@ func _physics_process_impl(delta: float) -> void:
 		_process_stray_cow(delta, dist)
 		return
 
-	# Early 'peek-then-dart' phase for blind-corner pedestrians & stray dogs
-	if not triggered and (kind == HazardKind.PEDESTRIAN or kind == HazardKind.STRAY_DOG):
-		if alerted_by_horn:
-			phase = HazardPhase.HOLDING
-		elif dist <= peek_distance_m and phase == HazardPhase.IDLE:
-			phase = HazardPhase.PEEKING
-
-	# Trigger threshold check (preserves preventive horn evasion vs surprise signals)
-	if not triggered and dist <= trigger_distance_m:
-		triggered = true
-		if alerted_by_horn:
-			hazard_evaded_safely.emit(name)
-			phase = HazardPhase.HOLDING
-		else:
-			hazard_surprise_triggered.emit(name)
-			phase = HazardPhase.DARTING
-
+	_update_trigger(dist)
 	if kind == HazardKind.CAR_DOOR:
 		if triggered:
 			if _door_pivot != null:
@@ -334,20 +310,24 @@ func _process_cow_horn_persistence(delta: float) -> void:
 			bike_ref.coach_feedback.emit("cow_horn_yield", "Persistent horn worked! Stray cow is clearing the gali.")
 
 
-func _process_stray_cow(delta: float, dist: float) -> void:
-	if not _cow_yielded and dist <= cow_block_start_m and phase == HazardPhase.IDLE:
-		phase = HazardPhase.BLOCKING
+func _update_trigger(dist: float) -> void:
+	var result := Population.hazard(phase, kind == HazardKind.STRAY_COW, kind == HazardKind.CAR_DOOR,
+		triggered, alerted_by_horn, _cow_yielded, dist, peek_distance_m, trigger_distance_m, cow_block_start_m)
+	if phase != HazardPhase.BLOCKING and result.x == HazardPhase.BLOCKING:
 		if _is_beginner_coach_active() and not _coach_cow_hint_sent:
 			_coach_cow_hint_sent = true
 			bike_ref.coach_feedback.emit("cow_blocking_gali", "Stray cow blocking half the gali! Hold Horn persistently to nudge it aside.")
-
-	if not triggered and dist <= trigger_distance_m:
+	phase = result.x as HazardPhase
+	if result.y != 0:
 		triggered = true
-		if alerted_by_horn or _cow_yielded:
+		if result.y > 0:
 			hazard_evaded_safely.emit(name)
 		else:
 			hazard_surprise_triggered.emit(name)
 
+
+func _process_stray_cow(delta: float, dist: float) -> void:
+	_update_trigger(dist)
 	var motion := RideRules.cow(phase, delta, dist, trigger_distance_m, triggered, _moved_dist,
 		minf(cow_block_distance_m, cross_distance_m))
 	if _model_root != null:

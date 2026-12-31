@@ -174,4 +174,157 @@ impl Population {
             w.set("crash", hit && kmh > 10.);
         }
     }
+
+    #[func]
+    fn recycle(distance: f64, end: bool, seen: bool, network: bool, cull: f64) -> bool {
+        (end || distance > cull) && (!network || (!seen && distance > 60.))
+    }
+
+    #[func]
+    fn rank(
+        pos: Vector3,
+        bike: Vector3,
+        forward: Vector3,
+        network: bool,
+        min: f64,
+        max: f64,
+        cull: f64,
+    ) -> PackedFloat64Array {
+        let distance = pos.distance_to(bike) as f64;
+        let delta = Vector3::new(pos.x - bike.x, 0., pos.z - bike.z);
+        let seen = delta.length_squared() > 0. && (delta.normalized().dot(forward) as f64) > 0.35;
+        if distance < 20. || (network && (distance < 60. || seen)) {
+            return PackedFloat64Array::from(&[f64::NEG_INFINITY, 0.]);
+        }
+        let preferred = distance >= min && distance <= max;
+        let mut score = if preferred {
+            100.
+        } else if distance >= 40. && distance <= cull - 10. {
+            40.
+        } else {
+            -(distance - 120.).abs() * 0.2
+        };
+        if !seen {
+            score += 30.;
+        }
+        score -= (distance - 115.).abs() * 0.1;
+        PackedFloat64Array::from(&[score, if preferred && !seen { 1. } else { 0. }])
+    }
+
+    #[func]
+    fn warning(distance: f64, cow: bool, yielded: bool, triggered: bool) -> i32 {
+        if distance > 26. {
+            return 0;
+        }
+        if cow {
+            return if !yielded && distance >= 2. { 1 } else { 0 };
+        }
+        if !triggered && distance >= 5. { 2 } else { 0 }
+    }
+
+    // Phase IDs mirror GaliHazardAI.HazardPhase. The second value is the
+    // one-shot outcome: safe (+1), surprise (-1), or no trigger (0).
+    #[func]
+    fn hazard(
+        mut phase: i32,
+        cow: bool,
+        door: bool,
+        triggered: bool,
+        alerted: bool,
+        yielded: bool,
+        d: f64,
+        peek: f64,
+        trigger: f64,
+        block: f64,
+    ) -> Vector2i {
+        if cow {
+            if !yielded && d <= block && phase == 0 {
+                phase = 2;
+            }
+        } else if !door && !triggered {
+            if alerted {
+                phase = 5;
+            } else if d <= peek && phase == 0 {
+                phase = 1;
+            }
+        }
+        if triggered || d > trigger {
+            return Vector2i::new(phase, 0);
+        }
+        let safe = alerted || (cow && yielded);
+        if !cow {
+            phase = if safe { 5 } else { 3 };
+        }
+        Vector2i::new(phase, if safe { 1 } else { -1 })
+    }
+
+    #[func]
+    fn coach(
+        rel: Vector3,
+        fwd: Vector3,
+        right: Vector3,
+        alignment: f64,
+        width: f64,
+        peer_speed: f64,
+        speed: f64,
+        heavy: bool,
+        parked: bool,
+        wrong: bool,
+        dwell: f64,
+        in_zone: bool,
+        signaled: bool,
+    ) -> i32 {
+        let d = rel.dot(fwd) as f64;
+        let lat = rel.dot(right).abs() as f64;
+        let mut flags = 0;
+        if heavy && in_zone && dwell >= 1.1 && speed * 3.6 > 8. && !signaled {
+            flags |= 1;
+        }
+        if wrong && d > 3. && d < 34. && lat < 5.5 && speed * 3.6 > 18. {
+            flags |= 2;
+        }
+        if alignment > 0.45
+            && !parked
+            && d > 2.5
+            && d < 16.
+            && lat < width + 0.9
+            && (speed > peer_speed + 1.5 || heavy)
+        {
+            flags |= 4;
+        }
+        flags
+    }
+
+    #[func]
+    fn pass_state(
+        rel: Vector3,
+        fwd: Vector3,
+        right: Vector3,
+        kmh: f64,
+        left: bool,
+        right_signal: bool,
+        beam: bool,
+        crashed: bool,
+    ) -> Vector2i {
+        let d = rel.dot(fwd) as f64;
+        let side = if (left || right_signal || beam) && d > 0. && d < 18. && kmh > 20. {
+            if right_signal {
+                1
+            } else if left || rel.dot(right) >= 0. {
+                -1
+            } else {
+                1
+            }
+        } else {
+            0
+        };
+        let status = if d < -7. && kmh > 22. && !crashed {
+            1
+        } else if rel.length() > 40. {
+            -1
+        } else {
+            0
+        };
+        Vector2i::new(side, status)
+    }
 }
