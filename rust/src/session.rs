@@ -32,7 +32,12 @@ impl RideSession {
     }
 
     #[func]
-    fn plan(mut main: Gd<Node>, idx: i32, lessons: VarArray, requested: GString) -> VarDictionary {
+    pub(crate) fn plan(
+        mut main: Gd<Node>,
+        idx: i32,
+        lessons: VarArray,
+        requested: GString,
+    ) -> VarDictionary {
         let index = idx.clamp(0, lessons.len() as i32 - 1);
         main.set("_active_lesson_idx", &index.to_variant());
         let lesson = lessons.at(index as usize).to::<VarDictionary>();
@@ -55,7 +60,7 @@ impl RideSession {
     }
 
     #[func]
-    fn controls(main: Gd<Node>, paused: bool) {
+    pub(crate) fn controls(main: Gd<Node>, paused: bool) {
         if paused {
             if let Some(mut hud) = node(&main, "_hud") {
                 hud.call("_reset_all_touch_inputs", &[]);
@@ -71,7 +76,7 @@ impl RideSession {
     }
 
     #[func]
-    fn enter(mut main: Gd<Node>, restart: bool) {
+    pub(crate) fn enter(mut main: Gd<Node>, restart: bool) {
         main.set("_session_active", &true.to_variant());
         if !restart {
             if let Some(mut showroom) = node(&main, "_showroom") {
@@ -94,7 +99,7 @@ impl RideSession {
     // The caller supplies script-backed instances. Set every dependency before
     // attaching a child, since add_child synchronously triggers Godot's ready hook.
     #[func]
-    fn mount(
+    pub(crate) fn mount(
         mut main: Gd<Node>,
         mut bike: Gd<Node>,
         mut config: Gd<Resource>,
@@ -126,6 +131,7 @@ impl RideSession {
         bike.add_child(&cockpit);
         main.set("_audio", &audio.to_variant());
         audio.set("bike_body", &bike.to_variant());
+        audio.set("city_ambience_enabled", &main.get("_city_ambience_enabled"));
         bike.add_child(&audio);
         main.set("_input", &input.to_variant());
         input.set("bike_body", &bike.to_variant());
@@ -152,7 +158,12 @@ impl RideSession {
     }
 
     #[func]
-    fn build(main: Gd<Node>, world: GString, free: bool, zone: GString) -> VarDictionary {
+    pub(crate) fn build(
+        main: Gd<Node>,
+        world: GString,
+        free: bool,
+        zone: GString,
+    ) -> VarDictionary {
         let mut traffic = main.get("_traffic").to::<Gd<Node>>();
         let bike = main.get("_bike");
         traffic.set("bike_body", &bike);
@@ -171,7 +182,7 @@ impl RideSession {
     }
 
     #[func]
-    fn attach(
+    pub(crate) fn attach(
         &mut self,
         main: Gd<Node>,
         built: VarDictionary,
@@ -210,7 +221,7 @@ impl RideSession {
             .duplicate_shallow();
     }
     #[func]
-    fn reset_bike(&self, main: Gd<Node>, kick: bool) {
+    pub(crate) fn reset_bike(&self, main: Gd<Node>, kick: bool) {
         let mut bike = main.get("_bike").to::<Gd<Node>>();
         bike.get("config")
             .to::<Gd<Resource>>()
@@ -232,7 +243,7 @@ impl RideSession {
         );
     }
     #[func]
-    fn reset_traffic(main: Gd<Node>, restart: bool) {
+    pub(crate) fn reset_traffic(main: Gd<Node>, restart: bool) {
         if restart {
             if let Some(mut cockpit) = node(&main, "_cockpit") {
                 cockpit.set("shoulder_check_dir", &0.to_variant());
@@ -247,7 +258,7 @@ impl RideSession {
         }
     }
     #[func]
-    fn launch(&self, main: Gd<Node>, restart: bool) {
+    pub(crate) fn launch(&self, main: Gd<Node>, restart: bool) {
         let mut hud = node(&main, "_hud");
         if restart {
             if let Some(mut audio) = node(&main, "_audio") {
@@ -288,7 +299,7 @@ impl RideSession {
         }
     }
     #[func]
-    fn leave(mut main: Gd<Node>) {
+    pub(crate) fn leave(mut main: Gd<Node>) {
         if let Some(mut stats) = node(&main, "_debug_stats") {
             stats.call("set_session_active", &[false.to_variant()]);
         }

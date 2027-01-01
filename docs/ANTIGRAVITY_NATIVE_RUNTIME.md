@@ -1,0 +1,15 @@
+# Antigravity handoff for the native runtime
+
+Run this only when the owner asks. Work in the Bharat Moto Sim repo on auto-build. Read AGENTS.md. Ignore the archived N8 phone prompt. Rust is the default and there is no Rust switch. Do not edit sources, rebuild the APK, change thresholds, push, uninstall, clear logs or app data, touch the keystore, or run a headless scene bake. Keep results in a new folder under build. No external uploads.
+
+## Desktop first
+
+Record git HEAD and tool versions. Use tools/env_paths.json and the compiled Windows extension. Run the eight headless entry points listed in AGENTS.md plus tests/test_native_session.gd and tests/test_native_parity.gd if standalone. Inspect other test scripts for their intended runners. Run the available Rust tests with the locked manifest. Keep logs and exit codes. Treat errors, Rust panics, missing nodes and signal failures as failures even on exit 0. Use the real renderer for visual checks. Confirm startup, garage selection, pause and resume, settings, all handbook diagrams, career progress, RTO debrief, restart, warp and return to garage. Check both camera modes, audio, all three HUD presets, tilt independently, hidden and resized controls after reopening the editor, and a clean paused background. Do not overwrite existing saves or layouts. Report any check you cannot perform as NOT VERIFIED.
+
+## One phone session
+
+Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/Bharat-N8-CF4BCBFC.apk SHA256 is CF4BCBFC266AAB36963B8D23D6BE0FF8FEB19618221FD41CB8EEB2785D1731FF. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
+
+Enable Settings → Gameplay → Show Debug Perf Stats & BENCH. Start Free Roam → Patna Daldali Gali → Ride Now. Leave BENCH untouched during a single ten-minute moving ride through Loha Singh Gali, Rajendra Path, Dariyapur Gola Road and back. Include a clutch launch, shifts, turns, braking, horn, mirrors, tilt and camera drag. Check traffic and crowd density visually. Record any pauses or background interruptions separately. After stopping safely, restart and capture the separate six-phase BENCH table if possible. Confirm mirrors, lighting, scale, traffic and hazards are restored.
+
+Return a single local report and ZIP of relevant logs and screenshots. Include the build hash, actual test matrix, crashes and errors with reproduction steps, start and restart smooth10_ms, sustained FPS, frame time p50/p95/p99/max where sampling allows, counts above 50 ms and at least 64 ms, nearby PERF tick/SPLIT and chunk events, peak physics, draws, triangles and subjective feedback. Distinguish moving, stationary, loading, paused and BENCH intervals. Targets are under 5 seconds to load and stable 30+ FPS without lowering graphics or traffic. Do not infer frame percentiles from interval averages. Mark missing evidence NOT VERIFIED.

@@ -137,3 +137,10 @@ RULE: never run tools/build_daldali_slice.gd with --headless (MultiMesh data is 
 - N8 | Move performance overlay, hitch logs and BENCH lifecycle to Rust. Signed APK 21D8C72CD006379B94C951A4F878C73B4250CF93D3B7DCC7BE232D37CA881550 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Move cockpit gestures, dashboard, navigation and layout editor to Rust. Signed APK 3A4B092B3D1BE68BE6A2CCAE0282D1A9A5A9B7957632DFFE8B25B6CDF2234BE5 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+## N8 native runtime handoff
+
+The last two runtime scripts were CockpitHUD and Main. The release now loads native Main from scenes/Main.tscn. Rust owns session management, controls, camera, sound, gameplay and UI events. Godot scenes hold visual layout, handbook artwork and data. The handbook diagrams scale from a 500 by 320 design. Test and authoring scripts remain outside the Android export. The reference motorcycle is only for parity testing.
+
+The first native Main import hit an early notification during construction. Filtering window notifications before accessing the base fixed the import. Final desktop and Android compilation, Godot import, signing and export completed. The APK contains zero GDScript entries, no tests or tools, and 86 Vulkan shader caches. No automated suite, game launch or device measurements were performed for this handoff. Runtime parity, visuals, under-five-second loading, 30+ FPS and the previous 64 ms hitch remain NOT VERIFIED (owner). Use docs/ANTIGRAVITY_NATIVE_RUNTIME.md when the owner requests testing.
+
+- N8 | Finish native Main scene, menus, session flow, handbook and career results. Signed APK CF4BCBFC266AAB36963B8D23D6BE0FF8FEB19618221FD41CB8EEB2785D1731FF arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

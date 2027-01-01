@@ -286,11 +286,11 @@ pub(crate) struct RideBuilder {
 #[godot_api]
 impl RideBuilder {
     #[func]
-    fn quality() -> GString {
+    pub(crate) fn quality() -> GString {
         setting("_bharat_quality", "medium")
     }
     #[func]
-    fn mood() -> GString {
+    pub(crate) fn mood() -> GString {
         setting("_bharat_mood", "golden_hour")
     }
     #[func]
@@ -302,11 +302,11 @@ impl RideBuilder {
         Engine::singleton().set_meta("_bharat_quality", &value.to_variant());
     }
     #[func]
-    fn set_mood(value: GString) {
+    pub(crate) fn set_mood(value: GString) {
         Engine::singleton().set_meta("_bharat_mood", &value.to_variant());
     }
     #[func]
-    fn set_density(value: GString) {
+    pub(crate) fn set_density(value: GString) {
         Engine::singleton().set_meta("_bharat_density", &value.to_variant());
     }
     #[func]
@@ -318,7 +318,7 @@ impl RideBuilder {
         }
     }
     #[func]
-    fn get_mirror_update_stride(#[opt(default="")] preset: GString) -> i32 {
+    pub(crate) fn get_mirror_update_stride(#[opt(default="")] preset: GString) -> i32 {
         let quality = if preset.is_empty() {
             Self::quality()
         } else {
@@ -331,7 +331,7 @@ impl RideBuilder {
         }
     }
     #[func]
-    fn apply_quality_preset(
+    pub(crate) fn apply_quality_preset(
         root: Option<Gd<Node>>,
         #[opt(default="")] preset: GString,
     ) {
@@ -345,7 +345,7 @@ impl RideBuilder {
         }
     }
     #[func]
-    fn perf_mark(label: GString, since: i64) -> i64 {
+    pub(crate) fn perf_mark(label: GString, since: i64) -> i64 {
         let now = Time::singleton().get_ticks_usec() as i64;
         if Os::singleton().is_debug_build() || Os::singleton().has_feature("android") {
             godot_print!("PERF {} {:.1} ms", label, (now - since) as f64 / 1000.);

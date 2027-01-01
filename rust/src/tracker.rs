@@ -278,7 +278,7 @@ fn curriculum_data() -> VarDictionary {
 #[godot_api]
 impl RideCoach {
     #[func]
-    fn curriculum() -> VarArray {
+    pub(crate) fn curriculum() -> VarArray {
         curriculum_data().at("lessons").to()
     }
     #[func]
@@ -315,7 +315,7 @@ impl RideCoach {
     fn rto_section_changed(section_id: GString, section_label: GString);
 
     #[func]
-    fn free_index(lessons: VarArray) -> i32 {
+    pub(crate) fn free_index(lessons: VarArray) -> i32 {
         lessons
             .iter_shared()
             .position(|v| v.to::<VarDictionary>().at("id").to::<GString>() == "FREE_ROAM")
@@ -323,7 +323,7 @@ impl RideCoach {
             .unwrap_or(lessons.len() as i32 - 1)
     }
     #[func]
-    fn zone_info(zones: Array<VarDictionary>, id: GString) -> VarDictionary {
+    pub(crate) fn zone_info(zones: Array<VarDictionary>, id: GString) -> VarDictionary {
         zones
             .iter_shared()
             .find(|z| z.at("id").to::<GString>() == id)

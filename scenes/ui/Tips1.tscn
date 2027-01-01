@@ -1,0 +1,261 @@
+[gd_scene format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf" id="1_1wa12"]
+[ext_resource type="FontFile" path="res://assets/fonts/race-Barlow-Medium.ttf" id="2_p8epp"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7wnpq"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_anc37"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.0266, 0.1546, 0.0738, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.133, 0.773, 0.369, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_3g6al"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ymu7f"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1922, 0.124, 0.0086, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.961, 0.62, 0.043, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_12ji5"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pj62k"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1946, 0.19600001, 0.19759999, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.973, 0.98, 0.988, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_u5lyq"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_b1jku"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1874, 0.0534, 0.0534, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.937, 0.267, 0.267, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="Part356" type="VBoxContainer" unique_id=1053168049]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Part420" type="PanelContainer" parent="." unique_id=950896224]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_7wnpq")
+
+[node name="Part421" type="HBoxContainer" parent="Part420" unique_id=2065856143]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part422" type="PanelContainer" parent="Part420/Part421" unique_id=1528182351]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_anc37")
+
+[node name="Part423" type="Label" parent="Part420/Part421/Part422" unique_id=902210395]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.133, 0.773, 0.369, 1)
+theme_override_fonts/font = ExtResource("1_1wa12")
+theme_override_font_sizes/font_size = 16
+text = "LAUNCH"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part424" type="Label" parent="Part420/Part421" unique_id=488283988]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_p8epp")
+theme_override_font_sizes/font_size = 16
+text = "Pull Clutch (1.0), shift to 1st, ease into 30%–65% zone."
+autowrap_mode = 3
+
+[node name="Part425" type="PanelContainer" parent="." unique_id=895131814]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_3g6al")
+
+[node name="Part426" type="HBoxContainer" parent="Part425" unique_id=1932857525]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part427" type="PanelContainer" parent="Part425/Part426" unique_id=1415327998]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_ymu7f")
+
+[node name="Part428" type="Label" parent="Part425/Part426/Part427" unique_id=757855040]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.961, 0.62, 0.043, 1)
+theme_override_fonts/font = ExtResource("1_1wa12")
+theme_override_font_sizes/font_size = 16
+text = "CREEP"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part429" type="Label" parent="Part425/Part426" unique_id=1449131668]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_p8epp")
+theme_override_font_sizes/font_size = 16
+text = "Biting Zone gives smooth idle creep even at 0% throttle."
+autowrap_mode = 3
+
+[node name="Part430" type="PanelContainer" parent="." unique_id=1877935404]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_12ji5")
+
+[node name="Part431" type="HBoxContainer" parent="Part430" unique_id=886172253]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part432" type="PanelContainer" parent="Part430/Part431" unique_id=825984909]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pj62k")
+
+[node name="Part433" type="Label" parent="Part430/Part431/Part432" unique_id=1493002585]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("1_1wa12")
+theme_override_font_sizes/font_size = 16
+text = "GALI"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part434" type="Label" parent="Part430/Part431" unique_id=114366127]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_p8epp")
+theme_override_font_sizes/font_size = 16
+text = "Feather half-clutch in Patna lanes and Figure-8 loops."
+autowrap_mode = 3
+
+[node name="Part435" type="PanelContainer" parent="." unique_id=2103596076]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_u5lyq")
+
+[node name="Part436" type="HBoxContainer" parent="Part435" unique_id=1035424792]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part437" type="PanelContainer" parent="Part435/Part436" unique_id=613151606]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_b1jku")
+
+[node name="Part438" type="Label" parent="Part435/Part436/Part437" unique_id=314440639]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.937, 0.267, 0.267, 1)
+theme_override_fonts/font = ExtResource("1_1wa12")
+theme_override_font_sizes/font_size = 16
+text = "AVOID"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part439" type="Label" parent="Part435/Part436" unique_id=591873135]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_p8epp")
+theme_override_font_sizes/font_size = 16
+text = "Dumping clutch below 20% without revs stalls the engine."
+autowrap_mode = 3

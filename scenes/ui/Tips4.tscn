@@ -1,0 +1,261 @@
+[gd_scene format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf" id="1_x1eq2"]
+[ext_resource type="FontFile" path="res://assets/fonts/race-Barlow-Medium.ttf" id="2_icg2t"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pbivh"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_di5yh"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1874, 0.0534, 0.0534, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.937, 0.267, 0.267, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_20rm3"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fb44a"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1922, 0.124, 0.0086, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.961, 0.62, 0.043, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_voja3"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_l5a7u"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1946, 0.19600001, 0.19759999, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.973, 0.98, 0.988, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_xyuvn"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dsxfl"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.0266, 0.1546, 0.0738, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.133, 0.773, 0.369, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="Part356" type="VBoxContainer" unique_id=1053168049]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Part480" type="PanelContainer" parent="." unique_id=1350993965]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pbivh")
+
+[node name="Part481" type="HBoxContainer" parent="Part480" unique_id=1250920262]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part482" type="PanelContainer" parent="Part480/Part481" unique_id=1324662528]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_di5yh")
+
+[node name="Part483" type="Label" parent="Part480/Part481/Part482" unique_id=158851877]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.937, 0.267, 0.267, 1)
+theme_override_fonts/font = ExtResource("1_x1eq2")
+theme_override_font_sizes/font_size = 16
+text = "STRICT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part484" type="Label" parent="Part480/Part481" unique_id=935748514]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_icg2t")
+theme_override_font_sizes/font_size = 16
+text = "Zero tolerance: 0 Line Touches, 0 Foot-Downs, 0 Stalls."
+autowrap_mode = 3
+
+[node name="Part485" type="PanelContainer" parent="." unique_id=472094764]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_20rm3")
+
+[node name="Part486" type="HBoxContainer" parent="Part485" unique_id=1147619580]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part487" type="PanelContainer" parent="Part485/Part486" unique_id=568388784]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_fb44a")
+
+[node name="Part488" type="Label" parent="Part485/Part486/Part487" unique_id=365136125]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.961, 0.62, 0.043, 1)
+theme_override_fonts/font = ExtResource("1_x1eq2")
+theme_override_font_sizes/font_size = 16
+text = "FIG-8"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part489" type="Label" parent="Part485/Part486" unique_id=232145505]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_icg2t")
+theme_override_font_sizes/font_size = 16
+text = "Stay inside 1.4m boundary lines using half-clutch drag."
+autowrap_mode = 3
+
+[node name="Part490" type="PanelContainer" parent="." unique_id=1378552612]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_voja3")
+
+[node name="Part491" type="HBoxContainer" parent="Part490" unique_id=736130996]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part492" type="PanelContainer" parent="Part490/Part491" unique_id=137901541]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_l5a7u")
+
+[node name="Part493" type="Label" parent="Part490/Part491/Part492" unique_id=1834343931]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("1_x1eq2")
+theme_override_font_sizes/font_size = 16
+text = "SLOPE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part494" type="Label" parent="Part490/Part491" unique_id=322527356]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_icg2t")
+theme_override_font_sizes/font_size = 16
+text = "Hold 12 deg slope with Rear Brake, launch <30cm rollback."
+autowrap_mode = 3
+
+[node name="Part495" type="PanelContainer" parent="." unique_id=844948345]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_xyuvn")
+
+[node name="Part496" type="HBoxContainer" parent="Part495" unique_id=1764643666]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part497" type="PanelContainer" parent="Part495/Part496" unique_id=633445244]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_dsxfl")
+
+[node name="Part498" type="Label" parent="Part495/Part496/Part497" unique_id=276862368]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.133, 0.773, 0.369, 1)
+theme_override_fonts/font = ExtResource("1_x1eq2")
+theme_override_font_sizes/font_size = 16
+text = "T-JUNC"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part499" type="Label" parent="Part495/Part496" unique_id=1766642447]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_icg2t")
+theme_override_font_sizes/font_size = 16
+text = "Signal L/R indicator before turning; obey Red signals."
+autowrap_mode = 3

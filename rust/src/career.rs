@@ -1,7 +1,7 @@
 use godot::prelude::*;
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct CareerRecord {
+pub(crate) struct CareerRecord {
     base: Base<RefCounted>,
 }
 fn int(d: &VarDictionary, k: &str, default: i64) -> i64 {
@@ -35,7 +35,7 @@ fn clean(raw: VarDictionary) -> VarDictionary {
 #[godot_api]
 impl CareerRecord {
     #[func]
-    fn restore(parsed: VarDictionary) -> VarDictionary {
+    pub(crate) fn restore(parsed: VarDictionary) -> VarDictionary {
         let mut progress = VarDictionary::new();
         let mut lessons = VarDictionary::new();
         let mut earned = flag(&parsed, "rto_license_earned", false);
@@ -52,7 +52,7 @@ impl CareerRecord {
         progress
     }
     #[func]
-    fn lesson(progress: VarDictionary, id: GString) -> VarDictionary {
+    pub(crate) fn lesson(progress: VarDictionary, id: GString) -> VarDictionary {
         clean(
             entries(&progress)
                 .get(&id)
@@ -61,7 +61,7 @@ impl CareerRecord {
         )
     }
     #[func]
-    fn record(mut progress: VarDictionary, summary: VarDictionary) -> VarDictionary {
+    pub(crate) fn record(mut progress: VarDictionary, summary: VarDictionary) -> VarDictionary {
         let id = summary
             .get("lesson_id")
             .and_then(|v| v.try_to::<GString>().ok())

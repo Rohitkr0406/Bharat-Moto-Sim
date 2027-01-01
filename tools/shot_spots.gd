@@ -68,7 +68,9 @@ func _run() -> void:
 		if str(lessons.LESSONS[i].get("id", "")) == "FREE_ROAM":
 			idx = i
 	var build_t0 := Time.get_ticks_usec()
-	await main._start_session(idx, "DaldaliGali")
+	main._start_session(idx, "DaldaliGali")
+	while main._loading_in_progress:
+		await process_frame
 	var build_ms := float(Time.get_ticks_usec() - build_t0) / 1000.0
 	await _wait(12)
 

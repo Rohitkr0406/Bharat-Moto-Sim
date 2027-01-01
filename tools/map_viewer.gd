@@ -81,7 +81,9 @@ func _run() -> void:
 	for i: int in range(lessons.LESSONS.size()):
 		if str(lessons.LESSONS[i].get("id", "")) == "FREE_ROAM":
 			idx = i
-	await main._start_session(idx, "DaldaliGali")
+	main._start_session(idx, "DaldaliGali")
+	while main._loading_in_progress:
+		await process_frame
 	await _wait(20)
 	_origin = load("res://tools/WorldBuilder.gd").FREE_ROAM_DALDALI_ORIGIN
 	main.get("_bike").process_mode = Node.PROCESS_MODE_DISABLED

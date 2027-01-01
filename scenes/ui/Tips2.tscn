@@ -1,0 +1,261 @@
+[gd_scene format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/race-BarlowCondensed-ExtraBoldItalic.ttf" id="1_pe87u"]
+[ext_resource type="FontFile" path="res://assets/fonts/race-Barlow-Medium.ttf" id="2_1khqr"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mobke"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6c6gy"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1922, 0.124, 0.0086, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.961, 0.62, 0.043, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_12y2i"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_as47s"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.0266, 0.1546, 0.0738, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.133, 0.773, 0.369, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_uvtfk"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_iumvj"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1946, 0.19600001, 0.19759999, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.973, 0.98, 0.988, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_4rjt4"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.105882354, 0.16470589, 0.28235295, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.20392157, 0.28235295, 0.41960785, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0g5nu"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1874, 0.0534, 0.0534, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.937, 0.267, 0.267, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="Part356" type="VBoxContainer" unique_id=1053168049]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Part440" type="PanelContainer" parent="." unique_id=929104666]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_mobke")
+
+[node name="Part441" type="HBoxContainer" parent="Part440" unique_id=1807541343]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part442" type="PanelContainer" parent="Part440/Part441" unique_id=1651206717]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_6c6gy")
+
+[node name="Part443" type="Label" parent="Part440/Part441/Part442" unique_id=1279141951]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.961, 0.62, 0.043, 1)
+theme_override_fonts/font = ExtResource("1_pe87u")
+theme_override_font_sizes/font_size = 16
+text = "BRAKE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part444" type="Label" parent="Part440/Part441" unique_id=1589246003]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_1khqr")
+theme_override_font_sizes/font_size = 16
+text = "Apply progressive 70% Front + 30% Rear brake upright."
+autowrap_mode = 3
+
+[node name="Part445" type="PanelContainer" parent="." unique_id=410589669]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_12y2i")
+
+[node name="Part446" type="HBoxContainer" parent="Part445" unique_id=250847861]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part447" type="PanelContainer" parent="Part445/Part446" unique_id=74068672]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_as47s")
+
+[node name="Part448" type="Label" parent="Part445/Part446/Part447" unique_id=1253966349]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.133, 0.773, 0.369, 1)
+theme_override_fonts/font = ExtResource("1_pe87u")
+theme_override_font_sizes/font_size = 16
+text = "CLUTCH"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part449" type="Label" parent="Part445/Part446" unique_id=893408821]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_1khqr")
+theme_override_font_sizes/font_size = 16
+text = "Pull Clutch IN before speed drops below 10 km/h."
+autowrap_mode = 3
+
+[node name="Part450" type="PanelContainer" parent="." unique_id=642734685]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_uvtfk")
+
+[node name="Part451" type="HBoxContainer" parent="Part450" unique_id=648023325]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part452" type="PanelContainer" parent="Part450/Part451" unique_id=154903039]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_iumvj")
+
+[node name="Part453" type="Label" parent="Part450/Part451/Part452" unique_id=929083559]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("1_pe87u")
+theme_override_font_sizes/font_size = 16
+text = "GEARS"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part454" type="Label" parent="Part450/Part451" unique_id=1823462543]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_1khqr")
+theme_override_font_sizes/font_size = 16
+text = "Downshift 4 → 3 → 2 → 1st cleanly before releasing clutch."
+autowrap_mode = 3
+
+[node name="Part455" type="PanelContainer" parent="." unique_id=145073112]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_4rjt4")
+
+[node name="Part456" type="HBoxContainer" parent="Part455" unique_id=409667477]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Part457" type="PanelContainer" parent="Part455/Part456" unique_id=1514668027]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_0g5nu")
+
+[node name="Part458" type="Label" parent="Part455/Part456/Part457" unique_id=1775559841]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.937, 0.267, 0.267, 1)
+theme_override_fonts/font = ExtResource("1_pe87u")
+theme_override_font_sizes/font_size = 16
+text = "AVOID"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Part459" type="Label" parent="Part455/Part456" unique_id=851524343]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.973, 0.98, 0.988, 1)
+theme_override_fonts/font = ExtResource("2_1khqr")
+theme_override_font_sizes/font_size = 16
+text = "Relaunching in 2nd–5th gear causes a lurch and stall."
+autowrap_mode = 3
