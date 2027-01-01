@@ -304,7 +304,7 @@ static func run(tree: SceneTree) -> void:
 		"CockpitHUD Free Roam mode must show Zone Warp pill")
 	hud.set_fps_overlay_visible(true)
 	assert_true(hud._fps_panel != null and hud._fps_panel.visible, "CockpitHUD FPS overlay toggle must show _fps_panel")
-	hud._process(1.0 / 60.0)
+	hud.advance_hud(1.0 / 60.0)
 	hud_holder.queue_free()
 
 	assert_true(_failures == 0, "All RTO/Coach/HUD assertions must pass")

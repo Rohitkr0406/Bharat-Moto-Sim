@@ -47,6 +47,7 @@ mod sound;
 mod session;
 mod view;
 mod hud;
+mod cockpit;
 mod career;
 mod world;
 mod weather;

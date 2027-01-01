@@ -305,3 +305,5 @@ Remaining GDScript includes pool management and spawn validation, traffic event 
 - N8 | Assemble all ride zones, lighting, surfaces and mobile visibility in Rust. Signed APK 7245C1D0DE4F2B2E08DA57168DD847F48EB8E707562239BC27D193E8AA70D1B7 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
 
 - N8 | Move performance overlay, hitch logs and BENCH lifecycle to Rust. Signed APK 21D8C72CD006379B94C951A4F878C73B4250CF93D3B7DCC7BE232D37CA881550 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).
+
+- N8 | Move cockpit gestures, dashboard, navigation and layout editor to Rust. Signed APK 3A4B092B3D1BE68BE6A2CCAE0282D1A9A5A9B7957632DFFE8B25B6CDF2234BE5 arm64 byte matched. Owner deferred automated testing until migration is complete. Build only, NOT VERIFIED (owner).

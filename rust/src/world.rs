@@ -279,7 +279,7 @@ fn setting(key: &str, default: &str) -> GString {
 }
 #[derive(GodotClass)]
 #[class(base=Node,init)]
-struct RideBuilder {
+pub(crate) struct RideBuilder {
     base: Base<Node>,
     models: VarDictionary,
 }
@@ -353,15 +353,15 @@ impl RideBuilder {
         now
     }
     #[func]
-    fn get_zone_for_position(p: Vector3) -> GString {
+    pub(crate) fn get_zone_for_position(p: Vector3) -> GString {
         crate::session::RideSession::zone_at(p)
     }
     #[func]
-    fn patna_origin() -> Vector3 {
+    pub(crate) fn patna_origin() -> Vector3 {
         ORIGINS[3]
     }
     #[func]
-    fn marine_origin() -> Vector3 {
+    pub(crate) fn marine_origin() -> Vector3 {
         ORIGINS[4]
     }
     #[func]
@@ -369,7 +369,7 @@ impl RideBuilder {
         Self::get_free_roam_spawn_for_zone(zone)
     }
     #[func]
-    fn get_free_roam_spawn_for_zone(zone: GString) -> Transform3D {
+    pub(crate) fn get_free_roam_spawn_for_zone(zone: GString) -> Transform3D {
         use crate::map::StreetMap;
         let p = match zone.to_string().as_str() {
             "TrainingYard" => Vector3::UP * 0.35,

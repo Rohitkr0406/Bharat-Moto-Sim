@@ -49,7 +49,7 @@ const PRESET_3: &[(&str, f64, f64, f64, f64)] = &[
 ];
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct RideLayout {
+pub(crate) struct RideLayout {
     base: Base<RefCounted>,
     #[var]
     grid_snap_enabled: bool,
@@ -107,7 +107,7 @@ impl RideLayout {
         1.00
     }
     #[func]
-    fn grid_step() -> f64 {
+    pub(crate) fn grid_step() -> f64 {
         0.025
     }
     #[func]
@@ -128,7 +128,7 @@ impl RideLayout {
         (v / Self::grid_step() + 0.5).floor() * Self::grid_step()
     }
     #[func]
-    fn responsive(view: Vector2) -> f64 {
+    pub(crate) fn responsive(view: Vector2) -> f64 {
         if view.x <= 1. || view.y <= 1. {
             1.
         } else {
@@ -224,7 +224,7 @@ impl RideLayout {
     }
 
     #[func]
-    fn dashboard(
+    pub(crate) fn dashboard(
         mut hud: Gd<Node>,
         bike: Gd<Node>,
         mut drive: Gd<RefCounted>,
@@ -320,7 +320,7 @@ impl RideLayout {
     }
 
     #[func]
-    fn reset_mode_default(&mut self, mode: i32) {
+    pub(crate) fn reset_mode_default(&mut self, mode: i32) {
         self.layouts.set(mode, &Self::preset(mode));
     }
     #[func]
@@ -330,14 +330,14 @@ impl RideLayout {
         }
     }
     #[func]
-    fn get_mode_layout(&mut self, mode: i32) -> VarDictionary {
+    pub(crate) fn get_mode_layout(&mut self, mode: i32) -> VarDictionary {
         if !self.layouts.contains_key(mode) {
             self.reset_mode_default(mode);
         }
         self.layouts.at(mode).to()
     }
     #[func]
-    fn set_widget_transform(&mut self, mode: i32, id: GString, x: f64, y: f64, s: f64, a: f64) {
+    pub(crate) fn set_widget_transform(&mut self, mode: i32, id: GString, x: f64, y: f64, s: f64, a: f64) {
         Self::edit(
             self.get_mode_layout(mode),
             id,
@@ -349,15 +349,15 @@ impl RideLayout {
         );
     }
     #[func]
-    fn apply_to_controls(&mut self, mode: i32, widgets: VarDictionary, view: Vector2) {
+    pub(crate) fn apply_to_controls(&mut self, mode: i32, widgets: VarDictionary, view: Vector2) {
         Self::place(self.get_mode_layout(mode), widgets, view);
     }
     #[func]
-    fn save_layout(&mut self, mode: i32, custom: GString) -> bool {
+    pub(crate) fn save_layout(&mut self, mode: i32, custom: GString) -> bool {
         crate::storage::RideFiles::write_map(layout_path(mode, custom), self.get_mode_layout(mode))
     }
     #[func]
-    fn load_layout(&mut self, mode: i32, custom: GString) -> bool {
+    pub(crate) fn load_layout(&mut self, mode: i32, custom: GString) -> bool {
         let result = crate::storage::RideFiles::read_map(layout_path(mode, custom));
         let Ok(parsed) = result.try_to::<VarDictionary>() else {
             return false;

@@ -4,7 +4,7 @@ use godot::prelude::*;
 
 #[derive(GodotClass)]
 #[class(base=RefCounted,init)]
-struct ViolationTracker {
+pub(crate) struct ViolationTracker {
     base: Base<RefCounted>,
     #[var]
     faults: VarDictionary,
@@ -207,7 +207,7 @@ struct Progress {
 }
 #[derive(GodotClass)]
 #[class(base=Node,init)]
-struct RideCoach {
+pub(crate) struct RideCoach {
     base: Base<Node>,
     #[var]
     tracker: Option<Gd<ViolationTracker>>,
@@ -282,7 +282,7 @@ impl RideCoach {
         curriculum_data().at("lessons").to()
     }
     #[func]
-    fn districts() -> Array<VarDictionary> {
+    pub(crate) fn districts() -> Array<VarDictionary> {
         curriculum_data().at("zones").to()
     }
     #[func]
