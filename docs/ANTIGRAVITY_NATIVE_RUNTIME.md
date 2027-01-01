@@ -1,10 +1,12 @@
 # Antigravity handoff for the native runtime
 
-Run this only when the owner asks. Work in the Bharat Moto Sim repo on auto-build. Read AGENTS.md. Ignore the archived N8 phone prompt. Rust is the default and there is no Rust switch. Do not edit sources, rebuild the APK, change thresholds, push, uninstall, clear logs or app data, touch the keystore, or run a headless scene bake. Keep results in a new folder under build. No external uploads.
+Run this only when the owner asks. Work in the Bharat Moto Sim repo on the merged main branch. Read AGENTS.md. Ignore the archived N8 phone prompt. Rust is the default and there is no Rust switch. Do not edit sources, rebuild the APK, change thresholds, push, uninstall, clear logs or app data, touch the keystore, or run a headless scene bake. Keep results in a new folder under build. No external uploads.
 
 ## Desktop first
 
-Preserve all earlier QA evidence including qa_245F2573. Use build/qa_7AE57BC8. Compare with 245F2573. Prioritize desktop traffic recycling before requesting phone time.
+Use the cleanup release. Check the five venue cards, HUD, fonts, baked Daldali props and characters, and all cycle rickshaw LODs. Watch for missing resources in Android logs during the same session.
+
+Preserve all earlier QA evidence including qa_245F2573. Use build/qa_0BF7BD75. Compare with 245F2573. Prioritize desktop traffic recycling before requesting phone time.
 
 In a scratch harness under build, use real Free Roam directors after Ride Now. Cover Daldali, the southern approach to Marine Drive, Marine Drive itself and City Arterial. Sample repeated _pick_edge_spec(seed,true) calls on each director and report zone, nonempty count, median, p95 and max. Inspect route endpoints, direction, service vehicles, divided roads, speed ranges and waypoints after multiple picks. Check active plus pooled counts, new allocations and visible density after moving across boundaries. Exercise actual recycling for multiple half-second cycles with stats enabled. The Patna golden test alone cannot verify Marine Drive. Stop before phone on startup or traffic regression.
 
@@ -29,7 +31,7 @@ For the same moving route compare against 245F2573 (52.17 FPS, 131 of 140 hitche
 
 ## One phone session
 
-Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/Bharat-N8-7AE57BC8.apk SHA256 is 7AE57BC8D9B9BF2E83BB4D90DC9774882DA97A9C292313DAFDBFB773D8A04F1C. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
+Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/bharat_moto_sim_release.apk SHA256 is 0BF7BD75A28961CFAFC3F3B9BF80F49E8432264E8E2952ED45628B3D81A493F8. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
 
 Enable Settings → Gameplay → Show Debug Perf Stats & BENCH. Start Free Roam → Patna Daldali Gali → Ride Now. Leave BENCH untouched during a single ten-minute moving ride through Loha Singh Gali, Rajendra Path, Dariyapur Gola Road and back. Include a clutch launch, shifts, turns, braking, horn, mirrors, tilt and camera drag. Check traffic and crowd density visually. Record any pauses or background interruptions separately. After stopping safely, restart and capture the separate six-phase BENCH table if possible. Confirm mirrors, lighting, scale, traffic and hazards are restored.
 

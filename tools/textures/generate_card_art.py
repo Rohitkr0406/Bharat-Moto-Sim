@@ -3,7 +3,6 @@
 Uses Pillow + NumPy (supersampled 2x LANCZOS downsampling) to generate:
   - assets/textures/cards/card_daldali.png (512x256 RGB)
   - assets/textures/cards/card_city.png    (512x256 RGB)
-  - assets/textures/cards/card_highway.png (512x256 RGB)
   - assets/textures/cards/card_yard.png    (512x256 RGB)
   - assets/textures/cards/card_rto.png     (512x256 RGB)
   - assets/textures/icons/restart.png      (96x96 RGBA, symmetrical centered white arrow)
@@ -338,90 +337,6 @@ def make_card_city(out_path: str) -> None:
     _finalize(img, out_path)
 
 
-def make_card_highway(out_path: str) -> None:
-    """Open multi-lane expressway vanishing perspective, concrete dividers, sunset, gantry."""
-    sky = _vertical_gradient(
-        W2,
-        H2,
-        [
-            (0.0, (26, 24, 58)),
-            (0.24, (98, 42, 68)),
-            (0.42, (224, 102, 34)),
-            (0.51, (252, 198, 78)),
-            (1.0, (28, 31, 38)),
-        ],
-    )
-    img = Image.fromarray(sky, mode="RGB")
-    img = _add_radial_glow(img, W2 * 0.50, H2 * 0.48, 220.0, (255, 215, 110), 0.65)
-    draw = ImageDraw.Draw(img)
-
-    # Low sun disc at horizon
-    draw.ellipse([484, 218, 540, 274], fill=(255, 244, 195))
-
-    # Distant low hills / treeline silhouette + dark dusk roadside terrain
-    hill_pts = [(0, 258), (120, 240), (260, 250), (410, 242), (512, 252), (640, 240), (810, 248), (940, 236), (W2, 252), (W2, 265), (0, 265)]
-    draw.polygon(hill_pts, fill=(38, 26, 32))
-    draw.rectangle([0, 258, W2, H2], fill=(28, 24, 26))
-
-    # Wide 4-lane expressway asphalt deck
-    draw.polygon(
-        [(0, H2), (W2, H2), (W2 * 0.58, 258), (W2 * 0.42, 258)],
-        fill=(34, 37, 44),
-    )
-    # Gravel shoulders outside guardrails
-    draw.polygon([(0, H2), (90, H2), (430, 258), (400, 258)], fill=(64, 56, 46))
-    draw.polygon([(W2, H2), (W2 - 90, H2), (W2 - 430, 258), (W2 - 400, 258)], fill=(64, 56, 46))
-
-    # Outer steel guardrails
-    draw.line([(72, H2), (428, 258)], fill=(156, 166, 180), width=7)
-    draw.line([(W2 - 72, H2), (W2 - 428, 258)], fill=(156, 166, 180), width=7)
-
-    # White solid edge lines
-    draw.polygon([(128, H2), (144, H2), (442, 258), (438, 258)], fill=(235, 240, 245))
-    draw.polygon([(W2 - 128, H2), (W2 - 144, H2), (W2 - 442, 258), (W2 - 438, 258)], fill=(235, 240, 245))
-
-    # Dashed lane dividers on left & right carriageways
-    for seg in range(5):
-        t0 = 0.08 + seg * 0.18
-        t1 = t0 + 0.10
-        y0 = 258 + t0 * (H2 - 258)
-        y1 = 258 + t1 * (H2 - 258)
-        # Left carriageway center
-        lx0 = 476 + (292 - 476) * t0
-        lx1 = 476 + (292 - 476) * t1
-        # Right carriageway center
-        rx0 = 548 + (732 - 548) * t0
-        rx1 = 548 + (732 - 548) * t1
-        w0 = 1.5 + t0 * 5.0
-        w1 = 1.5 + t1 * 5.0
-        draw.polygon([(lx0 - w0, y0), (lx0 + w0, y0), (lx1 + w1, y1), (lx1 - w1, y1)], fill=(230, 236, 242))
-        draw.polygon([(rx0 - w0, y0), (rx0 + w0, y0), (rx1 + w1, y1), (rx1 - w1, y1)], fill=(230, 236, 242))
-
-    # Central Concrete New Jersey Median Divider
-    draw.polygon([(470, H2), (554, H2), (518, 258), (506, 258)], fill=(78, 86, 98))
-    draw.polygon([(498, H2), (526, H2), (514, 258), (510, 258)], fill=(122, 132, 146))
-    # Median reflector studs
-    for k in range(6):
-        t = 0.12 + k * 0.15
-        ry = 258 + t * (H2 - 258)
-        rw = 2.0 + t * 5.0
-        draw.ellipse([512 - rw, ry - rw * 0.5, 512 + rw, ry + rw * 0.5], fill=(245, 175, 42))
-
-    # Overhead NHAI Highway Gantry Silhouette in mid-distance
-    draw.rectangle([282, 132, 294, 336], fill=(18, 22, 28))
-    draw.rectangle([W2 - 294, 132, W2 - 282, 336], fill=(18, 22, 28))
-    draw.rectangle([278, 128, W2 - 278, 142], fill=(22, 26, 34))
-    # Clean green highway sign panels (no garbled text — crisp geometric route bars)
-    draw.rounded_rectangle([326, 108, 474, 166], radius=4, fill=(14, 96, 54), outline=(220, 235, 225), width=2)
-    draw.rounded_rectangle([548, 108, 696, 166], radius=4, fill=(14, 96, 54), outline=(220, 235, 225), width=2)
-    draw.rectangle([344, 124, 415, 133], fill=(235, 242, 238))
-    draw.rectangle([344, 142, 396, 150], fill=(245, 195, 45))
-    draw.rectangle([566, 124, 646, 133], fill=(235, 242, 238))
-    draw.rectangle([566, 142, 622, 150], fill=(245, 195, 45))
-
-    _finalize(img, out_path)
-
-
 def make_card_yard(out_path: str) -> None:
     """Asphalt training pad with crisp white/orange cones, lane chevrons, workshop backdrop."""
     sky = _vertical_gradient(
@@ -629,7 +544,6 @@ def main() -> None:
     cards = [
         ("card_daldali.png", make_card_daldali),
         ("card_city.png", make_card_city),
-        ("card_highway.png", make_card_highway),
         ("card_yard.png", make_card_yard),
         ("card_rto.png", make_card_rto),
     ]

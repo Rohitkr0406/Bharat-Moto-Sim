@@ -14,7 +14,7 @@
 | Path | Type | Source / Author | Licence | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | `assets/models/commuter_bike.glb` | 3D Model | `tools/blender/build_commuter_bike.py` (Project) | MIT (Project) | KEEP (Bike approved — untouched) |
-| `assets/models/vehicles/auto_rickshaw.glb`, `e_rickshaw.glb`, `cycle_rickshaw.glb`, `indian_car.glb`, `indian_bus.glb`, `indian_truck.glb`, `parked_scooter.glb`, `moving_scooter_with_rider.glb` | 3D Vehicles | `tools/blender/build_indian_vehicles.py` & `build_living_assets.py` | MIT (Project) | LEGACY — TO REPLACE (upgrade w/ authored CC0/CC-BY glTFs) |
+| `assets/models/vehicles/auto_rickshaw.glb`, `e_rickshaw.glb`, `indian_car.glb`, `indian_bus.glb`, `indian_truck.glb`, `parked_scooter.glb`, `moving_scooter_with_rider.glb` | 3D Vehicles | `tools/blender/build_indian_vehicles.py` & `build_living_assets.py` | MIT (Project) | LEGACY — TO REPLACE (upgrade w/ authored CC0/CC-BY glTFs) |
 | `assets/models/props/pedestrian.glb`, `ped_kurta.glb`, `ped_saree.glb`, `ped_shirt.glb`, `ped_student.glb` | Characters | `tools/blender/build_hazards_props.py` & `build_living_assets.py` | MIT (Project) | LEGACY — TO REPLACE (target 3–4k LOD0 `Skeleton3D` rigged Indian outfits) |
 | `assets/models/props/stray_cow.glb`, `sitting_cow.glb`, `stray_dog.glb`, `pigeon_bird.glb` | Fauna | `tools/blender/build_hazards_props.py` & `build_living_assets.py` | MIT (Project) | LEGACY — TO REPLACE (authored rigged/LOD glTFs) |
 | `assets/models/props/neem_tree.glb`, `peepal_tree.glb`, `palm_tree.glb`, `bougainvillea_bush.glb` | Vegetation | `tools/blender/build_living_assets.py` | MIT (Project) | LEGACY — TO REPLACE (sphere-cluster blockouts; replace w/ alpha-card trees) |
@@ -23,8 +23,8 @@
 | `assets/textures/asphalt_road.png`, `gali_cobble_dust.png`, `pbr/*.png` (19 files) | PBR Textures | `tools/textures/generate_*.py` (Procedural Python) | MIT (Project) | LEGACY — TO REPLACE with ambientCG / Poly Haven CC0 PBR maps |
 | `assets/textures/cards/*.png`, `icons/*.png`, `cluster_dial.png`, `highway_nh_sign.png`, `rto_figure8_sign.png` | UI / Signage | `tools/textures/generate_card_art.py`, `generate_ui_icons.py` | MIT (Project) | KEEP (refresh signboards w/ invented shop names in Phase 1) |
 | `assets/audio/*.wav` (17 files) | Audio / SFX | `tools/audio/generate_sfx.py`, `generate_ambient_city.py` | MIT (Project) | KEEP bike SFX; augment street ambiance w/ CC0 positional emitters in Phase 1 |
-| `assets/fonts/ChakraPetch-{Bold,Medium,SemiBold}.ttf` | UI Font | Google Fonts (Chakra Petch) | OFL 1.1 | KEEP |
-| `assets/shaders/ganga_water.gdshader`, `foliage_sway.gdshader` | Shaders | Project | MIT (Project) | KEEP / REFINE (add shoreline foam & splat road shader) |
+| `assets/fonts/ChakraPetch-SemiBold.ttf` | UI Font | Google Fonts (Chakra Petch) | OFL 1.1 | KEEP |
+| `assets/shaders/ganga_water.gdshader` | Shaders | Project | MIT (Project) | KEEP / REFINE (add shoreline foam & splat road shader) |
 
 ---
 
@@ -59,3 +59,7 @@ All 5 ambientCG source packs below were downloaded directly (`HTTP 200`), inspec
 - **Poly Haven `barrel_02`**: API returned HTTP `404 Not Found` on 2026-12-23 (replaced by verified `compost_bags`, `plastic_crate_01`, and `painted_wooden_chair_01`).
 - **Sketchfab Indian vehicles/props/animals**: Requires logged-in browser download + per-model licence check before adding.
 - **Patna close-up reference photos / decal textures**: Optional user-supplied photography (never Google Street View).
+
+## Android export and authoring inputs
+
+The Daldali bake uses Poly Haven source glTFs, mobile GLBs and rigged character models. The packed scene contains the geometry and still references the Poly Haven textures. Keep those inputs for rebuilding the scene. Export the packed result and its textures. The raw Hindi sign renders feed the trim sheet generator. The fleet catalog loads cycle rickshaws from the three LODs in `vehicles/fleet/`.

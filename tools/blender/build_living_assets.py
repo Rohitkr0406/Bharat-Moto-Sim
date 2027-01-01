@@ -3,7 +3,6 @@
 Exports crisp, grounded, mobile-ready GLBs with proper pivots, smooth normals,
 and authentic Indian street / waterfront / crowd / vehicle materials:
   vehicles/moving_scooter_with_rider.glb
-  vehicles/cycle_rickshaw.glb
   props/ped_kurta.glb
   props/ped_saree.glb
   props/ped_shirt.glb
@@ -260,44 +259,6 @@ def build_moving_scooter_with_rider():
         add_cyl("Shin", 0.058, 0.40, (sx * 0.15, 0.16, 0.48), rot=(math.radians(10), 0, 0), verts=8, mat=m_jeans, parent=root)
 
     export_glb(os.path.join(VEH_DIR, "moving_scooter_with_rider.glb"))
-
-
-# ---------------------------------------------------------------------------
-# 4. Patna Pedal Cycle-Rickshaw (with canopy & pedaler!)
-# ---------------------------------------------------------------------------
-def build_cycle_rickshaw():
-    clear_scene()
-    m_metal = make_mat("Frame", (0.14, 0.44, 0.28), 0.45, 0.55)
-    m_tire = make_mat("Tire", (0.08, 0.08, 0.09), 0.86)
-    m_hood = make_mat("Hood", (0.18, 0.20, 0.24), 0.82)
-    m_seat = make_mat("Seat", (0.76, 0.16, 0.16), 0.62)
-    m_shirt = make_mat("PedalerShirt", (0.82, 0.78, 0.68), 0.86)
-    m_pant = make_mat("PedalerPant", (0.18, 0.22, 0.28), 0.88)
-    m_skin = make_mat("Skin", (0.52, 0.36, 0.26), 0.74)
-
-    root = make_empty("CycleRickshawRoot")
-    for wname, pos in (("Wheel_F", (0.0, 0.90, 0.36)), ("Wheel_RL", (-0.54, -0.52, 0.36)), ("Wheel_RR", (0.54, -0.52, 0.36))):
-        w = make_empty(wname, pos, root)
-        add_cyl(wname + "_Tire", 0.36, 0.06, (0, 0, 0), rot=(0, math.pi / 2, 0), verts=14, mat=m_tire, parent=w)
-        add_cyl(wname + "_Hub", 0.07, 0.09, (0, 0, 0), rot=(0, math.pi / 2, 0), verts=8, mat=m_metal, parent=w)
-
-    # Rear passenger carriage & folding canopy
-    add_box("Deck", (0.98, 0.92, 0.08), (0.0, -0.52, 0.46), mat=m_metal, parent=root)
-    add_box("Seat", (0.92, 0.48, 0.12), (0.0, -0.68, 0.72), mat=m_seat, parent=root, bevel=0.02)
-    add_box("Backrest", (0.94, 0.10, 0.56), (0.0, -0.94, 1.02), mat=m_seat, parent=root, bevel=0.02)
-    add_box("HoodTop", (1.02, 0.88, 0.08), (0.0, -0.54, 1.66), mat=m_hood, parent=root, bevel=0.02)
-    for sx in (-0.48, 0.48):
-        add_cyl("HoodPost", 0.022, 0.96, (sx, -0.88, 1.18), verts=6, mat=m_metal, parent=root)
-        add_cyl("HoodFront", 0.022, 0.96, (sx, -0.18, 1.18), verts=6, mat=m_metal, parent=root)
-    # Front bicycle frame & pedaler
-    add_box("Spine", (0.06, 1.05, 0.08), (0.0, 0.32, 0.62), mat=m_metal, parent=root)
-    add_cyl("Handlebar", 0.020, 0.62, (0.0, 0.78, 1.00), rot=(0, math.pi / 2, 0), verts=8, mat=m_metal, parent=root)
-    add_box("PedalerTorso", (0.30, 0.20, 0.44), (0.0, 0.34, 1.12), rot=(math.radians(-18), 0, 0), mat=m_shirt, parent=root, bevel=0.04)
-    add_sphere("PedalerHead", 0.11, (0.0, 0.44, 1.44), segs=10, rings=6, mat=m_skin, parent=root)
-    add_cyl("PedalerLegL", 0.06, 0.42, (-0.12, 0.38, 0.68), mat=m_pant, parent=root)
-    add_cyl("PedalerLegR", 0.06, 0.42, (0.12, 0.30, 0.60), mat=m_pant, parent=root)
-
-    export_glb(os.path.join(VEH_DIR, "cycle_rickshaw.glb"))
 
 
 # ---------------------------------------------------------------------------
@@ -570,7 +531,6 @@ if __name__ == "__main__":
     build_pedestrian("ped_student.glb", (0.88, 0.90, 0.94), (0.16, 0.20, 0.28), (0.58, 0.40, 0.28), (0.07, 0.06, 0.05), has_pack=True)
     build_sitting_cow()
     build_moving_scooter_with_rider()
-    build_cycle_rickshaw()
     build_chai_stall()
     build_plastic_chairs_table()
     build_upgraded_vegetable_thela()

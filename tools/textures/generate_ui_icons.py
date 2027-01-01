@@ -1,6 +1,6 @@
 """Pure-Python stdlib antialiased RGBA PNG UI icon generator for Bharat Moto Sim.
 
-Generates 30 crisp 96x96 white-with-transparent-alpha vector icons in
+Generates crisp 96x96 white-with-transparent-alpha vector icons in
 assets/textures/icons/ using analytic SDF primitives + zlib/struct PNG encoding
 (zero external dependencies).
 """
@@ -467,27 +467,6 @@ def make_camera() -> IconCanvas:
     return c
 
 
-def make_look_left() -> IconCanvas:
-    c = IconCanvas()
-    # Curved head-check arrow + eye/visor icon
-    c.add_sdf(
-        lambda x, y: min(
-            _sd_ring_arc(x, y, 52, 54, 28, 4.0, 200, 345),
-            _sd_polygon(x, y, [(16, 46), (27, 32), (32, 47)]),
-            _sd_rounded_box(x, y, 52, 58, 22, 11, 10.5),
-        )
-    )
-    c.sub_sdf(lambda x, y: _sd_circle(x, y, 48, 58, 6.2))
-    c.add_sdf(lambda x, y: _sd_circle(x, y, 46, 58, 3.0))
-    return c
-
-
-def make_look_right() -> IconCanvas:
-    c = make_look_left()
-    c.mirror_x()
-    return c
-
-
 def make_settings() -> IconCanvas:
     c = IconCanvas()
     c.add_sdf(lambda x, y: _sd_circle(x, y, 48, 48, 25))
@@ -671,8 +650,6 @@ ICONS = {
     "side_stand.png": make_side_stand,
     "self_start.png": make_self_start,
     "camera.png": make_camera,
-    "look_left.png": make_look_left,
-    "look_right.png": make_look_right,
     "settings.png": make_settings,
     "pause.png": make_pause,
     "restart.png": make_restart,
