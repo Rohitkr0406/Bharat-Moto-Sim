@@ -178,7 +178,13 @@ impl RideSession {
             args[0] = "FreeRoamWorld".to_variant();
             args.push(zone.to_variant());
         }
-        builder.call("build_world", &args).to()
+        match builder.try_call("build_world", &args) {
+            Ok(value) => value.try_to::<VarDictionary>().unwrap_or_default(),
+            Err(error) => {
+                godot_error!("World construction failed: {error:?}");
+                VarDictionary::new()
+            }
+        }
     }
 
     #[func]

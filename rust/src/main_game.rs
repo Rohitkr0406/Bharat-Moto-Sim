@@ -572,6 +572,18 @@ impl App {
             t = RideBuilder::perf_mark("bike_and_hud".into(), t);
             let built = RideSession::build(n.clone(), lesson.at("world").to(), free, zone.clone());
             t = RideBuilder::perf_mark("build_world".into(), t);
+            if !built.contains_key("root") {
+                // A failed builder may still own the partially assembled zone.
+                for mut child in self.n("_builder").get_children().iter_shared() {
+                    child.queue_free();
+                }
+                self.put("_loading_in_progress", false);
+                self.put("_load_action", "");
+                self.show("_loading_layer", false);
+                self.garage();
+                self.label("_context_line_lbl", "Could not load ride. Please try again.");
+                return;
+            }
             let cycle = RideBuilder::mood() == "cycle";
             session.bind_mut().attach(
                 n.clone(),

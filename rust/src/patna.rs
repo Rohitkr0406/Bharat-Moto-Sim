@@ -166,8 +166,8 @@ pub(crate) fn assemble(
     {
         let mut b = boundary.bind_mut();
         b.road_bounds = data.at("bounds").to();
-        b.outer = data.at("outer").to();
-        b.holes = data.at("holes").to();
+        b.outer = crate::course::scene_array(data.at("outer"));
+        b.holes = crate::course::scene_array(data.at("holes"));
         b.segments = data.at("segments").to();
     }
     root.set_meta("patna_drivable", &boundary.to_variant());
@@ -188,9 +188,7 @@ pub(crate) fn assemble(
         .bind_mut()
         .open_cells(free, bike.try_to().ok(), false, focus);
     let mut director = traffic.try_to::<Gd<Node>>().ok();
-    for spec in root
-        .get_meta("hazards")
-        .to::<Array<VarDictionary>>()
+    for spec in crate::course::scene_array::<VarDictionary>(root.get_meta("hazards"))
         .iter_shared()
     {
         let mut h = crate::hazard::GaliHazardAI::new_alloc();

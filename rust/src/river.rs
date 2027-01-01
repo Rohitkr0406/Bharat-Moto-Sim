@@ -223,9 +223,7 @@ pub(crate) fn asset(model: &Callable, name: GString) -> Variant {
 }
 
 pub(crate) fn attach_labels(root: &Gd<Node3D>, key: &str) {
-    for row in root
-        .get_meta(key)
-        .to::<Array<VarDictionary>>()
+    for row in crate::course::scene_array::<VarDictionary>(root.get_meta(key))
         .iter_shared()
     {
         let mut holder = root.get_node_as::<Node3D>(&row.at("parent").to::<NodePath>());

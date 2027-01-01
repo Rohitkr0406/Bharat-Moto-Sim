@@ -8,7 +8,7 @@ Record git HEAD and tool versions. Use tools/env_paths.json and the compiled Win
 
 ## One phone session
 
-Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/Bharat-N8-CF4BCBFC.apk SHA256 is CF4BCBFC266AAB36963B8D23D6BE0FF8FEB19618221FD41CB8EEB2785D1731FF. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
+Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/Bharat-N8-278B3222.apk SHA256 is 278B322221FC746B861011F2D12B36379E303F8FC2F0E4AB02180CE97E5F4F18. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
 
 Enable Settings → Gameplay → Show Debug Perf Stats & BENCH. Start Free Roam → Patna Daldali Gali → Ride Now. Leave BENCH untouched during a single ten-minute moving ride through Loha Singh Gali, Rajendra Path, Dariyapur Gola Road and back. Include a clutch launch, shifts, turns, braking, horn, mirrors, tilt and camera drag. Check traffic and crowd density visually. Record any pauses or background interruptions separately. After stopping safely, restart and capture the separate six-phase BENCH table if possible. Confirm mirrors, lighting, scale, traffic and hazards are restored.
 

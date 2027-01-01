@@ -129,18 +129,29 @@ pub(crate) fn plan_at(scene: &Gd<Node3D>, origin: Vector3) -> VarDictionary {
     let mut spawn = plan.at("spawn").to::<Transform3D>();
     spawn.origin += origin;
     plan.set("spawn", spawn);
-    let mut points = plan.at("checkpoints").to::<Array<Vector3>>();
+    let mut points = scene_array::<Vector3>(plan.at("checkpoints"));
     for i in 0..points.len() {
         let p = points.at(i) + origin;
         points.set(i, p);
     }
-    for mut row in plan
-        .at("turn_zones")
-        .to::<Array<VarDictionary>>()
-        .iter_shared()
-    {
+    let turns = scene_array::<VarDictionary>(plan.at("turn_zones"));
+    for mut row in turns.iter_shared() {
         let pos = row.at("pos").to::<Vector3>() + origin;
         row.set("pos", pos);
     }
+    plan.set("checkpoints", &points);
+    plan.set("turn_zones", &turns);
     plan
+}
+
+// PackedScene metadata can lose its array element tag on export. Keep the
+// same strict element checks and ordering, including for empty route lists.
+pub(crate) fn scene_array<T>(value: Variant) -> Array<T>
+where
+    T: godot::meta::Element + FromGodot + ToGodot,
+{
+    value.to::<godot::builtin::AnyArray>()
+        .iter_shared()
+        .map(|item| item.to::<T>())
+        .collect()
 }

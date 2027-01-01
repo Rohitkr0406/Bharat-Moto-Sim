@@ -178,7 +178,7 @@ pub(crate) fn build(
     for marker in markers {
         if marker.has_meta("vehicle") {
             let v = marker.get_meta("vehicle").to::<VarArray>();
-            let mut points = v.at(2).to::<Array<Vector3>>().duplicate_shallow();
+            let mut points = crate::course::scene_array::<Vector3>(v.at(2));
             for i in 0..points.len() {
                 let p = points.at(i) + origin;
                 points.set(i, p);
