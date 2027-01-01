@@ -627,7 +627,7 @@ impl CockpitAnimator {
         if dt <= 0. {
             return;
         }
-        let Some(bike) = self.bike_body.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(bike) = self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned() else {
             return;
         };
         RideView::animate(&self.parts, bike.clone(), dt);

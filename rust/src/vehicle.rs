@@ -714,7 +714,7 @@ impl TrafficAgent {
         }
     }
     fn peers(&self, radius: f64) -> Array<Gd<Self>> {
-        if let Some(mut d) = self.director.clone().filter(|n| n.is_instance_valid()) {
+        if let Some(mut d) = self.director.as_ref().filter(|n| n.is_instance_valid()).cloned() {
             return d.bind_mut().peers_in_radius(self.pos(), radius);
         }
         let mut result = Array::new();

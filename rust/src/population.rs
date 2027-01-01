@@ -9,7 +9,12 @@ pub(crate) struct Population {
 #[godot_api]
 impl Population {
     #[func]
-    pub(crate) fn fleet(catalog: VarDictionary, counts: VarDictionary, tier: GString, roll: f64) -> GString {
+    pub(crate) fn fleet(
+        catalog: VarDictionary,
+        counts: VarDictionary,
+        tier: GString,
+        roll: f64,
+    ) -> GString {
         let mut eligible = Vec::new();
         let mut total = 0.;
         for (key, value) in catalog.iter_shared() {
@@ -124,7 +129,13 @@ impl Population {
 
     // One call per crowd. Godot owns the nodes and emits collision events.
     #[func]
-    pub(crate) fn walk(walkers: Array<VarDictionary>, dt: f64, has_bike: bool, bike: Vector3, kmh: f64) {
+    pub(crate) fn walk(
+        walkers: Array<VarDictionary>,
+        dt: f64,
+        has_bike: bool,
+        bike: Vector3,
+        kmh: f64,
+    ) {
         for mut w in walkers.iter_shared() {
             let a: Vector3 = w.at("a").to();
             let b: Vector3 = w.at("b").to();
@@ -190,11 +201,24 @@ impl Population {
         max: f64,
         cull: f64,
     ) -> PackedFloat64Array {
+        let (score, ideal) = Self::rank_values(pos, bike, forward, network, min, max, cull);
+        PackedFloat64Array::from(&[score, if ideal { 1. } else { 0. }])
+    }
+
+    pub(crate) fn rank_values(
+        pos: Vector3,
+        bike: Vector3,
+        forward: Vector3,
+        network: bool,
+        min: f64,
+        max: f64,
+        cull: f64,
+    ) -> (f64, bool) {
         let distance = pos.distance_to(bike) as f64;
         let delta = Vector3::new(pos.x - bike.x, 0., pos.z - bike.z);
         let seen = delta.length_squared() > 0. && (delta.normalized().dot(forward) as f64) > 0.35;
         if distance < 20. || (network && (distance < 60. || seen)) {
-            return PackedFloat64Array::from(&[f64::NEG_INFINITY, 0.]);
+            return (f64::NEG_INFINITY, false);
         }
         let preferred = distance >= min && distance <= max;
         let mut score = if preferred {
@@ -208,7 +232,7 @@ impl Population {
             score += 30.;
         }
         score -= (distance - 115.).abs() * 0.1;
-        PackedFloat64Array::from(&[score, if preferred && !seen { 1. } else { 0. }])
+        (score, preferred && !seen)
     }
 
     #[func]

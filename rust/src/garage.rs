@@ -501,6 +501,13 @@ impl INode3D for GarageShowroom {
         }
     }
     fn process(&mut self, dt: f64) {
+        self.advance_showroom(dt);
+    }
+}
+#[godot_api]
+impl GarageShowroom {
+    #[func]
+    fn advance_showroom(&mut self, dt: f64) {
         if !self.active {
             return;
         }
@@ -511,9 +518,6 @@ impl INode3D for GarageShowroom {
         self.drag *= 1. - (dt * 0.55).clamp(0., 1.);
         self.update((dt * 4.2).clamp(0., 1.));
     }
-}
-#[godot_api]
-impl GarageShowroom {
     #[func]
     fn set_showroom_active(&mut self, active: bool) {
         self.active = active;

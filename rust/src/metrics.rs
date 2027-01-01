@@ -136,7 +136,10 @@ mod panel {
         window: Sample,
         prev: u64,
         start_physics: u64,
-        last: [i64; 4],
+        last: [i64; 5],
+        wall_samples: Vec<f64>,
+        peak_draws: u64,
+        peak_tris: u64,
         timer: f64,
         perf: Option<Gd<Object>>,
         physics_id: i64,
@@ -209,14 +212,17 @@ mod panel {
                 Hazard::profile_us(),
                 Director::profile_us(),
                 City::walkers_us() + City::recycle_us(),
+                City::recycle_us(),
             ];
             if wall > 50. && self.phase.is_none() {
                 godot_print!(
-                    "PERF cost vehicles_us={} hazards_us={} director_us={} city_us={}",
+                    "PERF cost vehicles_us={} hazards_us={} director_us={} city_us={} recycle_us={} walk_us={}",
                     totals[0] - self.last[0],
                     totals[1] - self.last[1],
                     totals[2] - self.last[2],
-                    totals[3] - self.last[3]
+                    totals[3] - self.last[3],
+                    totals[4] - self.last[4],
+                    totals[3] - self.last[3] - (totals[4] - self.last[4])
                 );
                 godot_print!("PERF hitch t_ms={} wall_ms={:.2}", now / 1000, wall);
             }
@@ -229,6 +235,9 @@ mod panel {
             let proc = monitor(perf, self.process_id) * 1000.;
             let dc = info(Info::TOTAL_DRAW_CALLS_IN_FRAME);
             let tris = info(Info::TOTAL_PRIMITIVES_IN_FRAME);
+            self.wall_samples.push(wall);
+            self.peak_draws = self.peak_draws.max(dc);
+            self.peak_tris = self.peak_tris.max(tris);
             self.window.add(elapsed, ms, phys, proc, dc, tris);
             if self.window.elapsed >= 2. {
                 let engine = Engine::singleton();
@@ -237,6 +246,20 @@ mod panel {
                     .saturating_sub(self.start_physics)
                     .max(1);
                 let n = self.window.frames as f64;
+                self.wall_samples.sort_unstable_by(f64::total_cmp);
+                let percentile = |p: f64| self.wall_samples[(p * n).ceil() as usize - 1];
+                godot_print!(
+                    "PERF window frames={} p50_ms={:.2} p95_ms={:.2} p99_ms={:.2} mean_dc={:.1} peak_dc={} mean_tris={:.0} peak_tris={} bench={}",
+                    self.window.frames,
+                    percentile(0.50),
+                    percentile(0.95),
+                    percentile(0.99),
+                    self.window.dc as f64 / n,
+                    self.peak_draws,
+                    self.window.tris as f64 / n,
+                    self.peak_tris,
+                    self.phase.is_some()
+                );
                 let pf = 1. / (frames as f64 * 1000.);
                 let fr = 1. / (n * 1000.);
                 godot_print!(
@@ -265,10 +288,7 @@ mod panel {
                     City::walkers_us() as f64 * fr,
                     City::recycle_us() as f64 * fr
                 );
-                Director::reset_prof_counters();
-                self.last = [0; 4];
-                self.start_physics = engine.get_physics_frames();
-                self.window = Sample::default();
+                self.reset_window();
             }
             if let Some(i) = self.phase {
                 self.text(
@@ -326,6 +346,15 @@ mod panel {
                 self.session_active && (self.overlay_enabled || self.debug),
             );
         }
+        fn reset_window(&mut self) {
+            Director::reset_prof_counters();
+            self.last = [0; 5];
+            self.start_physics = Engine::singleton().get_physics_frames();
+            self.window = Sample::default();
+            self.wall_samples.clear();
+            self.peak_draws = 0;
+            self.peak_tris = 0;
+        }
         #[func]
         fn set_session_active(&mut self, active: bool) {
             self.session_active = active;
@@ -334,7 +363,7 @@ mod panel {
                 self.cancel_bench();
                 self.close_table();
             }
-            self.window = Sample::default();
+            self.reset_window();
             self.prev = Time::singleton().get_ticks_usec();
             if self.phase.is_none() {
                 self.show("Status", false);
@@ -342,6 +371,7 @@ mod panel {
         }
         #[func]
         fn set_overlay_enabled(&mut self, on: bool) {
+            self.reset_window();
             self.overlay_enabled = on;
             self.visibility();
             self.show("Stats", on);
@@ -382,7 +412,10 @@ mod panel {
             self.bench_last_results.clear();
             self.close_table();
             if self.bench_snapshot_cb.is_valid() {
-                self.bench_snapshot_cb.callv(&VarArray::new());
+                // Main writes bench_context_label back to this overlay synchronously.
+                let snapshot = self.bench_snapshot_cb.clone();
+                let _guard = self.base_mut();
+                snapshot.callv(&VarArray::new());
             }
             godot_print!(
                 "PERF BENCH START build={} phases={} phase_sec={:.1} {}",

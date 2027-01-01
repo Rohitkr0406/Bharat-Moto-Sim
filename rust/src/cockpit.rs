@@ -394,7 +394,7 @@ impl CockpitHUD {
     fn value(&self, i: usize, v: f32) {
         let mut s = self.c(SLIDERS[i].1);
         s.call("set_value_no_signal", &[v.to_variant()]);
-        if let Some(mut n) = self.input_ctrl.clone().filter(|n| n.is_instance_valid()) {
+        if let Some(mut n) = self.input_ctrl.as_ref().filter(|n| n.is_instance_valid()).cloned() {
             n.set(SLIDERS[i].2, &s.get("value"));
         }
     }
@@ -991,7 +991,7 @@ impl CockpitHUD {
             ("Bench", "", true),
         ] {
             let (mut c, active) = if id == "Bench" {
-                let Some(btn) = self.bench_control.clone().filter(|n| n.is_instance_valid()) else {
+                let Some(btn) = self.bench_control.as_ref().filter(|n| n.is_instance_valid()).cloned() else {
                     continue;
                 };
                 let Some(mut overlay) = btn.get_parent() else {

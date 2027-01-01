@@ -286,6 +286,13 @@ impl RideCoach {
         curriculum_data().at("zones").to()
     }
     #[func]
+    fn end_ride(&mut self) {
+        self.bike_ref = None;
+        self.active_lesson = VarDictionary::new();
+        self.free_roam_mode = false;
+    }
+
+    #[func]
     fn start_ride(
         &mut self,
         idx: i32,
@@ -437,7 +444,7 @@ impl RideCoach {
         }
     }
     fn feedback(&mut self, code: &str, message: &str) {
-        if let Some(mut b) = self.bike_ref.clone().filter(|b| b.is_instance_valid()) {
+        if let Some(mut b) = self.bike_ref.as_ref().filter(|b| b.is_instance_valid()).cloned() {
             // The bike signal synchronously calls back into this coach.
             let _guard = self.base_mut();
             b.emit_signal("coach_feedback", &[code.to_variant(), message.to_variant()]);
@@ -751,7 +758,7 @@ impl RideCoach {
         if self.progress.done || self.active_lesson.is_empty() {
             return;
         }
-        let Some(b) = self.bike_ref.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(b) = self.bike_ref.as_ref().filter(|b| b.is_instance_valid()).cloned() else {
             return;
         };
         let Ok(dt) = b.get("drivetrain").try_to::<Gd<Object>>() else {

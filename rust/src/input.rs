@@ -303,7 +303,7 @@ impl RideInput {
 #[godot_api]
 impl INode for RideInput {
     fn process(&mut self, delta: f64) {
-        let Some(mut b) = self.bike_body.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(mut b) = self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned() else {
             return;
         };
         if delta <= 0. {
@@ -371,7 +371,7 @@ impl INode for RideInput {
         }
     }
     fn unhandled_key_input(&mut self, event: Gd<InputEvent>) {
-        let Some(mut b) = self.bike_body.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(mut b) = self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned() else {
             return;
         };
         let Ok(mut dt) = b.get("drivetrain").try_to::<Gd<Object>>() else {

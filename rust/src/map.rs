@@ -732,7 +732,7 @@ impl RideNavigator {
             let canvas = if full { &c.full } else { &c.mini };
             map.bind().paint(
                 canvas.clone(),
-                self.bike_body.clone().filter(|b| b.is_instance_valid()),
+                self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned(),
                 self.map_origin,
                 full,
                 c.bold.clone(),

@@ -334,7 +334,7 @@ impl GaliHazardAI {
         if self.is_sleeping || self.completed {
             return;
         }
-        let Some(bike) = self.bike_ref.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(bike) = self.bike_ref.as_ref().filter(|b| b.is_instance_valid()).cloned() else {
             return;
         };
         let start = (self.debug || PROFILE.load(Relaxed)).then(Instant::now);

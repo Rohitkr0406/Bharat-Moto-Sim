@@ -20,7 +20,7 @@ fn rider(node: &Gd<Node3D>) -> bool {
 #[godot_api]
 impl CourseSensors {
     fn notify_coach(&mut self, method: &str) {
-        if let Some(mut coach) = self.coach.clone().filter(|c| c.is_instance_valid()) {
+        if let Some(mut coach) = self.coach.as_ref().filter(|c| c.is_instance_valid()).cloned() {
             let _guard = self.base_mut();
             coach.call(method, &[]);
         }
@@ -110,7 +110,8 @@ pub(crate) fn attach(
         }
     }
     // Keep the original direct children and world-space offsets for terrain queries.
-    for child in scene.get_children().iter_shared() {
+    for mut child in scene.get_children().iter_shared() {
+        child.set_owner(Option::<&Gd<Node>>::None);
         scene.remove_child(&child);
         let mut spatial = child.cast::<Node3D>();
         let p = spatial.get_position() + origin;

@@ -184,9 +184,12 @@ func _check_circle_and_road_intrusions(world_root: Node3D) -> Array[String]:
 	return violations
 
 func _get_mm_xforms(mmi: MultiMeshInstance3D) -> Array[Transform3D]:
-	if mmi.has_meta("source_xforms"):
-		return mmi.get_meta("source_xforms") as Array[Transform3D]
 	var out: Array[Transform3D] = []
+	if mmi.has_meta("source_xforms"):
+		# Binary scene export can strip the outer array type. Check every transform.
+		for transform: Transform3D in mmi.get_meta("source_xforms"):
+			out.append(transform)
+		return out
 	for i: int in range(mmi.multimesh.instance_count):
 		out.append(mmi.multimesh.get_instance_transform(i))
 	return out

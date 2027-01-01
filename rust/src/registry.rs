@@ -95,7 +95,7 @@ impl INode for TrafficDirector {
 impl TrafficDirector {
     #[func]
     fn advance_traffic(&mut self, dt: f64) {
-        let Some(mut bike) = self.bike_body.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(mut bike) = self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned() else {
             return;
         };
         let start = (self.debug || crate::hazard::PROFILE.load(Relaxed)).then(Instant::now);
@@ -477,7 +477,7 @@ impl TrafficDirector {
                 self.signaled = signaling || recent;
             }
         }
-        let Some(a) = self.candidate.clone().filter(|a| a.is_instance_valid()) else {
+        let Some(a) = self.candidate.as_ref().filter(|a| a.is_instance_valid()).cloned() else {
             return;
         };
         let mut rel = a.get_global_position() - pos;
@@ -531,7 +531,7 @@ impl TrafficDirector {
     }
     #[func]
     fn evaded(&self, _name: GString) {
-        if let Some(mut bike) = self.bike_body.clone().filter(|b| b.is_instance_valid()) {
+        if let Some(mut bike) = self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned() {
             coach(
                 &mut bike,
                 "blind_spot_horn_ok",
@@ -541,7 +541,7 @@ impl TrafficDirector {
     }
     #[func]
     fn surprise(&self, _name: GString) {
-        if let Some(mut bike) = self.bike_body.clone().filter(|b| b.is_instance_valid()) {
+        if let Some(mut bike) = self.bike_body.as_ref().filter(|b| b.is_instance_valid()).cloned() {
             let kmh = bike.get("speed_kmh").to::<f64>();
             if kmh > 18. {
                 coach(

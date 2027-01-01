@@ -41,6 +41,7 @@ struct Batch {
     vertices: PackedVector3Array,
     normals: PackedVector3Array,
     colors: PackedColorArray,
+    walker: bool,
 }
 impl Batch {
     fn surface(&mut self, arrays: VarArray, transform: Transform3D, base: Color) {
@@ -121,12 +122,18 @@ impl Batch {
             if m.is_nil() {
                 m = mesh.call("surface_get_material", &args);
             }
-            let tint = m
+            // Walker materials are opaque. Pack roughness into the unused
+            // vertex alpha channel so one draw retains fabric and skin shading.
+            let mut tint = m
                 .try_to::<Gd<Resource>>()
                 .ok()
                 .filter(|m| m.is_class("BaseMaterial3D"))
                 .map(|m| m.get("albedo_color").to::<Color>())
                 .unwrap_or(Color::from_rgb(0.75, 0.75, 0.75));
+            if self.walker {
+                let mat = m.to::<Gd<Resource>>();
+                tint.a = mat.get("roughness").to();
+            }
             self.surface(mesh.call("surface_get_arrays", &args).to(), xf, tint);
         }
     }
@@ -147,10 +154,20 @@ impl Batch {
         if mesh.call("get_surface_count", &[]).to::<i32>() == 0 {
             return None;
         }
-        mesh.call(
-            "surface_set_material",
-            &[0.to_variant(), material(data).to_variant()],
-        );
+        let mat = if self.walker {
+            if let Some(m) = data.get("_walker_material") {
+                m.to::<Gd<Resource>>()
+            } else {
+                let mut data = data;
+                let shader = load::<Resource>("res://assets/shaders/walker.gdshader");
+                let m = resource("ShaderMaterial", &[("shader", shader.to_variant())]);
+                data.set("_walker_material", &m);
+                m
+            }
+        } else {
+            material(data)
+        };
+        mesh.call("surface_set_material", &[0.to_variant(), mat.to_variant()]);
         Some(mesh)
     }
 }
@@ -331,5 +348,92 @@ void fragment() {
             Self::directory(),
             data.at("_paints").to::<VarArray>().at(index).to(),
         );
+    }
+}
+
+// Keep animation pivots independent. Only the four stock untextured GLBs
+// use this path, and an unsupported surface leaves the original group intact.
+pub(crate) fn batch_walker(root: &Gd<Node>, path: &str) {
+    let mut groups = std::collections::BTreeMap::<String, (Gd<Node3D>, Vec<Gd<Node>>)>::new();
+    for part in root
+        .find_children_ex("*")
+        .type_("MeshInstance3D")
+        .owned(false)
+        .done()
+        .iter_shared()
+    {
+        let mut pivot = part.get_parent().unwrap();
+        let key = loop {
+            let name = pivot.get_name().to_string();
+            if matches!(name.as_str(), "Leg_L" | "Leg_R" | "Arm_L" | "Arm_R") {
+                break name;
+            }
+            if pivot == *root {
+                break "body".to_string();
+            }
+            pivot = pivot.get_parent().unwrap();
+        };
+        groups
+            .entry(key)
+            .or_insert_with(|| (pivot.cast(), Vec::new()))
+            .1
+            .push(part);
+    }
+    let mut data = cache();
+    'group: for (key, (mut pivot, parts)) in groups {
+        if parts.len() < 2 {
+            continue;
+        }
+        let id = format!("walker|{path}|{key}");
+        let mesh = if let Some(m) = data.get(id.as_str()) {
+            m
+        } else {
+            let mut batch = Batch {
+                walker: true,
+                ..Default::default()
+            };
+            for part in &parts {
+                let Ok(mut mesh) = part.get("mesh").try_to::<Gd<Resource>>() else {
+                    continue 'group;
+                };
+                if !part.get("visible").to::<bool>()
+                    || !part.get("material_override").is_nil()
+                    || mesh.call("get_surface_count", &[]).to::<i32>() != 1
+                {
+                    continue 'group;
+                }
+                let Ok(mat) = mesh
+                    .call("surface_get_material", &[0.to_variant()])
+                    .try_to::<Gd<Resource>>()
+                else {
+                    continue 'group;
+                };
+                if !mat.is_class("BaseMaterial3D")
+                    || !mat.get("albedo_texture").is_nil()
+                    || mat.get("metallic").to::<f32>() != 0.
+                    || mat.get("transparency").to::<i32>() != 0
+                {
+                    continue 'group;
+                }
+                let before = batch.vertices.len();
+                batch.collect(part.clone(), &pivot);
+                if batch.vertices.len() == before {
+                    continue 'group;
+                }
+            }
+            let Some(mesh) = batch.finish(data.clone()) else {
+                continue;
+            };
+            data.set(id.as_str(), &mesh);
+            mesh.to_variant()
+        };
+        let mut out = ClassDb::singleton()
+            .instantiate("MeshInstance3D")
+            .to::<Gd<Node3D>>();
+        out.set("mesh", &mesh);
+        pivot.add_child(&out);
+        for mut part in parts {
+            part.set("visible", &false.to_variant());
+        }
     }
 }

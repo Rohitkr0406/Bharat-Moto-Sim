@@ -581,7 +581,10 @@ impl App {
                 self.put("_load_action", "");
                 self.show("_loading_layer", false);
                 self.garage();
-                self.label("_context_line_lbl", "Could not load ride. Please try again.");
+                self.label(
+                    "_context_line_lbl",
+                    "Could not load ride. Please try again.",
+                );
                 return;
             }
             let cycle = RideBuilder::mood() == "cycle";
@@ -1309,7 +1312,7 @@ impl Main {
             ("camera_toggle_requested", "camera"),
             ("shoulder_check_changed", "shoulder"),
             ("mode_changed", "mode"),
-            ("zone_warp_requested", "warp"),
+            ("zone_warp_requested", "zone_changed"),
         ] {
             hud.connect(sig, &self.base().callable(m));
         }
@@ -1332,10 +1335,21 @@ impl Main {
     }
     #[func(gd_self)]
     fn warp(this: Gd<Self>, id: GString) {
+        // Use the same teleport and feedback path as the HUD's zone buttons.
+        let app = App(this.upcast());
+        if let Some(mut hud) = app.opt("_hud")
+            && hud.get("_free_roam_active").to::<bool>()
+            && RideCoach::districts()
+                .iter_shared()
+                .any(|row| row.at("id").to::<GString>() == id)
+        {
+            hud.call("warp", &[id.to_variant()]);
+        }
+    }
+    #[func(gd_self)]
+    fn zone_changed(this: Gd<Self>, id: GString) {
         let mut app = App(this.upcast());
         app.put("_selected_free_roam_zone", id.clone());
-        app.n("_lessons")
-            .call("set_free_roam_zone", &[id.to_variant()]);
         app.n("_traffic")
             .call("update_sleep_states", &[true.to_variant()]);
     }

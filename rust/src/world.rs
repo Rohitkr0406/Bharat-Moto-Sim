@@ -417,7 +417,8 @@ fn template(key: &str) -> Gd<Node> {
 }
 fn attach(root: &mut Gd<Node3D>, key: &str, offset: Vector3, name: Option<String>) {
     let mut scene = template(key);
-    for child in scene.get_children().iter_shared() {
+    for mut child in scene.get_children().iter_shared() {
+        child.set_owner(Option::<&Gd<Node>>::None);
         scene.remove_child(&child);
         let mut n = child.cast::<Node3D>();
         let pos = n.get_position() + offset;
@@ -462,7 +463,8 @@ fn environment(root: &mut Gd<Node3D>, name: &GString, mood: &GString) {
     };
     let mut scene = template(&format!("{district}_{key}"));
     let quality = RideBuilder::quality();
-    for n in scene.get_children().iter_shared() {
+    for mut n in scene.get_children().iter_shared() {
+        n.set_owner(Option::<&Gd<Node>>::None);
         scene.remove_child(&n);
         adjust(n.clone(), &quality);
         root.add_child(&n);

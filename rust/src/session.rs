@@ -322,7 +322,11 @@ impl RideSession {
             visible(&main, key, false);
         }
         if let Some(mut traffic) = node(&main, "_traffic") {
+            traffic.set("bike_body", &Variant::nil());
             traffic.call("clear_all", &[]);
+        }
+        if let Some(mut lessons) = node(&main, "_lessons") {
+            lessons.call("end_ride", &[]);
         }
         if let Some(world) = node(&main, "_world_container") {
             for mut child in world.get_children().iter_shared() {

@@ -320,3 +320,13 @@ The first native Main import hit an early notification during construction. Filt
 Two USB log captures on the prior CF4BCBFC release showed course.rs failing to read exported untyped checkpoint arrays as Array<Vector3>. Rebuild typed arrays from individual elements when loading course plans, traffic waypoints, boundaries, labels and hazards. Keep zone offsets and traffic settings. A failed world builder call now returns to the garage with a retry message.
 
 Windows and Android release builds completed. Signed 76,521,666-byte APK 278B322221FC746B861011F2D12B36379E303F8FC2F0E4AB02180CE97E5F4F18 matched the arm64 library and installed via USB update. Owner's Daldali start on phone at 08:24:29 reached world build in 1133.3 ms of work, session total 1227.6 ms and smooth10 at 2023.0 ms. Rust bike and drivetrain confirmed. No panic in the new capture. Device screenshot shows the street and HUD. Evidence locally in build/ride-stuck-godot.log, build/load-22901.log and build/ride_diagnosis.png. Single start only. Initial frame spikes remain. Sustained riding FPS, other maps and error recovery NOT VERIFIED (owner). No automated suite run.
+
+## N8 follow-up | 278B3222 QA fixes and 1D593082 release
+
+Antigravity measured 1.955 s to ride, 50.42 FPS moving and 36.41 FPS stationary after BENCH. Sampled draw calls averaged 927.3 and peaked at 2,035. Of 120 active frames over 50 ms, 51 had 31-37.4 ms city work. Five reached 64 ms or more. Surface change spikes remain unexplained.
+
+Clear registry and coach ride references at teardown and check validity before cloning Godot handles. Release the overlay borrow around the BENCH callback. Route free roam warp through the HUD teleport path. Detach packed scene owners before transfer. Adapt smoke and Marine graph harnesses to native methods and untyped exports with assertions intact.
+
+Cache Patna route geometry and materialize only the winning candidate. Group opaque walker meshes per moving pivot. Keep traffic counts, graphics settings and bike controls unchanged. PERF window reports frame percentiles and draw/triangle statistics. PERF cost separates recycling and walker work.
+
+Windows and arm64 release builds completed. Signed build/Bharat-N8-1D593082.apk (76,546,325 bytes) SHA256 1D59308289C492AAF68035649F38C61728A98A14C7CF19308BD683F7A6F87CD2. Packaged library matches the Android build, walker shader present, no GDScript runtime files. No install or automated QA this round by owner request. Panic fixes, warp, visual parity and performance NOT VERIFIED (owner). Connectivity exit resource still unidentified. See docs/ANTIGRAVITY_NATIVE_RUNTIME.md for verbose diagnostics and one phone session.

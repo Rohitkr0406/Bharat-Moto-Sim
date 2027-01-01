@@ -65,6 +65,7 @@ pub(crate) struct CityLifeDirector {
     loader: Option<Callable>,
     overlay: Option<Gd<Node3D>>,
     weights: Vec<f32>,
+    lanes: Vec<(Vector3, Vector3, f64)>,
     edges: Array<VarDictionary>,
     pool: Vec<Vehicle>,
     walkers: Array<VarDictionary>,
@@ -83,7 +84,12 @@ impl INode for CityLifeDirector {
         if self.target == 0 || self.root.is_none() {
             return;
         }
-        let Some(mut bike) = self.bike_ref.clone().filter(|b| b.is_instance_valid()) else {
+        let Some(mut bike) = self
+            .bike_ref
+            .as_ref()
+            .filter(|b| b.is_instance_valid())
+            .cloned()
+        else {
             return;
         };
         let pos = bike.get_global_position();
@@ -209,6 +215,7 @@ impl CityLifeDirector {
         let origin = flat(self.world_origin);
         self.edges = map.edges_data();
         self.weights.clear();
+        self.lanes.clear();
         let mut total = 0f64;
         let mut network = LaneNetwork::new_gd();
         for e in self.edges.iter_shared() {
@@ -230,6 +237,15 @@ impl CityLifeDirector {
             );
             total += p.distance_to(q) as f64 * if w > 9. { 1.6 } else { 1. };
             self.weights.push(total as f32);
+            for _ in 0..2 {
+                let ends = network.bind().endpoints(self.lanes.len() as i32);
+                let y = self.world_origin.y;
+                self.lanes.push((
+                    Vector3::new(ends.x, y, ends.y),
+                    Vector3::new(ends.z, y, ends.w),
+                    (w * 0.24).clamp(0.87, 2.5),
+                ));
+            }
         }
         network.bind_mut().connect_lanes();
         self.network = Some(network);
@@ -314,41 +330,70 @@ impl CityLifeDirector {
         self._rng.call("randi", &[]).to::<i64>() as usize
     }
 
-    fn sample(&mut self, seed: usize, recycling: bool) -> Option<VarDictionary> {
-        let mut lane = -1;
-        let mut looping = true;
-        let (wps, off, kind, path, speed) = if let Some(net) = self.network.clone() {
-            let total = *self.weights.last()? as f64;
-            let pick = self.roll() * total;
-            let idx = self
-                .weights
-                .partition_point(|&v| (v as f64) < pick)
-                .min(self.weights.len() - 1);
-            let edge = self.edges.at(idx);
-            lane = idx as i32 * 2
+    fn draw_lane(&mut self) -> Option<usize> {
+        let pick = self.roll() * *self.weights.last()? as f64;
+        let edge = self
+            .weights
+            .partition_point(|&w| (w as f64) < pick)
+            .min(self.weights.len() - 1);
+        Some(
+            edge * 2
                 + self
                     ._rng
                     .call("randi_range", &[0.to_variant(), 1.to_variant()])
-                    .to::<i32>();
-            let ends = net.bind().endpoints(lane);
-            let off = (number(&edge, "width") * 0.24).clamp(0.87, 2.5);
-            let y = self.world_origin.y;
-            let pts = array![
-                Vector3::new(ends.x, y, ends.y),
-                Vector3::new(ends.z, y, ends.w)
-            ];
-            // Pooled vehicles keep their existing model and cruise speed, but still consume both draws.
+                    .to::<i32>() as usize,
+        )
+    }
+
+    // Score recycled routes on the stack. Only materialize the winning Godot
+    // route. Retain the exact RNG sequence used for initial fleet selection.
+    fn pooled_route(&mut self, bike: Vector3, fwd: Vector3, occupied: &[Vector3]) -> VarDictionary {
+        let mut best = None;
+        let mut score = -1e9;
+        for _ in 0..80 {
+            let Some(lane) = self.draw_lane() else { break };
+            let (a, b, _) = self.lanes[lane];
+            self.roll();
+            self.range(0.9, 1.1);
+            let p = a.lerp(b, self.range(0.08, 0.9) as f32);
+            let (rank, ideal) = Population::rank_values(p, bike, fwd, true, 60., 200., CULL);
+            if rank > score && occupied.iter().all(|q| q.distance_squared_to(p) >= 81.) {
+                best = Some((lane, p));
+                score = rank;
+                if ideal {
+                    break;
+                }
+            }
+        }
+        let mut row = VarDictionary::new();
+        if let Some((lane, p)) = best {
+            let (a, b, off) = self.lanes[lane];
+            let route: Array<Vector3> = array![a, b];
+            row.set("wps", &route);
+            row.set("start_p", p);
+            row.set("lane", lane as i32);
+            row.set("lane_off", off);
+            row.set("model_path", "vehicles/auto_rickshaw.glb");
+            row.set("v_type", "auto_rickshaw");
+            row.set("speed_mps", 7.);
+            row.set("loop_path", true);
+            row.set("wrong_side", false);
+        }
+        row
+    }
+
+    fn sample(&mut self, seed: usize) -> Option<VarDictionary> {
+        let mut lane = -1;
+        let mut looping = true;
+        let (wps, off, kind, path, speed) = if self.network.is_some() {
+            let index = self.draw_lane()?;
+            lane = index as i32;
+            let edge = self.edges.at(index / 2);
+            let (a, b, off) = self.lanes[index];
+            let pts = array![a, b];
             let roll = self.roll();
             let factor = self.range(0.9, 1.1);
-            if recycling {
-                (
-                    pts,
-                    off,
-                    GString::from("auto_rickshaw"),
-                    GString::from("vehicles/auto_rickshaw.glb"),
-                    7.,
-                )
-            } else {
+            {
                 let catalog = RideFleet::catalog();
                 let kind = Population::fleet(
                     catalog.clone(),
@@ -472,8 +517,11 @@ impl CityLifeDirector {
                 .filter(|n| n.is_instance_valid())
                 .map(|n| n.get_global_position()),
         );
+        if lanes && recycling {
+            return self.pooled_route(pos, fwd, &occupied);
+        }
         for attempt in 0..attempts {
-            let Some(row) = self.sample(seed as usize + attempt * 13, recycling) else {
+            let Some(row) = self.sample(seed as usize + attempt * 13) else {
                 continue;
             };
             let p = row.at("start_p").to::<Vector3>();
@@ -583,13 +631,12 @@ impl CityLifeDirector {
             .filter(|a| a.is_instance_valid())
         {
             let p = ag.get_global_position();
-            if Population::recycle(
-                p.distance_to(bike) as f64,
-                ag.get("reached_path_end").to(),
-                seen(p),
-                self.network.is_some(),
-                CULL,
-            ) {
+            let distance = p.distance_to(bike) as f64;
+            let end = ag.get("reached_path_end").to::<bool>();
+            // Frustum queries are needed only for otherwise eligible Patna vehicles.
+            let visible =
+                self.network.is_some() && distance > 60. && (end || distance > CULL) && seen(p);
+            if Population::recycle(distance, end, visible, self.network.is_some(), CULL) {
                 if let Some(td) = self.traffic_director.as_mut() {
                     td.call("unregister_agent", &[ag.to_variant()]);
                 }
@@ -688,6 +735,7 @@ impl CityLifeDirector {
         let mut holder = Node3D::new_alloc();
         holder.set_name(&format!("CityWalker_{i}"));
         let inst = scene.instantiate().unwrap();
+        crate::meshes::batch_walker(&inst, path);
         holder.add_child(&inst);
         crate::hazard::contact_shadow(&mut holder, Vector2::splat(0.85), false);
         let t = self.roll();

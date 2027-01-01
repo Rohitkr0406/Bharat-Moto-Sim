@@ -21,7 +21,7 @@ static func run(tree: SceneTree) -> void:
 	showroom.set_camera_preset("free_roam")
 	showroom.add_orbit_drag(12.0)
 	for _s in range(5):
-		showroom._process(1.0 / 60.0)
+		showroom.advance_showroom(1.0 / 60.0)
 	showroom.set_showroom_active(false)
 	assert_true(not showroom.visible, "GarageShowroom must hide when deactivated")
 	showroom.set_showroom_active(true)
@@ -91,8 +91,8 @@ static func run(tree: SceneTree) -> void:
 		bike.clutch_lever_input = 0.50
 		bike.throttle_input = 0.25
 		for _f in range(30):
-			bike._physics_process(1.0 / 60.0)
-			cockpit._process(1.0 / 60.0)
+			bike.advance_bike(1.0 / 60.0)
+			cockpit.tick(1.0 / 60.0)
 			td.advance_traffic(1.0 / 60.0)
 		assert_true(bike.global_position.is_finite(), "Bike transform must remain finite in %s" % wname)
 		assert_true(bike.drivetrain.engine_running, "Engine must remain running at biting point in %s" % wname)
