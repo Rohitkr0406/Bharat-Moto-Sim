@@ -237,6 +237,12 @@ impl CityLifeDirector {
             );
             total += p.distance_to(q) as f64 * if w > 9. { 1.6 } else { 1. };
             self.weights.push(total as f32);
+        }
+        // Junction setbacks move both ends of paired lanes. Cache only the
+        // final geometry used by the network for driving and spawn scoring.
+        network.bind_mut().connect_lanes();
+        for e in self.edges.iter_shared() {
+            let w = number(&e, "width");
             for _ in 0..2 {
                 let ends = network.bind().endpoints(self.lanes.len() as i32);
                 let y = self.world_origin.y;
@@ -247,7 +253,6 @@ impl CityLifeDirector {
                 ));
             }
         }
-        network.bind_mut().connect_lanes();
         self.network = Some(network);
     }
     #[func]

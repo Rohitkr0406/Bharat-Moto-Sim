@@ -159,7 +159,11 @@ impl Batch {
                 m.to::<Gd<Resource>>()
             } else {
                 let mut data = data;
-                let shader = load::<Resource>("res://assets/shaders/walker.gdshader");
+                // Let Godot infer Shader from the extension. If unavailable,
+                // skip batching so the original walker parts stay visible.
+                let shader = ResourceLoader::singleton()
+                    .load("res://assets/shaders/walker.gdshader")
+                    .filter(|s| s.is_class("Shader"))?;
                 let m = resource("ShaderMaterial", &[("shader", shader.to_variant())]);
                 data.set("_walker_material", &m);
                 m

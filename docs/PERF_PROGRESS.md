@@ -330,3 +330,9 @@ Clear registry and coach ride references at teardown and check validity before c
 Cache Patna route geometry and materialize only the winning candidate. Group opaque walker meshes per moving pivot. Keep traffic counts, graphics settings and bike controls unchanged. PERF window reports frame percentiles and draw/triangle statistics. PERF cost separates recycling and walker work.
 
 Windows and arm64 release builds completed. Signed build/Bharat-N8-1D593082.apk (76,546,325 bytes) SHA256 1D59308289C492AAF68035649F38C61728A98A14C7CF19308BD683F7A6F87CD2. Packaged library matches the Android build, walker shader present, no GDScript runtime files. No install or automated QA this round by owner request. Panic fixes, warp, visual parity and performance NOT VERIFIED (owner). Connectivity exit resource still unidentified. See docs/ANTIGRAVITY_NATIVE_RUNTIME.md for verbose diagnostics and one phone session.
+
+## N8 follow-up | 1D593082 desktop blockers → 245F2573
+
+Antigravity found a ride startup panic and a respawn sequence hash of 1722463532. No phone run. Load the walker shader through ResourceLoader without a generic class hint and retain original meshes if unavailable. Cache lane endpoints only after connect_lanes adjusts shallow junctions, so scoring uses the same positions as driving. The golden hash remains 943845712 for 1600 picks. No tests changed.
+
+Windows DLL and Android arm64 release built. build/Bharat-N8-245F2573.apk (76,534,037 bytes) SHA256 245F25736B45F1C29843AFA334AE6EAA17220940C36B6F2761FB38306803B0F5. Verified packaged Rust library and shader bytes. No automated tests or install by Codex. Ride startup, batching, golden sequence, remaining desktop checks and phone performance NOT VERIFIED (owner). Updated docs/ANTIGRAVITY_NATIVE_RUNTIME.md to check both regressions first.

@@ -4,6 +4,8 @@ Run this only when the owner asks. Work in the Bharat Moto Sim repo on auto-buil
 
 ## Desktop first
 
+Keep qa_278B3222 and qa_1D593082 intact. Start with the two failures from 1D593082. Run tests/test_respawn_cost.gd and require exit 0, 1600 picks and the unchanged hash 943845712. Record median, p95 and max. Run tests/test_native_session.gd and a Vulkan Ride Now check. Confirm the bike spawns, the loading screen closes and the original ride can be restarted. Inspect a stock walker for a visible batched mesh using walker.gdshader. The unbatched fallback can keep a ride working even if the shader fails. Report fallback separately. Use individual timeouts and preserve logs for each runner. If either regression persists, finish independent desktop checks and skip the phone.
+
 Record git HEAD and tool versions. Use tools/env_paths.json and the compiled Windows extension. Run the eight headless entry points listed in AGENTS.md plus tests/test_native_session.gd and tests/test_native_parity.gd if standalone. Inspect other test scripts for their intended runners. Run the available Rust tests with the locked manifest. Keep logs and exit codes. Treat errors, Rust panics, missing nodes and signal failures as failures even on exit 0. Use the real renderer for visual checks. Confirm startup, garage selection, pause and resume, settings, all handbook diagrams, career progress, RTO debrief, restart, warp and return to garage. Check both camera modes, audio, all three HUD presets, tilt independently, hidden and resized controls after reopening the editor, and a clean paused background. Do not overwrite existing saves or layouts. Report any check you cannot perform as NOT VERIFIED.
 
 ## Regression checks for the 278B3222 report
@@ -19,7 +21,7 @@ Keep the earlier evidence folder intact. Put new evidence in a folder named for 
 
 ## One phone session
 
-Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/Bharat-N8-1D593082.apk SHA256 is 1D59308289C492AAF68035649F38C61728A98A14C7CF19308BD683F7A6F87CD2. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
+Only after desktop startup works, coordinate with me in simple Hinglish. Verify the local build/Bharat-N8-245F2573.apk SHA256 is 245F25736B45F1C29843AFA334AE6EAA17220940C36B6F2761FB38306803B0F5. Stop on mismatch. Use only my USB phone. Confirm readiness before adb install -r. Never uninstall to work around a signature failure. Capture timestamped game logs from before launch. Verify package com.bharatmotosim.app. Give one short instruction at a time. No repeated rides.
 
 Enable Settings → Gameplay → Show Debug Perf Stats & BENCH. Start Free Roam → Patna Daldali Gali → Ride Now. Leave BENCH untouched during a single ten-minute moving ride through Loha Singh Gali, Rajendra Path, Dariyapur Gola Road and back. Include a clutch launch, shifts, turns, braking, horn, mirrors, tilt and camera drag. Check traffic and crowd density visually. Record any pauses or background interruptions separately. After stopping safely, restart and capture the separate six-phase BENCH table if possible. Confirm mirrors, lighting, scale, traffic and hazards are restored.
 
