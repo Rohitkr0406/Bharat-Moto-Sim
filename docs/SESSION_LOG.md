@@ -166,3 +166,11 @@ Windows and arm64 release builds completed. Signed build/Bharat-N8-1D593082.apk 
 Antigravity found a ride startup panic and a respawn sequence hash of 1722463532. No phone run. Load the walker shader through ResourceLoader without a generic class hint and retain original meshes if unavailable. Cache lane endpoints only after connect_lanes adjusts shallow junctions, so scoring uses the same positions as driving. The golden hash remains 943845712 for 1600 picks. No tests changed.
 
 Windows DLL and Android arm64 release built. build/Bharat-N8-245F2573.apk (76,534,037 bytes) SHA256 245F25736B45F1C29843AFA334AE6EAA17220940C36B6F2761FB38306803B0F5. Verified packaged Rust library and shader bytes. No automated tests or install by Codex. Ride startup, batching, golden sequence, remaining desktop checks and phone performance NOT VERIFIED (owner). Updated docs/ANTIGRAVITY_NATIVE_RUNTIME.md to check both regressions first.
+
+## N8 | Traffic recycling after 245F2573 QA | 7AE57BC8
+
+Antigravity confirmed 245F2573 startup, restart, warp, walker batching, connectivity and Patna hash 943845712. Phone load 2005.7 / 2079.6 ms, restart 185.4 ms, moving 52.17 FPS. Recycling took >=20 ms on 131/140 moving hitches, mean 32.5 ms across all 140. Prior counters combined districts. Draw calls 825 mean / 2329 peak and physics peak 12.60 ms remain over budget.
+
+Marine selection could reacquire and reparse a weakly cached StreetMap per candidate (up to 24 per pick). Keep the graph alive during setup and precompute both directions per usable Marine edge. Give each selected vehicle independent waypoints. For Marine and arterial recycling defer vehicle dictionaries and model strings to the winner. Preserve RNG order, density, camera, graphics and physics settings. PERF recycle reports each profiled call >=2 ms by zone with scan, selection and configuration costs. Which district caused the prior spikes remains unconfirmed.
+
+Windows and arm64 release builds completed. build/Bharat-N8-7AE57BC8.apk (76,558,613 bytes) SHA256 7AE57BC8D9B9BF2E83BB4D90DC9774882DA97A9C292313DAFDBFB773D8A04F1C. Verified packaged arm64 library and shader bytes. No automated QA or install by Codex. New performance, route parity and visuals NOT VERIFIED (owner). Updated docs/ANTIGRAVITY_NATIVE_RUNTIME.md with targeted desktop and single phone checks.

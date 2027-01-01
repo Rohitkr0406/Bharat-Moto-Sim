@@ -84,33 +84,7 @@ impl Population {
 
     #[func]
     pub(crate) fn vehicle(city: bool, service: bool, roll: f64) -> VarDictionary {
-        let (id, low, high) = if city {
-            if roll < 0.32 {
-                ("moving_scooter", 7., 10.5)
-            } else if roll < 0.58 {
-                ("auto_rickshaw", 6.2, 8.2)
-            } else if roll < 0.80 {
-                ("indian_car", 8.5, 12.)
-            } else {
-                ("e_rickshaw", 4.5, 6.)
-            }
-        } else if service {
-            if roll < 0.45 {
-                ("auto_rickshaw", 7., 10.)
-            } else if roll < 0.80 {
-                ("moving_scooter", 8.5, 11.5)
-            } else {
-                ("e_rickshaw", 5., 6.8)
-            }
-        } else if roll < 0.42 {
-            ("indian_car", 15., 22.)
-        } else if roll < 0.65 {
-            ("moving_scooter", 12., 17.5)
-        } else if roll < 0.82 {
-            ("indian_bus", 12.5, 16.5)
-        } else {
-            ("indian_truck", 10.5, 14.5)
-        };
+        let (id, low, high) = Self::vehicle_values(city, service, roll);
         let model = if id == "moving_scooter" {
             "moving_scooter_with_rider"
         } else {
@@ -350,5 +324,37 @@ impl Population {
             0
         };
         Vector2i::new(side, status)
+    }
+}
+
+impl Population {
+    pub(crate) fn vehicle_values(city: bool, service: bool, roll: f64) -> (&'static str, f64, f64) {
+        if city {
+            if roll < 0.32 {
+                ("moving_scooter", 7., 10.5)
+            } else if roll < 0.58 {
+                ("auto_rickshaw", 6.2, 8.2)
+            } else if roll < 0.80 {
+                ("indian_car", 8.5, 12.)
+            } else {
+                ("e_rickshaw", 4.5, 6.)
+            }
+        } else if service {
+            if roll < 0.45 {
+                ("auto_rickshaw", 7., 10.)
+            } else if roll < 0.80 {
+                ("moving_scooter", 8.5, 11.5)
+            } else {
+                ("e_rickshaw", 5., 6.8)
+            }
+        } else if roll < 0.42 {
+            ("indian_car", 15., 22.)
+        } else if roll < 0.65 {
+            ("moving_scooter", 12., 17.5)
+        } else if roll < 0.82 {
+            ("indian_bus", 12.5, 16.5)
+        } else {
+            ("indian_truck", 10.5, 14.5)
+        }
     }
 }
